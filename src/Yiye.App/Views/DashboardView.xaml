@@ -1,17 +1,18 @@
 <UserControl x:Class="Yiye.Views.DashboardView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:controls="clr-namespace:Yiye.Controls" SizeChanged="Dashboard_SizeChanged">
+ xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:controls="clr-namespace:Yiye.Controls"
+ xmlns:models="clr-namespace:Yiye.Models" SizeChanged="Dashboard_SizeChanged">
  <UserControl.Resources>
-  <SolidColorBrush x:Key="DashboardScreenBrush" Color="#A47F57"/>
-  <Style x:Key="RankingMeter" TargetType="ProgressBar">
-   <Setter Property="Minimum" Value="0"/><Setter Property="Maximum" Value="1"/><Setter Property="Height" Value="3"/>
-   <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/><Setter Property="Background" Value="#DCE5E2"/>
-   <Setter Property="Focusable" Value="False"/><Setter Property="IsHitTestVisible" Value="False"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ProgressBar">
-    <Grid x:Name="PART_Track"><Border Background="{TemplateBinding Background}" CornerRadius="1.5"/><Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="1.5"/></Grid>
-   </ControlTemplate></Setter.Value></Setter>
+  <SolidColorBrush x:Key="DashboardScreenShareBrush" Color="#A47F57"/>
+  <Style x:Key="RankingScaleLabel" TargetType="TextBlock">
+   <Setter Property="Text" Value="{Binding Source={x:Static models:RatingScale.RankMaximum}, StringFormat='满分 {0:0.0}'}"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Margin" Value="8,0,4,0"/>
   </Style>
   <Style x:Key="RankingPanel" TargetType="Border">
+   <Setter Property="Background" Value="{StaticResource SurfaceBrush}"/>
    <Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="14,12"/>
    <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"><Setter Property="Padding" Value="10,9"/></DataTrigger></Style.Triggers>
   </Style>
@@ -26,10 +27,19 @@
      <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
     </Border>
     <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/></Trigger>
-     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/><Setter TargetName="Surface" Property="Background" Value="{StaticResource AccentSoftBrush}"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
+   <Style.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}"/></Trigger>
+    <MultiDataTrigger>
+     <MultiDataTrigger.Conditions>
+      <Condition Binding="{Binding Kind}" Value="screen"/>
+      <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+     </MultiDataTrigger.Conditions>
+     <Setter Property="Background" Value="{StaticResource ScoreSoftBrush}"/>
+    </MultiDataTrigger>
+   </Style.Triggers>
   </Style>
   <Style x:Key="DashboardSectionHeading" TargetType="TextBlock"><Setter Property="FontSize" Value="18"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{StaticResource TextBrush}"/></Style>
   <Style x:Key="DashboardEmptyLabel" TargetType="TextBlock"><Setter Property="Margin" Value="0,10,0,8"/><Setter Property="FontSize" Value="13"/><Setter Property="Foreground" Value="{StaticResource MutedBrush}"/><Setter Property="TextWrapping" Value="Wrap"/></Style>
@@ -60,29 +70,23 @@
   </DataTemplate>
   <DataTemplate x:Key="ShowcaseRankItemTemplate">
    <Button x:Name="RankAction" Tag="{Binding}" Click="DashboardWork_Open" Style="{StaticResource DashboardRowButton}" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" Padding="3,3" Margin="0,1">
-    <Grid x:Name="RankItemLayout"><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Grid x:Name="RankItemLayout"><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
      <TextBlock x:Name="RankPosition" Text="{Binding PositionLabel}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
-     <Grid x:Name="RankThumbnail" Grid.Column="1" Width="24" Height="34">
+     <Grid x:Name="RankThumbnail" Grid.Column="1" Width="30" Height="42">
       <Border x:Name="RankPlaceholder" Background="#DEE7E4" CornerRadius="2" Visibility="Collapsed"><md:PackIcon x:Name="RankKindIcon" Kind="BookOpenPageVariantOutline" Width="20" Height="20" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       <Image x:Name="RankCoverImage" Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=160}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
      </Grid>
-     <StackPanel Grid.Column="2" Margin="8,0" VerticalAlignment="Center">
-      <TextBlock x:Name="RankTitle" Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="15" LineHeight="20" LineStackingStrategy="BlockLineHeight"/>
-      <TextBlock x:Name="RankAuthor" Text="{Binding Author}" ToolTip="{Binding Author}" TextTrimming="CharacterEllipsis" FontSize="13" Height="18" LineHeight="18" LineStackingStrategy="BlockLineHeight" Foreground="{StaticResource MutedBrush}" Visibility="Collapsed"/>
-     </StackPanel>
-     <StackPanel Grid.Column="3" Width="36" VerticalAlignment="Center">
-      <TextBlock x:Name="RankScore" Text="{Binding RankLabel}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{StaticResource AccentBrush}"/>
-      <ProgressBar x:Name="RankMeter" Value="{Binding ScoreRatio, Mode=OneWay}" Style="{StaticResource RankingMeter}" Margin="0,3,0,0"/>
-     </StackPanel>
+     <TextBlock x:Name="RankTitle" Grid.Column="2" Margin="8,0" VerticalAlignment="Center"
+                Text="{Binding Title}" TextTrimming="CharacterEllipsis" FontSize="15" LineHeight="20" LineStackingStrategy="BlockLineHeight"/>
+     <TextBlock x:Name="RankScore" Grid.Column="3" Text="{Binding RankLabel}" FontSize="18" FontWeight="SemiBold"
+                VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{StaticResource AccentBrush}"/>
     </Grid>
    </Button>
    <DataTemplate.Triggers>
     <DataTrigger Binding="{Binding Source, ElementName=RankCoverImage}" Value="{x:Null}"><Setter TargetName="RankPlaceholder" Property="Visibility" Value="Visible"/></DataTrigger>
-    <DataTrigger Binding="{Binding Kind}" Value="screen"><Setter TargetName="RankKindIcon" Property="Kind" Value="MovieOpenOutline"/><Setter TargetName="RankScore" Property="Foreground" Value="{StaticResource ScoreBrush}"/><Setter TargetName="RankMeter" Property="Foreground" Value="{StaticResource DashboardScreenBrush}"/><Setter TargetName="RankMeter" Property="Background" Value="#E8E0D5"/><Setter TargetName="RankPlaceholder" Property="Background" Value="#ECE3D8"/></DataTrigger>
-    <DataTrigger Binding="{Binding IsLead}" Value="True"><Setter TargetName="RankThumbnail" Property="Width" Value="42"/><Setter TargetName="RankThumbnail" Property="Height" Value="60"/><Setter TargetName="RankTitle" Property="FontWeight" Value="SemiBold"/><Setter TargetName="RankTitle" Property="TextWrapping" Value="Wrap"/><Setter TargetName="RankTitle" Property="MaxHeight" Value="40"/><Setter TargetName="RankAuthor" Property="Visibility" Value="Visible"/><Setter TargetName="RankScore" Property="FontSize" Value="24"/><Setter TargetName="RankAction" Property="Margin" Value="0,0,0,5"/><Setter TargetName="RankPosition" Property="Foreground" Value="{StaticResource TextBrush}"/></DataTrigger>
-    <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsLead}" Value="True"/><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"/></MultiDataTrigger.Conditions><Setter TargetName="RankThumbnail" Property="Width" Value="34"/><Setter TargetName="RankThumbnail" Property="Height" Value="50"/><Setter TargetName="RankTitle" Property="TextWrapping" Value="NoWrap"/><Setter TargetName="RankAction" Property="Margin" Value="0,0,0,2"/></MultiDataTrigger>
-    <DataTrigger Binding="{Binding Author}" Value="{x:Null}"><Setter TargetName="RankAuthor" Property="Visibility" Value="Collapsed"/></DataTrigger>
-    <DataTrigger Binding="{Binding Author}" Value=""><Setter TargetName="RankAuthor" Property="Visibility" Value="Collapsed"/></DataTrigger>
+    <DataTrigger Binding="{Binding Kind}" Value="screen"><Setter TargetName="RankKindIcon" Property="Kind" Value="MovieOpenOutline"/><Setter TargetName="RankKindIcon" Property="Foreground" Value="{StaticResource ScoreBrush}"/><Setter TargetName="RankScore" Property="Foreground" Value="{StaticResource ScoreBrush}"/><Setter TargetName="RankPlaceholder" Property="Background" Value="#ECE3D8"/></DataTrigger>
+    <DataTrigger Binding="{Binding IsLead}" Value="True"><Setter TargetName="RankTitle" Property="FontWeight" Value="SemiBold"/></DataTrigger>
+    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"><Setter TargetName="RankThumbnail" Property="Width" Value="26"/><Setter TargetName="RankThumbnail" Property="Height" Value="36"/></DataTrigger>
    </DataTemplate.Triggers>
   </DataTemplate>
   <DataTemplate x:Key="AuthorCloudTemplate">
@@ -118,7 +122,7 @@
     </Grid>
     <Grid x:Name="DashboardScreenMetric" Grid.Column="1" Margin="0,0,24,0">
      <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <md:PackIcon Kind="MovieOpenOutline" Width="29" Height="29" VerticalAlignment="Center" Foreground="{StaticResource DashboardScreenBrush}"/>
+     <md:PackIcon Kind="MovieOpenOutline" Width="29" Height="29" VerticalAlignment="Center" Foreground="{StaticResource ScoreBrush}"/>
      <StackPanel Grid.Column="1"><TextBlock Text="看过" FontSize="15" Foreground="{StaticResource MutedBrush}"/>
       <StackPanel Orientation="Horizontal"><TextBlock x:Name="DashboardScreenCountText" Text="0" FontSize="48" FontWeight="SemiBold" LineHeight="56" LineStackingStrategy="BlockLineHeight"/><TextBlock Text="部影视" FontSize="15" Margin="9,0,0,8" VerticalAlignment="Bottom"/></StackPanel>
      </StackPanel>
@@ -129,7 +133,7 @@
       <Grid x:Name="DashboardCompletionRatio" ClipToBounds="True" AutomationProperties.Name="已完成作品中的书影比例">
        <Grid.ColumnDefinitions><ColumnDefinition x:Name="BookRatioColumn" Width="0*"/><ColumnDefinition x:Name="ScreenRatioColumn" Width="0*"/></Grid.ColumnDefinitions>
        <Border x:Name="DashboardBookRatio" Background="{StaticResource AccentBrush}" CornerRadius="4,0,0,4"/>
-       <Border x:Name="DashboardScreenRatio" Grid.Column="1" Background="{StaticResource DashboardScreenBrush}" CornerRadius="0,4,4,0"/>
+       <Border x:Name="DashboardScreenRatio" Grid.Column="1" Background="{StaticResource DashboardScreenShareBrush}" CornerRadius="0,4,4,0"/>
       </Grid>
      </Border>
      <Grid Margin="0,8,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock x:Name="DashboardBookShareText" FontSize="13" Foreground="{StaticResource MutedBrush}"/><TextBlock x:Name="DashboardScreenShareText" Grid.Column="1" FontSize="13" Foreground="{StaticResource MutedBrush}"/></Grid>
@@ -148,17 +152,17 @@
     <Grid x:Name="DashboardColumns" Margin="0,24,0,0">
       <Border x:Name="DashboardSideColumn"><Grid x:Name="DashboardRankingColumns">
        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-       <Border x:Name="DashboardBookRanking" Style="{StaticResource RankingPanel}" Background="#F8FAF9"><StackPanel>
-        <Grid x:Name="BookHeadingPanel" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="书籍评分" Style="{StaticResource DashboardSectionHeading}"/><TextBlock Grid.Column="1" Text="/ 3.9" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/></Grid>
+       <Border x:Name="DashboardBookRanking" Style="{StaticResource RankingPanel}"><StackPanel>
+        <Grid x:Name="BookHeadingPanel" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="书籍评分" Style="{StaticResource DashboardSectionHeading}"/><TextBlock x:Name="BookScoreScale" Grid.Column="1" Style="{StaticResource RankingScaleLabel}"/></Grid>
        <ItemsControl ItemsSource="{Binding DashboardTopBooks}" ItemTemplate="{StaticResource ShowcaseRankItemTemplate}"/>
        <TextBlock Text="暂无书籍评分"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource DashboardEmptyLabel}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding DashboardTopBooks.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       </StackPanel></Border>
-       <Border x:Name="DashboardScreenRanking" Grid.Column="2" Style="{StaticResource RankingPanel}" Background="#FAF7F1"><StackPanel>
-        <Grid x:Name="ScreenHeadingPanel" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="影视评分" Style="{StaticResource DashboardSectionHeading}"/><TextBlock Grid.Column="1" Text="/ 3.9" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/></Grid>
+       <Border x:Name="DashboardScreenRanking" Grid.Column="2" Style="{StaticResource RankingPanel}"><StackPanel>
+        <Grid x:Name="ScreenHeadingPanel" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="影视评分" Style="{StaticResource DashboardSectionHeading}"/><TextBlock x:Name="ScreenScoreScale" Grid.Column="1" Style="{StaticResource RankingScaleLabel}"/></Grid>
        <ItemsControl ItemsSource="{Binding DashboardTopScreens}" ItemTemplate="{StaticResource ShowcaseRankItemTemplate}"/>
        <TextBlock Text="暂无影视评分"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource DashboardEmptyLabel}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding DashboardTopScreens.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       </StackPanel></Border>
-       <Border x:Name="DashboardAuthorRanking" Grid.Column="4" Style="{StaticResource RankingPanel}" Background="#E5EEEA"><StackPanel>
+       <Border x:Name="DashboardAuthorRanking" Grid.Column="4" Style="{StaticResource RankingPanel}"><StackPanel>
         <Grid x:Name="AuthorHeadingPanel" Margin="0,0,0,10">
          <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
          <TextBlock Text="作者评分" Style="{StaticResource DashboardSectionHeading}"/>

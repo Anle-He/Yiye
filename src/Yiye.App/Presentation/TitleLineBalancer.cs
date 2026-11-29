@@ -5,6 +5,9 @@ namespace Yiye.Presentation;
 
 public static class TitleLineBalancer
 {
+    private static readonly string[] LinkWords = ["与", "和", "及", "或", "跟", "以及", "或者"];
+    private static readonly string[] AttachedParticles = ["的", "地", "得", "之"];
+
     public static string Balance(string text, double availableWidth, Func<string, double> measureWidth)
     {
         if (string.IsNullOrEmpty(text) || !double.IsFinite(availableWidth) || availableWidth <= 0
@@ -13,10 +16,11 @@ public static class TitleLineBalancer
 
         var boundaries = StringInfo.ParseCombiningCharacters(text);
         var wordBoundaries = TitleWordBoundaries.Find(text);
-        var bestDifference = double.PositiveInfinity;
+        var bestCost = double.PositiveInfinity;
         var bestPriority = int.MaxValue;
         string? balanced = null;
         string? wordWrapped = null;
+        var bestOverflowCost = double.PositiveInfinity;
         for (var index = 1; index < boundaries.Length; index++)
         {
             var first = text[..boundaries[index]].TrimEnd();
@@ -27,21 +31,47 @@ public static class TitleLineBalancer
             if (!CanBreak(first, second, char.IsWhiteSpace(text[boundaries[index] - 1])
                 || char.IsWhiteSpace(text[boundaries[index]]))) continue;
             var atWordBoundary = wordBoundaries?.Contains(boundaries[index]) ?? true;
-            if (atWordBoundary) wordWrapped = first + "\n" + second;
+            var phraseCost = atWordBoundary && wordBoundaries is not null
+                ? PhraseBreakCost(first, second, text.Length - second.Length, wordBoundaries, availableWidth)
+                : 0;
+            // For an overlong title, retain as much text as possible while allowing a nearby phrase break.
+            var overflowCost = availableWidth - firstWidth + phraseCost;
+            if (atWordBoundary && overflowCost <= bestOverflowCost)
+            {
+                bestOverflowCost = overflowCost;
+                wordWrapped = first + "\n" + second;
+            }
             var secondWidth = measureWidth(second);
             if (secondWidth > availableWidth) continue;
 
             var priority = atWordBoundary ? 0 : 1;
-            var difference = Math.Abs(firstWidth - secondWidth);
+            var cost = Math.Abs(firstWidth - secondWidth)
+                + (index == 1 || index == boundaries.Length - 1 ? availableWidth : 0)
+                + phraseCost;
             if (priority > bestPriority || (priority == bestPriority &&
-                (difference > bestDifference || (difference == bestDifference && firstWidth < secondWidth)))) continue;
+                (cost > bestCost || (cost == bestCost && firstWidth < secondWidth)))) continue;
             bestPriority = priority;
-            bestDifference = difference;
+            bestCost = cost;
             balanced = first + "\n" + second;
         }
 
         // Longer titles fill the first line with whole words; TextBlock trims the remainder.
         return bestPriority == 0 ? balanced! : wordWrapped ?? balanced ?? text;
+    }
+
+    private static double PhraseBreakCost(string first, string second, int secondStart,
+        HashSet<int> wordBoundaries, double availableWidth)
+    {
+        // Apply the preference only to standalone tokens, so compounds such as 宇宙共和 stay intact.
+        if (LinkWords.Any(word => first.EndsWith(word, StringComparison.Ordinal)
+                && wordBoundaries.Contains(first.Length - word.Length))
+            || AttachedParticles.Any(word => second.StartsWith(word, StringComparison.Ordinal)
+                && wordBoundaries.Contains(secondStart + word.Length)))
+            return availableWidth / 2;
+
+        var startsWithLinkWord = LinkWords.Any(word => second.StartsWith(word, StringComparison.Ordinal)
+            && wordBoundaries.Contains(secondStart + word.Length));
+        return startsWithLinkWord || "，、；：！？。,:;!?".Contains(first[^1]) ? -availableWidth / 6 : 0;
     }
 
     private static bool CanBreak(string first, string second, bool atSpace)

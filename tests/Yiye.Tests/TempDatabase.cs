@@ -53,9 +53,11 @@ internal sealed class TempDatabase : IAsyncDisposable
         return (long)(await command.ExecuteScalarAsync() ?? 0L);
     }
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => DeleteDirectoryAsync(Root);
+
+    internal static async ValueTask DeleteDirectoryAsync(string directory)
     {
-        var resolvedRoot = Path.GetFullPath(Root);
+        var resolvedRoot = Path.GetFullPath(directory);
         var tempRoot = Path.GetFullPath(Path.GetTempPath());
         if (!resolvedRoot.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase)
             || !Path.GetFileName(resolvedRoot).StartsWith("Yiye-Tests-", StringComparison.Ordinal))

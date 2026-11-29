@@ -140,17 +140,50 @@
             </Style>
             <Style x:Key="FilterButton" TargetType="Button" BasedOn="{StaticResource TextButton}">
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
                 <Setter Property="Height" Value="34" />
                 <Setter Property="MinWidth" Value="62" />
                 <Setter Property="Padding" Value="14,5" />
-                <Setter Property="md:ButtonAssist.CornerRadius" Value="17" />
-                <Style.Triggers>
-                    <Trigger Property="Selector.IsSelected" Value="True">
-                        <Setter Property="Background" Value="{StaticResource SurfaceSecondaryBrush}" />
-                        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        <Setter Property="FontWeight" Value="SemiBold" />
-                    </Trigger>
-                </Style.Triggers>
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="FilterSurface" Background="{TemplateBinding Background}"
+                                    BorderBrush="Transparent" BorderThickness="1" CornerRadius="17">
+                                <Grid>
+                                    <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                                                      HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                                    <Border x:Name="SelectionIndicator" Width="18" Height="2" CornerRadius="1"
+                                            HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                                            Background="{StaticResource AccentStrongBrush}" Visibility="Collapsed" />
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="FilterSurface" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+                                </Trigger>
+                                <Trigger Property="Selector.IsSelected" Value="True">
+                                    <Setter TargetName="FilterSurface" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                    <Setter TargetName="SelectionIndicator" Property="Visibility" Value="Visible" />
+                                    <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="FilterSurface" Property="BorderBrush" Value="{StaticResource AccentStrongBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="FilterSurface" Property="Background" Value="{StaticResource AccentLineBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="FilterSurface" Property="Opacity" Value="0.45" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <Style x:Key="DialogEyebrowStyle" TargetType="TextBlock">

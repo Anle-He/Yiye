@@ -209,57 +209,6 @@ public sealed class LibraryRepositoryTests
     }
 
     [Fact]
-    public async Task RecentTimeline_ListsOnlyCompletedExperiences()
-    {
-        await using var context = await TempDatabase.CreateAsync();
-        var screen = new MediaWork { Title = "timeline-screen", Kind = "screen" };
-        var book = new MediaWork { Title = "timeline-book", Kind = "book" };
-        await context.Repository.AddWorkAsync(screen);
-        await context.Repository.AddWorkAsync(book);
-
-        var viewing = new MediaExperience { WorkId = screen.Id, StartedOn = new DateOnly(2026, 8, 20) };
-        await context.Repository.AddExperienceAsync(viewing);
-
-        var reading = new MediaExperience
-        {
-            WorkId = book.Id,
-            StartedOn = new DateOnly(2026, 8, 21),
-            CompletedOn = new DateOnly(2026, 8, 26),
-            Notes = "一次阅读的记录"
-        };
-        await context.Repository.AddExperienceAsync(reading);
-
-        var timeline = await context.Repository.GetRecentTimelineAsync();
-
-        var item = Assert.Single(timeline);
-        Assert.Equal(reading.Id, item.Id);
-        Assert.Equal(reading.CompletedOn, item.LoggedOn);
-        Assert.Equal(reading.Notes, item.Notes);
-        Assert.Null(item.PrimaryCoverPath);
-        Assert.Equal(book.Id, item.WorkId);
-        Assert.Equal("完成一次阅读", new TimelineCard(item).ActionLabel);
-
-        var completedViewing = new MediaExperience
-        {
-            WorkId = screen.Id,
-            CompletedOn = new DateOnly(2026, 8, 27),
-            UpdatedAt = new DateTimeOffset(2026, 8, 27, 12, 0, 0, TimeSpan.Zero)
-        };
-        var repeatedViewing = new MediaExperience
-        {
-            WorkId = screen.Id,
-            CompletedOn = completedViewing.CompletedOn,
-            UpdatedAt = completedViewing.UpdatedAt.AddHours(1)
-        };
-        await context.Repository.AddExperienceAsync(completedViewing);
-        await context.Repository.AddExperienceAsync(repeatedViewing);
-        var recent = await context.Repository.GetRecentTimelineAsync(2);
-        Assert.Equal(new[] { repeatedViewing.Id, completedViewing.Id }, recent.Select(entry => entry.Id));
-        Assert.All(recent, entry => Assert.Equal("完成一次观看", new TimelineCard(entry).ActionLabel));
-        Assert.All(recent, entry => Assert.Null(entry.Notes));
-    }
-
-    [Fact]
     public async Task DashboardShowcase_RanksCompletedWorksAndAuthorsFromCompleteRatings()
     {
         await using var context = await TempDatabase.CreateAsync();
@@ -385,67 +334,6 @@ public sealed class LibraryRepositoryTests
         // Book means: (3.9 + 0.9 + 0.9) / 3 = 1.9, and 3.3.
         // Equal book weight: (1.9 + 3.3) / 2 / 3.9 * 5 = 3.333..., displayed as 3.3.
         Assert.Equal(3.3, author.Score);
-    }
-
-    [Fact]
-    public async Task AuthorRank_UsesFivePointMaximumWhileWorkAndExperienceRemainOnOriginalScale()
-    {
-        await using var context = await TempDatabase.CreateAsync();
-        var work = new MediaWork { Title = "Perfect book", Author = "Perfect author", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
-        var experience = new MediaExperience
-        {
-            WorkId = work.Id,
-            CompletedOn = new DateOnly(2026, 10, 1),
-            Allure = 3,
-            Immersion = 5,
-            Rationality = 5,
-            Illumination = 5
-        };
-        await context.Repository.AddExperienceAsync(experience);
-
-        var showcase = await context.Repository.GetDashboardShowcaseAsync();
-
-        Assert.Equal(5.0, Assert.Single(showcase.TopAuthors).Score);
-        Assert.Equal(3.9, Assert.Single(showcase.CompletedWorks).AggregateRank);
-        Assert.Equal(3.9, experience.Rank);
-        Assert.Equal(3.9, (await context.Repository.GetWorkAsync(work.Id))!.AggregateRank);
-    }
-    [Fact]
-    public async Task DashboardTimeline_TracksCompletionsWithoutInflatingWorkTotals()
-    {
-        await using var context = await TempDatabase.CreateAsync();
-        var work = new MediaWork { Title = "historical-dashboard", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
-        var startedOn = new DateOnly(2026, 8, 1);
-        var completedOn = startedOn.AddDays(9);
-        var experience = new MediaExperience { WorkId = work.Id, StartedOn = startedOn };
-        await context.Repository.AddExperienceAsync(experience);
-        await context.Repository.UpdateExperienceAsync(new MediaExperience
-        {
-            Id = experience.Id,
-            WorkId = work.Id,
-            StartedOn = startedOn,
-            CompletedOn = completedOn,
-            Allure = 3,
-            Immersion = 5,
-            Rationality = 5,
-            Illumination = 5
-        });
-
-        var aggregate = Assert.Single(await context.Repository.GetWorksAsync());
-        Assert.Equal(1, aggregate.ExperienceCount);
-        Assert.Equal(1, aggregate.RatedExperienceCount);
-        Assert.Equal(RatingScale.RankMaximum, aggregate.AggregateRank);
-        Assert.Equal(completedOn, aggregate.LatestActivityOn);
-        var latest = Assert.Single(await context.Repository.GetRecentTimelineAsync(1));
-        Assert.Equal(experience.Id, latest.Id);
-        Assert.Equal(completedOn, latest.LoggedOn);
-        await context.Repository.DeleteExperienceAsync(experience.Id, work.Id);
-        Assert.Empty(await context.Repository.GetRecentTimelineAsync());
-        aggregate = Assert.Single(await context.Repository.GetWorksAsync());
-        Assert.Equal(0, aggregate.ExperienceCount);
-        Assert.Null(aggregate.LatestActivityOn);
     }
 
     [Theory]

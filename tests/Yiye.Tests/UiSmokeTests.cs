@@ -87,6 +87,9 @@ public sealed class UiSmokeTests
                 AssertCoverLoadFailure(context, application);
                 AssertCoverSaveFinishesBeforeClosing(context, application);
                 AssertNavigationAndAdaptiveLayout(context);
+                AssertThoughtsFlow(context);
+                AssertFirstUseAndThoughtEditing();
+                AssertThoughtsReturnPositions(context);
 
                 addExperience.Close();
                 addWork.Close();
@@ -106,6 +109,324 @@ public sealed class UiSmokeTests
         {
             ExceptionDispatchInfo.Capture(failure).Throw();
         }
+    }
+
+    private static void AssertThoughtsFlow(TempDatabase context)
+    {
+        var library = new LibraryApplication(context.Database);
+        var work = new MediaWork { Title = "思绪交互检查", Kind = "book" };
+        library.AddWorkAsync(work).GetAwaiter().GetResult();
+        library.SaveOriginAsync(work.Id, "想知道故事怎样展开。").GetAwaiter().GetResult();
+        var note = new ThoughtNote { WorkId = work.Id, Content = "  第一行\r\n第二行  " };
+        library.SaveThoughtNoteAsync(note, editing: false).GetAwaiter().GetResult();
+        var window = new MainWindow(library);
+        try
+        {
+            window.InitializeLibraryAsync().GetAwaiter().GetResult();
+            window.Show();
+            window.ShowThoughtsAsync().GetAwaiter().GetResult();
+            Assert.Single(((ItemsControl)window.ThoughtsView.FindName("ThoughtList")).Items);
+            window.OpenThoughtsAsync(work.Id).GetAwaiter().GetResult();
+            Assert.Equal("返回思绪", ((Button)window.WorkThoughtsView.FindName("BackButton")).Content);
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            window.GoBack();
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.WorkThoughts, window.CurrentPage);
+            window.GoBack();
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.Thoughts, window.CurrentPage);
+            window.ShowLibrary();
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            window.OpenThoughtsAsync(work.Id).GetAwaiter().GetResult();
+            Assert.Equal("返回作品", ((Button)window.WorkThoughtsView.FindName("BackButton")).Content);
+            foreach (var (width, height, name) in new[] { (980, 640, "thoughts-compact.png"), (1400, 900, "thoughts-wide.png") })
+            {
+                window.Width = width; window.Height = height; window.UpdateLayout();
+                SettleAnimations();
+                Assert.True(((Button)window.WorkThoughtsView.FindName("EditOriginButton")).IsVisible);
+                var thoughtsScroll = (ScrollViewer)window.WorkThoughtsView.FindName("DetailScroll");
+                AssertScrollAccess(thoughtsScroll);
+                Assert.InRange(thoughtsScroll.ScrollableHeight, 0, 1);
+                SaveSnapshot(window, name);
+            }
+            window.GoBack();
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.Detail, window.CurrentPage);
+            window.GoBack();
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.Library, window.CurrentPage);
+            Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
+        }
+        finally { window.Close(); }
+
+        var dialog = new ThoughtNoteWindow(work.Id, note, editing: false);
+        Assert.Equal(Visibility.Collapsed, ((Button)dialog.FindName("DeleteButton")).Visibility);
+        Exception? failure = null;
+        dialog.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+        {
+            try
+            {
+                var content = (TextBox)dialog.FindName("ContentBox");
+                var save = (Button)dialog.FindName("SaveButton");
+                content.Text = " \r\n ";
+                Assert.False(save.IsEnabled);
+                content.Text = note.Content;
+                Assert.True(save.IsEnabled);
+                save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }
+            catch (Exception exception) { failure = exception; dialog.Close(); }
+        }));
+        Assert.True(dialog.ShowDialog());
+        if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
+        Assert.Equal(note.Content, dialog.Note!.Content);
+        Assert.Equal(note.Id, dialog.Note.Id);
+    }
+
+    private static void AssertFirstUseAndThoughtEditing()
+    {
+        var context = TempDatabase.CreateAsync().GetAwaiter().GetResult();
+        var library = new LibraryApplication(context.Database);
+        var window = new MainWindow(library);
+        try
+        {
+            window.InitializeLibraryAsync().GetAwaiter().GetResult();
+            window.Show();
+            window.UpdateLayout();
+            Assert.True(((FrameworkElement)window.HomeView.FindName("DashboardHero")).IsVisible);
+            InteractWithDialog<AddWorkWindow>(window, (Button)window.FindName("GlobalAddWorkButton"), dialog =>
+            {
+                var title = (TextBox)dialog.FindName("TitleBox");
+                var add = (Button)dialog.FindName("AddButton");
+                title.Text = "   ";
+                Assert.False(add.IsEnabled);
+                title.Text = "初次使用的书";
+                ((ComboBox)dialog.FindName("KindBox")).SelectedIndex = 0;
+                ((TextBox)dialog.FindName("AuthorBox")).Text = "示例作者";
+                ClickVisible(add);
+            });
+            Assert.Equal(LibraryPageKind.Detail, window.CurrentPage);
+            var work = Assert.IsType<MediaWork>(window.DetailView.Work);
+            Assert.Equal("初次使用的书", work.Title);
+            Assert.Single(library.Works.GetWorksAsync().GetAwaiter().GetResult());
+
+            InteractWithDialog<AddExperienceWindow>(window, (Button)window.DetailView.FindName("PrimaryExperienceButton"), dialog =>
+            {
+                ((DatePicker)dialog.FindName("CompletedOnPicker")).SelectedDate = new DateTime(2026, 10, 2);
+                ((ComboBox)dialog.FindName("AllureBox")).SelectedIndex = 3;
+                ((TextBox)dialog.FindName("NotesBox")).Text = "先记下吸引力，其他评分稍后再补。";
+                ClickVisible((Button)dialog.FindName("SaveButton"));
+            });
+            var completion = Assert.Single(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
+            Assert.Equal(3, completion.Allure);
+            Assert.Null(completion.Immersion);
+            Assert.Null(completion.Rank);
+            Assert.Single(window.DetailView.CompletedExperiences);
+            Assert.Contains(Descendants(window.DetailView).OfType<Grid>(), grid => grid.Name == "DimensionScores" && grid.IsVisible);
+            SaveSnapshot(window, "first-use-partial-rating.png");
+
+            ClickVisible((Button)window.DetailView.FindName("BackButton"));
+            Assert.Equal(LibraryPageKind.Home, window.CurrentPage);
+            var search = (TextBox)window.FindName("GlobalSearchBox");
+            search.Text = work.Title;
+            search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(search), Environment.TickCount, Key.Enter)
+            { RoutedEvent = Keyboard.KeyDownEvent });
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.Library, window.CurrentPage);
+            var results = (ListBox)window.LibraryView.FindName("WorkList");
+            Assert.True(results.IsVisible);
+            results.SelectedItem = Assert.Single(results.Items.Cast<object>());
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(work.Id, window.DetailView.Work?.Id);
+            InteractWithDialog<AddWorkWindow>(window, (Button)window.DetailView.FindName("EditWorkButton"), dialog =>
+            {
+                ((TextBox)dialog.FindName("TitleBox")).Text = "初次使用的书（已补充）";
+                ClickVisible((Button)dialog.FindName("AddButton"));
+            });
+            Assert.Equal("初次使用的书（已补充）", library.Works.GetWorkAsync(work.Id).GetAwaiter().GetResult()!.Title);
+
+            ClickVisible((Button)window.DetailView.FindName("OpenThoughtsButton"));
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.WorkThoughts, window.CurrentPage);
+            var originButton = (Button)window.WorkThoughtsView.FindName("EditOriginButton");
+            InteractWithDialog<OriginWindow>(window, originButton, dialog =>
+            {
+                ((TextBox)dialog.FindName("OriginBox")).Text = "朋友推荐，于是翻开了这本书。";
+                ClickVisible(Assert.Single(Descendants(dialog).OfType<Button>(), button => button.IsDefault));
+            });
+            InteractWithDialog<OriginWindow>(window, originButton, dialog =>
+            {
+                ((TextBox)dialog.FindName("OriginBox")).Text = "这段修改不保存。";
+                ClickVisible(Assert.Single(Descendants(dialog).OfType<Button>(), button => button.IsCancel));
+            });
+            Assert.Equal("朋友推荐，于是翻开了这本书。", library.Thoughts.GetWorkThoughtsAsync(work.Id).GetAwaiter().GetResult()!.Origin);
+
+            Button AddNoteButton() => Assert.Single(Descendants((FrameworkElement)window.WorkThoughtsView.FindName("WorkActions"))
+                .OfType<Button>(), button => Equals(button.Content, "记一笔"));
+            const string originalNote = "  第一行想法\r\n第二行想法  ";
+            InteractWithDialog<ThoughtNoteWindow>(window, AddNoteButton(), dialog =>
+            {
+                var content = (TextBox)dialog.FindName("ContentBox");
+                content.Text = " \r\n ";
+                Assert.False(((Button)dialog.FindName("SaveButton")).IsEnabled);
+                content.Text = originalNote;
+                ((TextBox)dialog.FindName("LocationBox")).Text = "第 12 页";
+                ((DatePicker)dialog.FindName("LoggedOnPicker")).SelectedDate = new DateTime(2026, 10, 3);
+                ClickVisible((Button)dialog.FindName("SaveButton"));
+            });
+            var saved = Assert.Single(library.Thoughts.GetWorkThoughtsAsync(work.Id).GetAwaiter().GetResult()!.Notes);
+            Assert.Equal(originalNote, saved.Content);
+            Assert.Equal("第 12 页", saved.Location);
+            var noteList = (ItemsControl)window.WorkThoughtsView.FindName("NoteList");
+            var editNote = Assert.Single(Descendants(noteList).OfType<Button>(), button => button.Tag is ThoughtNote note && note.Id == saved.Id);
+            InteractWithDialog<ThoughtNoteWindow>(window, editNote, dialog =>
+            {
+                dialog.Width = 480;
+                dialog.Height = 490;
+                var content = (TextBox)dialog.FindName("ContentBox");
+                content.Text = "补充后的随记。";
+                var date = (DatePicker)dialog.FindName("LoggedOnPicker");
+                date.Text = "invalid-date";
+                var save = (Button)dialog.FindName("SaveButton");
+                ClickVisible(save);
+                Assert.True(dialog.IsVisible, "An invalid date must leave the editor open.");
+                var validation = (TextBlock)dialog.FindName("ValidationText");
+                Assert.Equal(Visibility.Visible, validation.Visibility);
+                dialog.UpdateLayout();
+                var body = (FrameworkElement)dialog.Content;
+                var actions = Descendants(dialog).OfType<Button>().Where(button => button.IsVisible &&
+                    (button.Name is "SaveButton" or "DeleteButton" || button.IsCancel)).ToArray();
+                Assert.Equal(3, actions.Length);
+                AssertNoOverlap(actions, body);
+                foreach (var action in actions) AssertWithin(action, body);
+                AssertWithin(content, body);
+                AssertWithin(validation, body);
+                SaveSnapshot(dialog, "thought-editor-compact-validation.png");
+                date.SelectedDate = new DateTime(2026, 10, 4);
+                ClickVisible(save);
+            });
+            var edited = Assert.Single(library.Thoughts.GetWorkThoughtsAsync(work.Id).GetAwaiter().GetResult()!.Notes);
+            Assert.Equal(saved.Id, edited.Id);
+            Assert.Equal("补充后的随记。", edited.Content);
+            Assert.Equal(new DateOnly(2026, 10, 4), edited.LoggedOn);
+            InteractWithDialog<ThoughtNoteWindow>(window, AddNoteButton(), dialog =>
+            {
+                ((TextBox)dialog.FindName("ContentBox")).Text = "取消这则新随记。";
+                ClickVisible(Assert.Single(Descendants(dialog).OfType<Button>(), button => button.IsCancel));
+            });
+            Assert.Single(library.Thoughts.GetWorkThoughtsAsync(work.Id).GetAwaiter().GetResult()!.Notes);
+        }
+        finally
+        {
+            foreach (var owned in window.OwnedWindows.Cast<Window>().ToArray()) owned.Close();
+            window.Close();
+            context.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    private static void AssertThoughtsReturnPositions(TempDatabase context)
+    {
+        var library = new LibraryApplication(context.Database);
+        var work = new MediaWork { Title = "长记录返回位置", Kind = "book" };
+        library.AddWorkAsync(work).GetAwaiter().GetResult();
+        for (var index = 0; index < 6; index++)
+        {
+            library.SaveThoughtNoteAsync(new ThoughtNote
+            {
+                WorkId = work.Id,
+                Content = string.Join("\n", Enumerable.Repeat($"第 {index + 1} 则随记，回来时应继续阅读这一段。", 8))
+            }, editing: false).GetAwaiter().GetResult();
+            library.SaveCompletionAsync(new MediaExperience
+            {
+                WorkId = work.Id, CompletedOn = new DateOnly(2026, 10, index + 1),
+                Notes = string.Join("\n", Enumerable.Repeat("本次阅读留下的长感想。", 8))
+            }, editing: false).GetAwaiter().GetResult();
+        }
+        var window = new MainWindow(library) { Width = 980, Height = 640 };
+        try
+        {
+            window.InitializeLibraryAsync().GetAwaiter().GetResult();
+            window.Show();
+            window.ShowThoughtsAsync().GetAwaiter().GetResult();
+            window.OpenThoughtsAsync(work.Id).GetAwaiter().GetResult();
+            window.UpdateLayout();
+            var thoughtsScroll = (ScrollViewer)window.WorkThoughtsView.FindName("DetailScroll");
+            Assert.True(thoughtsScroll.ScrollableHeight > 300);
+            thoughtsScroll.ScrollToVerticalOffset(300);
+            window.UpdateLayout();
+            var thoughtOffset = thoughtsScroll.VerticalOffset;
+            var workButton = Assert.Single(Descendants((FrameworkElement)window.WorkThoughtsView.FindName("WorkActions"))
+                .OfType<Button>(), button => Equals(button.Content, "作品详情"));
+            ClickVisible(workButton);
+            DrainDispatcher(window.Dispatcher);
+            ClickVisible((Button)window.DetailView.FindName("BackButton"));
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.WorkThoughts, window.CurrentPage);
+            Assert.InRange(Math.Abs(thoughtsScroll.VerticalOffset - thoughtOffset), 0, 1);
+
+            window.ShowLibrary();
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            window.UpdateLayout();
+            var detailScroll = (ScrollViewer)window.DetailView.FindName("DetailScroll");
+            Assert.True(detailScroll.ScrollableHeight > 300);
+            detailScroll.ScrollToVerticalOffset(300);
+            window.UpdateLayout();
+            var detailOffset = detailScroll.VerticalOffset;
+            ClickVisible((Button)window.DetailView.FindName("OpenThoughtsButton"));
+            DrainDispatcher(window.Dispatcher);
+            ClickVisible((Button)window.WorkThoughtsView.FindName("BackButton"));
+            DrainDispatcher(window.Dispatcher);
+            Assert.Equal(LibraryPageKind.Detail, window.CurrentPage);
+            Assert.InRange(Math.Abs(detailScroll.VerticalOffset - detailOffset), 0, 1);
+        }
+        finally { window.Close(); }
+    }
+
+    private static void ClickVisible(Button button)
+    {
+        button.BringIntoView();
+        button.UpdateLayout();
+        Assert.True(button.IsVisible && button.IsEnabled, $"{button.Name}: {button.Content} must be available.");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    private static void InteractWithDialog<TWindow>(MainWindow owner, Button opener, Action<TWindow> interact) where TWindow : Window
+    {
+        Exception? failure = null;
+        var complete = false;
+        var frame = new DispatcherFrame();
+        var started = Environment.TickCount64;
+        var timer = new DispatcherTimer(DispatcherPriority.ContextIdle) { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (_, _) =>
+        {
+            var dialog = owner.OwnedWindows.OfType<TWindow>().SingleOrDefault();
+            if (dialog is null && Environment.TickCount64 - started < 5000) return;
+            timer.Stop();
+            try
+            {
+                Assert.NotNull(dialog);
+                Assert.True(dialog.IsVisible);
+                dialog.UpdateLayout();
+                interact(dialog);
+                Assert.False(dialog.IsVisible, "The interaction must save or cancel the dialog.");
+            }
+            catch (Exception exception) { failure = exception; }
+            finally
+            {
+                if (dialog?.IsVisible == true) dialog.Close();
+                complete = true;
+                frame.Continue = false;
+            }
+        };
+        timer.Start();
+        try
+        {
+            ClickVisible(opener);
+            if (!complete) Dispatcher.PushFrame(frame);
+            DrainDispatcher(owner.Dispatcher);
+            owner.UpdateLayout();
+        }
+        finally { timer.Stop(); }
+        if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
     private static void AssertRatingSelectionIsSaved(AddExperienceWindow window, bool editing)
@@ -483,7 +804,7 @@ public sealed class UiSmokeTests
             title.Measure(new Size(width, 42));
             title.Arrange(new Rect(0, 0, width, 42));
             title.UpdateLayout();
-            Assert.Equal(width == 120 ? "长城与明代朝政" : "长城与\n明代朝政", title.Text);
+            Assert.Equal(width == 120 ? "长城与明代朝政" : "长城\n与明代朝政", title.Text);
             Assert.InRange(title.ContentEnd.GetCharacterRect(LogicalDirection.Backward).Bottom, 0, 42);
         }
         foreach (var (text, expected) in new[]
@@ -696,33 +1017,25 @@ public sealed class UiSmokeTests
         static T Named<T>(DependencyObject root, string name) where T : FrameworkElement =>
             Assert.Single(Descendants(root).OfType<T>(), element => element.Name == name);
 
-        static void AssertMeter(ProgressBar meter, double expectedRatio)
-        {
-            Assert.Equal(0, meter.Minimum);
-            Assert.Equal(1, meter.Maximum);
-            Assert.Equal(expectedRatio, meter.Value, precision: 6);
-            var track = (FrameworkElement)meter.Template.FindName("PART_Track", meter);
-            var indicator = (FrameworkElement)meter.Template.FindName("PART_Indicator", meter);
-            Assert.True(track.ActualWidth > 0);
-            Assert.InRange(Math.Abs(indicator.ActualWidth - track.ActualWidth * expectedRatio), 0, 1);
-        }
+        static Rect Bounds(FrameworkElement element, FrameworkElement container) =>
+            element.TransformToAncestor(container).TransformBounds(new Rect(element.RenderSize));
 
-        foreach (var (section, expectedIds) in new[]
+        foreach (var (section, scaleName, expectedIds) in new[]
         {
-            ("DashboardBookRanking", new[] { "3", "2", "1" }),
-            ("DashboardScreenRanking", new[] { "6", "5", "4" })
+            ("DashboardBookRanking", "BookScoreScale", new[] { "3", "2", "1" }),
+            ("DashboardScreenRanking", "ScreenScoreScale", new[] { "6", "5", "4" })
         })
         {
             var ranking = (FrameworkElement)view.FindName(section);
             var buttons = Descendants(ranking).OfType<Button>().Where(button => button.Tag is ShowcaseCard).ToArray();
             Assert.Equal(expectedIds, buttons.Select(button => ((ShowcaseCard)button.Tag).WorkId));
-            Assert.Single(buttons, button => ((ShowcaseCard)button.Tag).IsLead);
+            var scale = Named<TextBlock>(ranking, scaleName);
+            Assert.Equal("满分 3.9", scale.Text);
+            var firstCover = Bounds(Named<Grid>(buttons[0], "RankThumbnail"), ranking);
+            var firstTitle = Bounds(Named<TextBlock>(buttons[0], "RankTitle"), ranking);
             for (var index = 0; index < buttons.Length; index++)
             {
                 var button = buttons[index];
-                var card = (ShowcaseCard)button.Tag;
-                Assert.Equal(index + 1, card.Position);
-                Assert.Equal(index == 0, card.IsLead);
                 Assert.Equal((index + 1).ToString("00"), Named<TextBlock>(button, "RankPosition").Text);
                 var image = Named<Image>(button, "RankCoverImage");
                 Assert.NotNull(image.Source);
@@ -730,18 +1043,20 @@ public sealed class UiSmokeTests
                 Assert.Equal(Visibility.Collapsed, Named<Border>(button, "RankPlaceholder").Visibility);
                 var score = Named<TextBlock>(button, "RankScore");
                 Assert.Equal("3.5", score.Text);
-                AssertMeter(Named<ProgressBar>(button, "RankMeter"), 3.5 / RatingScale.RankMaximum);
                 if (checkTextBounds)
                 {
                     var title = Named<TextBlock>(button, "RankTitle");
+                    var cover = Bounds(Named<Grid>(button, "RankThumbnail"), ranking);
                     Assert.True(title.FontSize >= 15);
+                    Assert.Equal(firstCover.Size, cover.Size);
+                    Assert.InRange(Math.Abs(cover.Left - firstCover.Left), 0, 1);
+                    Assert.InRange(Math.Abs(Bounds(title, ranking).Left - firstTitle.Left), 0, 1);
+                    Assert.InRange(Math.Abs(Bounds(score, ranking).Right - Bounds(scale, ranking).Right), 0, 1);
                     AssertWithin(title, button);
                     AssertWithin(score, button);
                     AssertNoOverlap([title, score], button);
                 }
             }
-            Assert.True(Named<Image>(buttons[0], "RankCoverImage").ActualHeight
-                > Named<Image>(buttons[1], "RankCoverImage").ActualHeight);
         }
 
         AssertAuthorCloudVisuals(view);
@@ -1044,6 +1359,31 @@ public sealed class UiSmokeTests
 
             width = 980; height = 640;
             Layout();
+            void AssertSelectionIndicator(string name, Visibility visibility)
+            {
+                var button = Assert.IsType<Button>(window.LibraryView.FindName(name));
+                var indicator = Assert.IsType<Border>(button.Template.FindName("SelectionIndicator", button));
+                Assert.Equal(visibility, indicator.Visibility);
+                if (visibility == Visibility.Visible) AssertWithin(indicator, button);
+            }
+            void Choose(string name)
+            {
+                Assert.IsType<Button>(window.LibraryView.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Layout();
+            }
+
+            AssertSelectionIndicator("AllFilterButton", Visibility.Visible);
+            Choose("ScreenFilterButton");
+            AssertSelectionIndicator("AllFilterButton", Visibility.Collapsed);
+            AssertSelectionIndicator("ScreenFilterButton", Visibility.Visible);
+            Choose("MonthViewButton");
+            AssertSelectionIndicator("CoverViewButton", Visibility.Collapsed);
+            AssertSelectionIndicator("MonthViewButton", Visibility.Visible);
+            AssertSelectionIndicator("ScreenFilterButton", Visibility.Visible);
+            Choose("CoverViewButton");
+            Choose("AllFilterButton");
+            AssertSelectionIndicator("MonthViewButton", Visibility.Collapsed);
+            AssertSelectionIndicator("CoverViewButton", Visibility.Visible);
             Assert.True(window.LibraryView.PageCount > 1, "A compact window should use fewer works per page.");
             AssertEveryWorkIsReachable();
             SaveSnapshot(root, "library-grid-compact.png");
@@ -1389,8 +1729,15 @@ public sealed class UiSmokeTests
         SaveSnapshot(presenter, "experience-ratings-narrow.png");
 
         Display(new MediaExperience { WorkId = "ui-rating", Allure = 3 });
+        Assert.Equal(Visibility.Visible, Scores().Visibility);
+        Assert.Equal(Visibility.Collapsed, IncompleteMessage().Visibility);
+        Assert.Equal(["Allure", "3 / 3", "Immersion", "— / 5", "Rationality", "— / 5", "Illumination", "— / 5"], Values());
+        SaveSnapshot(presenter, "experience-partial-rating.png");
+
+        Display(new MediaExperience { WorkId = "ui-rating" });
         Assert.Equal(Visibility.Collapsed, Scores().Visibility);
         Assert.Equal(Visibility.Visible, IncompleteMessage().Visibility);
+        Assert.Equal("未评分", IncompleteMessage().Text);
 
         Display(new MediaExperience { WorkId = "ui-rating", Allure = 1, Immersion = 2, Rationality = 3, Illumination = 4 });
         Assert.Equal(Visibility.Visible, Scores().Visibility);

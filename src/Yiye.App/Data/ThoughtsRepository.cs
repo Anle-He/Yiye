@@ -1,0 +1,174 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using Yiye.Models;
+
+namespace Yiye.Data;
+
+public sealed class ThoughtsRepository(Database database) : SqliteStore(database)
+{
+    private readonly WorkRepository _works = new(database, new CoverRepository(database));
+
+    public async Task<WorkThoughts?> GetWorkThoughtsAsync(string workId)
+    {
+        var work = await _works.GetWorkAsync(workId);
+        if (work is null) return null;
+
+        await using var connection = await OpenAsync();
+        var originCommand = connection.CreateCommand();
+        originCommand.CommandText = "SELECT origin FROM work_thoughts WHERE work_id = $workId;";
+        originCommand.Parameters.AddWithValue("$workId", workId);
+        var origin = await originCommand.ExecuteScalarAsync() as string;
+
+        var notesCommand = connection.CreateCommand();
+        notesCommand.CommandText = """
+            SELECT id, work_id, content, location, logged_on, created_at, updated_at
+            FROM thought_notes WHERE work_id = $workId
+            ORDER BY logged_on, created_at, id;
+            """;
+        notesCommand.Parameters.AddWithValue("$workId", workId);
+        var notes = new List<ThoughtNote>();
+        await using var reader = await notesCommand.ExecuteReaderAsync();
+        while (await reader.ReadAsync()) notes.Add(ReadNote(reader));
+        return new(work, origin, notes);
+    }
+
+    public async Task<List<ThoughtSummary>> GetSummariesAsync()
+    {
+        var works = (await _works.GetWorksAsync()).ToDictionary(work => work.Id, StringComparer.Ordinal);
+        var summaries = new List<ThoughtSummary>();
+        await using var connection = await OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT t.work_id, t.origin,
+                   (SELECT n.content FROM thought_notes n WHERE n.work_id = t.work_id
+                    ORDER BY n.logged_on DESC, n.created_at DESC, n.id DESC LIMIT 1),
+                   (SELECT COUNT(*) FROM thought_notes n WHERE n.work_id = t.work_id),
+                   t.updated_at
+            FROM work_thoughts t
+            WHERE t.origin IS NOT NULL
+               OR EXISTS (SELECT 1 FROM thought_notes n WHERE n.work_id = t.work_id)
+            ORDER BY t.updated_at DESC, t.work_id;
+            """;
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (!works.TryGetValue(reader.GetString(0), out var work)) continue;
+            summaries.Add(new(work,
+                reader.IsDBNull(1) ? null : reader.GetString(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetInt32(3),
+                DateTimeOffset.Parse(reader.GetString(4), CultureInfo.InvariantCulture)));
+        }
+        return summaries;
+    }
+
+    public async Task SaveOriginAsync(string workId, string? origin)
+    {
+        await using var connection = await OpenAsync();
+        var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO work_thoughts (work_id, origin, updated_at)
+            VALUES ($workId, $origin, $updatedAt)
+            ON CONFLICT(work_id) DO UPDATE SET
+                origin = excluded.origin, updated_at = MAX(work_thoughts.updated_at, excluded.updated_at);
+            """;
+        command.Parameters.AddWithValue("$workId", workId);
+        command.Parameters.AddWithValue("$origin", string.IsNullOrWhiteSpace(origin) ? DBNull.Value : origin);
+        command.Parameters.AddWithValue("$updatedAt", Timestamp(DateTimeOffset.UtcNow));
+        await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task AddNoteAsync(ThoughtNote note)
+    {
+        ValidateNote(note);
+        await using var connection = await OpenAsync();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO thought_notes (id, work_id, content, location, logged_on, created_at, updated_at)
+            VALUES ($id, $workId, $content, $location, $loggedOn, $createdAt, $updatedAt);
+            """;
+        BindNote(command, note);
+        command.Parameters.AddWithValue("$createdAt", Timestamp(note.CreatedAt));
+        await command.ExecuteNonQueryAsync();
+        await TouchWorkThoughtsAsync(connection, transaction, note.WorkId, note.UpdatedAt);
+        await transaction.CommitAsync();
+    }
+
+    public async Task UpdateNoteAsync(ThoughtNote note)
+    {
+        ValidateNote(note);
+        await using var connection = await OpenAsync();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE thought_notes
+            SET content = $content, location = $location, logged_on = $loggedOn, updated_at = $updatedAt
+            WHERE id = $id AND work_id = $workId;
+            """;
+        BindNote(command, note);
+        if (await command.ExecuteNonQueryAsync() != 1)
+            throw new InvalidOperationException("未找到这部作品的随记，无法保存修改。");
+        await TouchWorkThoughtsAsync(connection, transaction, note.WorkId, note.UpdatedAt);
+        await transaction.CommitAsync();
+    }
+
+    public async Task DeleteNoteAsync(string noteId, string workId)
+    {
+        await using var connection = await OpenAsync();
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "DELETE FROM thought_notes WHERE id = $id AND work_id = $workId;";
+        command.Parameters.AddWithValue("$id", noteId);
+        command.Parameters.AddWithValue("$workId", workId);
+        if (await command.ExecuteNonQueryAsync() > 0)
+            await TouchWorkThoughtsAsync(connection, transaction, workId, DateTimeOffset.UtcNow);
+        await transaction.CommitAsync();
+    }
+
+    private static async Task TouchWorkThoughtsAsync(
+        SqliteConnection connection, SqliteTransaction transaction, string workId, DateTimeOffset updatedAt)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO work_thoughts (work_id, origin, updated_at) VALUES ($workId, NULL, $updatedAt)
+            ON CONFLICT(work_id) DO UPDATE SET updated_at = MAX(work_thoughts.updated_at, excluded.updated_at);
+            """;
+        command.Parameters.AddWithValue("$workId", workId);
+        command.Parameters.AddWithValue("$updatedAt", Timestamp(updatedAt));
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static void ValidateNote(ThoughtNote note)
+    {
+        if (string.IsNullOrWhiteSpace(note.Content))
+            throw new ArgumentException("请写下一句随记。", nameof(note));
+    }
+
+    private static void BindNote(SqliteCommand command, ThoughtNote note)
+    {
+        command.Parameters.AddWithValue("$id", note.Id);
+        command.Parameters.AddWithValue("$workId", note.WorkId);
+        command.Parameters.AddWithValue("$content", note.Content);
+        command.Parameters.AddWithValue("$location", string.IsNullOrWhiteSpace(note.Location) ? DBNull.Value : note.Location);
+        command.Parameters.AddWithValue("$loggedOn", note.LoggedOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$updatedAt", Timestamp(note.UpdatedAt));
+    }
+
+    private static string Timestamp(DateTimeOffset value) => value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+
+    private static ThoughtNote ReadNote(SqliteDataReader reader) => new()
+    {
+        Id = reader.GetString(0),
+        WorkId = reader.GetString(1),
+        Content = reader.GetString(2),
+        Location = reader.IsDBNull(3) ? null : reader.GetString(3),
+        LoggedOn = DateOnly.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
+        CreatedAt = DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
+        UpdatedAt = DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture)
+    };
+}

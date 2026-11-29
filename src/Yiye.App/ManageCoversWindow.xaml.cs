@@ -52,7 +52,7 @@ public partial class ManageCoversWindow : Window
         }
         CoverCountText.Text = Covers.Count == 0
             ? _work.Title
-            : $"{_work.Title} · {Covers.Count} 张封面 · 第一张作为主封面";
+            : $"{_work.Title}（{Covers.Count} 张封面，第一张为主封面）";
         EmptyState.Visibility = Covers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CoverScroll.Visibility = Covers.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -130,7 +130,7 @@ public partial class ManageCoversWindow : Window
             typeof(ImageSource),
             CoverImageConverter.DefaultDecodePixelWidth,
             System.Globalization.CultureInfo.InvariantCulture) as ImageSource;
-        PreviewCaptionText.Text = $"{_work.Title} · {cover.PositionLabel}";
+        PreviewCaptionText.Text = $"{_work.Title}（{cover.PositionLabel}）";
         _previewSource = Keyboard.FocusedElement;
         GalleryBody.IsEnabled = false;
         PreviewOverlay.Visibility = Visibility.Visible;

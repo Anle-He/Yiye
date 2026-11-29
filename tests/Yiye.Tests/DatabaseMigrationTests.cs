@@ -6,15 +6,18 @@ namespace Yiye.Tests;
 public sealed class DatabaseMigrationTests
 {
     [Fact]
-    public void DefaultPath_PreservesInstalledLibraryLocation()
+    public void DefaultPath_PrefersYiyeAndStillFindsAnExistingLegacyLibrary()
     {
         var configured = Environment.GetEnvironmentVariable("YIYE_DATA_DIR");
         if (string.IsNullOrWhiteSpace(configured))
             configured = Environment.GetEnvironmentVariable("QUIETSHELF_DATA_DIR");
-        var directory = string.IsNullOrWhiteSpace(configured)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuietShelf")
-            : configured;
-        Assert.Equal(Path.Combine(directory, "records.db"), new DataPaths().DatabasePath);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var current = Path.Combine(local, "Yiye", "records.db");
+        var legacy = Path.Combine(local, "QuietShelf", "records.db");
+        var expected = string.IsNullOrWhiteSpace(configured)
+            ? !File.Exists(current) && File.Exists(legacy) ? legacy : current
+            : Path.GetFullPath(Path.Combine(configured, "records.db"));
+        Assert.Equal(expected, new DataPaths().DatabasePath);
     }
 
     [Fact]
@@ -22,18 +25,15 @@ public sealed class DatabaseMigrationTests
     {
         await using var context = await TempDatabase.CreateAsync();
         await context.Repository.AddWorkAsync(new Yiye.Models.MediaWork { Title = "startup-test", Kind = "book" });
-        SqliteConnection.ClearAllPools();
         await using (var connection = new SqliteConnection(context.Database.ConnectionString))
         {
             await connection.OpenAsync();
             Assert.Equal("delete", await ScalarAsync(connection, "PRAGMA journal_mode=DELETE;"));
         }
-        SqliteConnection.ClearAllPools();
         var before = await File.ReadAllBytesAsync(context.Database.DatabasePath);
 
         await new Database(context.Database.DatabasePath, pooling: false).InitializeAsync();
         Assert.Single(await context.Repository.GetWorksAsync());
-        SqliteConnection.ClearAllPools();
 
         Assert.Equal(before, await File.ReadAllBytesAsync(context.Database.DatabasePath));
     }
@@ -59,8 +59,7 @@ public sealed class DatabaseMigrationTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(root, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(root);
         }
     }
 
@@ -87,8 +86,7 @@ public sealed class DatabaseMigrationTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(root, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(root);
         }
     }
 
@@ -113,7 +111,7 @@ public sealed class DatabaseMigrationTests
             await using (var connection = new SqliteConnection(database.ConnectionString))
             {
                 await connection.OpenAsync();
-                Assert.Equal(3L, await ScalarInt64Async(connection, "PRAGMA user_version;"));
+                Assert.Equal(4L, await ScalarInt64Async(connection, "PRAGMA user_version;"));
                 Assert.Equal(1L, await ScalarInt64Async(connection, "SELECT COUNT(*) FROM pragma_table_info('works') WHERE name='author';"));
                 Assert.Equal(1L, await ScalarInt64Async(connection, "SELECT COUNT(*) FROM works WHERE id='work-active' AND author IS NULL;"));
                 var reset = connection.CreateCommand();
@@ -129,8 +127,7 @@ public sealed class DatabaseMigrationTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(root, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(root);
         }
     }
 
@@ -151,7 +148,7 @@ public sealed class DatabaseMigrationTests
             await using (var current = new SqliteConnection(database.ConnectionString))
             {
                 await current.OpenAsync();
-                Assert.Equal(3L, await ScalarInt64Async(current, "PRAGMA user_version;"));
+                Assert.Equal(4L, await ScalarInt64Async(current, "PRAGMA user_version;"));
                 Assert.Equal(3L, await ScalarInt64Async(current, "SELECT allure FROM experiences WHERE id='experience-1';"));
                 await AssertFixtureContentPreservedAsync(current);
 
@@ -160,7 +157,7 @@ public sealed class DatabaseMigrationTests
                 await Assert.ThrowsAsync<SqliteException>(() => invalid.ExecuteNonQueryAsync());
             }
 
-            var backupConnectionString = new SqliteConnectionStringBuilder { DataSource = database.MigrationBackupPath }.ToString();
+            var backupConnectionString = new SqliteConnectionStringBuilder { DataSource = database.MigrationBackupPath, Pooling = false }.ToString();
             await using var backup = new SqliteConnection(backupConnectionString);
             await backup.OpenAsync();
             Assert.Equal(0L, await ScalarInt64Async(backup, "PRAGMA user_version;"));
@@ -169,8 +166,7 @@ public sealed class DatabaseMigrationTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(root, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(root);
         }
     }
 
@@ -191,6 +187,7 @@ public sealed class DatabaseMigrationTests
             var backupConnectionString = new SqliteConnectionStringBuilder
             {
                 DataSource = database.MigrationBackupPath,
+                Pooling = false,
                 Mode = SqliteOpenMode.ReadOnly
             }.ToString();
             await using var backup = new SqliteConnection(backupConnectionString);
@@ -200,14 +197,13 @@ public sealed class DatabaseMigrationTests
         }
         finally
         {
-            SqliteConnection.ClearAllPools();
-            Directory.Delete(root, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(root);
         }
     }
 
     private static async Task CreateVersionZeroDatabaseAsync(string path)
     {
-        var connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync();
         var command = connection.CreateCommand();
@@ -258,7 +254,7 @@ public sealed class DatabaseMigrationTests
 
     private static async Task CreateLegacyInProgressDatabaseAsync(string path)
     {
-        var connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync();
         var command = connection.CreateCommand();
@@ -283,7 +279,7 @@ public sealed class DatabaseMigrationTests
 
     private static async Task CreateVersionOneInProgressDatabaseAsync(string path)
     {
-        var connectionString = new SqliteConnectionStringBuilder { DataSource = path }.ToString();
+        var connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString();
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync();
         var command = connection.CreateCommand();

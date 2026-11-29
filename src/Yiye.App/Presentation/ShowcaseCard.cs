@@ -16,7 +16,6 @@ public sealed class ShowcaseCard(DashboardShowcaseItem value, int position = 0)
     public int CompletionCount => Value.CompletionCount;
     public int RatingCount => Value.RatingCount;
     public double? AggregateRank => Value.AggregateRank;
-    public double ScoreRatio => RatingScale.GetPercentage(AggregateRank) ?? 0;
     public DateOnly FirstCompletedOn => Value.FirstCompletedOn;
     public DateOnly LatestCompletedOn => Value.LatestCompletedOn;
 

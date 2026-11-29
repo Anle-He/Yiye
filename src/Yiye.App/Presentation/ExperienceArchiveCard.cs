@@ -16,6 +16,7 @@ public sealed class ExperienceArchiveCard
     public string CompletionYearLabel => CompletionDate.ToString("yyyy");
     public string CompletionWeekdayLabel => CompletionDate.ToString("ddd", CultureInfo.GetCultureInfo("zh-CN"));
     public bool HasCompleteRating => Experience.HasCompleteRating;
+    public bool HasAnyRating => Allure.HasValue || Immersion.HasValue || Rationality.HasValue || Illumination.HasValue;
     public bool HasNotes => !string.IsNullOrWhiteSpace(Experience.Notes);
     public string Notes => Experience.Notes?.Trim() ?? string.Empty;
     public int? Allure => Experience.Allure;

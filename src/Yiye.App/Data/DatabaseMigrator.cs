@@ -4,7 +4,7 @@ namespace Yiye.Data;
 
 internal sealed class DatabaseMigrator(Database database)
 {
-    internal const int CurrentSchemaVersion = 3;
+    internal const int CurrentSchemaVersion = 4;
     private string DatabasePath => database.DatabasePath;
     private string DataDirectory => database.DataDirectory;
     private string MigrationBackupPath => database.MigrationBackupPath;
@@ -147,6 +147,10 @@ internal sealed class DatabaseMigrator(Database database)
         if (schemaVersion < 3)
         {
             await MigrateToVersion3Async(connection, workColumns);
+        }
+        if (schemaVersion < 4)
+        {
+            await MigrateToVersion4Async(connection);
         }
     }
 
@@ -295,6 +299,36 @@ internal sealed class DatabaseMigrator(Database database)
             await rollback.ExecuteNonQueryAsync();
             throw;
         }
+    }
+
+    private static async Task MigrateToVersion4Async(SqliteConnection connection)
+    {
+        await using var transaction = await connection.BeginTransactionAsync();
+        var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TABLE IF NOT EXISTS work_thoughts (
+                work_id TEXT NOT NULL PRIMARY KEY REFERENCES works(id) ON DELETE CASCADE,
+                origin TEXT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS thought_notes (
+                id TEXT PRIMARY KEY,
+                work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+                content TEXT NOT NULL,
+                location TEXT NULL,
+                logged_on TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_thought_notes_work_date
+                ON thought_notes (work_id, logged_on, created_at, id);
+            PRAGMA user_version = 4;
+            """;
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private static async Task MigrateToVersion1Async(SqliteConnection connection)

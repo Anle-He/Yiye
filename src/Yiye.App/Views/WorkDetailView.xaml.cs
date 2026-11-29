@@ -18,6 +18,7 @@ public partial class WorkDetailView : UserControl
     public event Action? DeleteRequested;
     public event Action? CoversRequested;
     public event Action? BackRequested;
+    public event Action? ThoughtsRequested;
     public FrameworkElement? CoverAnchor => DetailCovers.PrimaryCover;
     public ImageSource? CoverImageSource => DetailCovers.PrimaryImageSource;
     public bool IsCompact { get; private set; }
@@ -87,6 +88,7 @@ public partial class WorkDetailView : UserControl
         DetailScroll.Visibility = Visibility.Visible;
     }
     private void Back_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
+    private void Thoughts_Click(object sender, RoutedEventArgs e) => ThoughtsRequested?.Invoke();
     private void Detail_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         IsCompact = e.NewSize.Width < 900;

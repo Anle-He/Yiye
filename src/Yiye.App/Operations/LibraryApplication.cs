@@ -3,7 +3,7 @@ using Yiye.Models;
 
 namespace Yiye.Operations;
 
-public enum WorkChangeKind { Metadata, Experiences, Covers, Removed }
+public enum WorkChangeKind { Metadata, Experiences, Covers, Thoughts, Removed }
 public sealed record WorkChange(string WorkId, WorkChangeKind Kind, MediaWork? Work);
 public sealed record WorkDetail(MediaWork Work, IReadOnlyList<WorkCover> Covers, IReadOnlyList<MediaExperience> Experiences);
 public sealed record DashboardSnapshot(IReadOnlyList<DashboardTimelineItem> Timeline, DashboardShowcase Showcase);
@@ -19,11 +19,13 @@ public sealed class LibraryApplication
         Works = new(database, Covers);
         Experiences = new(database);
         Dashboard = new(database);
+        Thoughts = new(database);
     }
     public WorkRepository Works { get; }
     public ExperienceRepository Experiences { get; }
     public CoverRepository Covers { get; }
     public DashboardQueries Dashboard { get; }
+    public ThoughtsRepository Thoughts { get; }
     public Task InitializeAsync() => _database.InitializeAsync();
     public async Task<WorkDetail?> LoadWorkAsync(string workId)
     {
@@ -49,6 +51,12 @@ public sealed class LibraryApplication
     public Task<WorkChange> DeleteExperienceAsync(MediaExperience experience) => ChangeAsync(experience.WorkId,
         WorkChangeKind.Experiences, () => Experiences.DeleteExperienceAsync(experience.Id, experience.WorkId));
     public Task<WorkChange> DeleteWorkAsync(string workId) => ChangeAsync(workId, WorkChangeKind.Removed, () => Works.DeleteWorkAsync(workId));
+    public Task<WorkChange> SaveOriginAsync(string workId, string? origin) => ChangeAsync(workId,
+        WorkChangeKind.Thoughts, () => Thoughts.SaveOriginAsync(workId, origin));
+    public Task<WorkChange> SaveThoughtNoteAsync(ThoughtNote note, bool editing) => ChangeAsync(note.WorkId,
+        WorkChangeKind.Thoughts, () => editing ? Thoughts.UpdateNoteAsync(note) : Thoughts.AddNoteAsync(note));
+    public Task<WorkChange> DeleteThoughtNoteAsync(ThoughtNote note) => ChangeAsync(note.WorkId,
+        WorkChangeKind.Thoughts, () => Thoughts.DeleteNoteAsync(note.Id, note.WorkId));
     public async Task<WorkChange> CoversChangedAsync(string workId) => new(workId, WorkChangeKind.Covers, await Works.GetWorkAsync(workId));
     private async Task<WorkChange> ChangeAsync(string workId, WorkChangeKind kind, Func<Task> action)
     {

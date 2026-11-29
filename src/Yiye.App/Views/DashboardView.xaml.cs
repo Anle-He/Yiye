@@ -41,7 +41,7 @@ public partial class DashboardView : UserControl
         DashboardCompletionRatio.Visibility = overview.CompletedWorkCount == 0 ? Visibility.Collapsed : Visibility.Visible;
         DashboardBookRatio.CornerRadius = overview.ScreenCount == 0 ? new CornerRadius(4) : new CornerRadius(4, 0, 0, 4);
         DashboardScreenRatio.CornerRadius = overview.BookCount == 0 ? new CornerRadius(4) : new CornerRadius(0, 4, 4, 0);
-        DashboardCollectionHeader.ToolTip = $"收藏 {works.Count} 部作品 · {works.Sum(work => work.RatedExperienceCount)} 次评分 · {works.Sum(work => work.ExperienceCount)} 次完成";
+        DashboardCollectionHeader.ToolTip = $"收藏 {works.Count} 部作品，{works.Sum(work => work.RatedExperienceCount)} 次评分，{works.Sum(work => work.ExperienceCount)} 次完成";
         DashboardStats.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         static IEnumerable<DashboardShowcaseItem> Ranked(IEnumerable<DashboardShowcaseItem> items) => items.Where(item => item.AggregateRank is not null)
             .OrderByDescending(item => item.AggregateRank).ThenByDescending(item => item.RatingCount).ThenByDescending(item => item.LatestCompletedOn).Take(3);

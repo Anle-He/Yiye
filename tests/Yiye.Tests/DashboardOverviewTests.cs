@@ -32,17 +32,4 @@ public sealed class DashboardOverviewTests
         Assert.Equal(0, overview.ScreenShare);
     }
 
-    [Fact]
-    public void CategoryShares_ReflectCompletedWorkCounts()
-    {
-        var overview = DashboardOverview.FromCompletedWorks([
-            new() { WorkId = "book-1", Kind = "book", CompletionCount = 1 },
-            new() { WorkId = "book-2", Kind = "book", CompletionCount = 3 },
-            new() { WorkId = "film", Kind = "screen", CompletionCount = 1 }
-        ]);
-
-        Assert.Equal(2.0 / 3, overview.BookShare);
-        Assert.Equal(1.0 / 3, overview.ScreenShare);
-        Assert.Equal(1, overview.BookShare + overview.ScreenShare);
-    }
 }

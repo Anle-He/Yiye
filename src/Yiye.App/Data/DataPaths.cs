@@ -48,7 +48,8 @@ public sealed class DataPaths
         }
 
         var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        // Preserve the installed library location across the product rename.
-        return Path.Combine(root, "QuietShelf", "records.db");
+        var currentPath = Path.Combine(root, "Yiye", "records.db");
+        var legacyPath = Path.Combine(root, "QuietShelf", "records.db");
+        return !File.Exists(currentPath) && File.Exists(legacyPath) ? legacyPath : currentPath;
     }
 }

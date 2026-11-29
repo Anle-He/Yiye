@@ -40,7 +40,7 @@ public sealed class WorkCard(MediaWork value)
         "silver" => "银星",
         _ => "铜星"
     };
-    public string AggregateRatingMarkLabel => $"{AggregateScoreTierLabel} · {AggregateRankLabel}";
+    public string AggregateRatingMarkLabel => $"{AggregateScoreTierLabel}（{AggregateRankLabel}）";
     public string ExperienceCountColorTier => ExperienceCount switch
     {
         >= 2 => "gold",

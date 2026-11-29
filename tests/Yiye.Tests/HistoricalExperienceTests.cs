@@ -21,7 +21,7 @@ public sealed class HistoricalExperienceTests
         await context.Repository.AddExperienceAsync(undated);
         await context.SeedHistoricalProgressAsync(active.Id, new DateOnly(2026, 1, 2));
         var progress = await context.Repository.GetHistoricalProgressAsync(active.Id);
-        Assert.Equal("2026-01-02 · 1 分钟", new ProgressCard(Assert.Single(progress)).DisplayText);
+        Assert.Equal("2026-01-02　1 分钟", new ProgressCard(Assert.Single(progress)).DisplayText);
         Assert.Empty(await context.Repository.GetHistoricalProgressAsync(undated.Id));
 
         Exception? failure = null;

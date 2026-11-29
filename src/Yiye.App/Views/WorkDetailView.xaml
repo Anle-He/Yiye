@@ -9,7 +9,8 @@
         </Grid.RowDefinitions>
         <Border Margin="30,4,30,0" Padding="0,0,0,10" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
             <DockPanel LastChildFill="True">
-                <Button x:Name="BackButton" DockPanel.Dock="Left" Content="返回首页" Style="{StaticResource TextButton}" Click="Back_Click" ToolTip="返回上一页 · Alt+←" Padding="8,4" />
+                <Button x:Name="OpenThoughtsButton" DockPanel.Dock="Right" Content="缘起与随记" Style="{StaticResource TextButton}" Click="Thoughts_Click" AutomationProperties.Name="打开作品思绪" />
+                <Button x:Name="BackButton" DockPanel.Dock="Left" Content="返回首页" Style="{StaticResource TextButton}" Click="Back_Click" ToolTip="返回上一页（Alt+←）" Padding="8,4" />
                 <TextBlock x:Name="DetailPathText" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{StaticResource MutedBrush}" FontSize="13" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Border>
@@ -213,7 +214,7 @@
                                                 <Grid.Style>
                                                     <Style TargetType="Grid">
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding HasCompleteRating}" Value="False">
+                                                            <DataTrigger Binding="{Binding HasAnyRating}" Value="False">
                                                                 <Setter Property="Visibility" Value="Collapsed" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
@@ -242,27 +243,27 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel>
                                                     <TextBlock Style="{StaticResource DimensionName}" AutomationProperties.Name="Allure"><Run Text="All" FontSize="32" Foreground="{StaticResource AccentBrush}" /><Run Text="ure" /></TextBlock>
-                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Allure, Mode=OneWay}" /><Run Text="{Binding Source={x:Static models:RatingScale.AllureMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Allure, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.AllureMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2">
                                                     <TextBlock Style="{StaticResource DimensionName}" AutomationProperties.Name="Immersion"><Run Text="Imm" FontSize="32" Foreground="{StaticResource AccentBrush}" /><Run Text="ersion" /></TextBlock>
-                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Immersion, Mode=OneWay}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Immersion, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
                                                 </StackPanel>
                                                 <StackPanel Grid.Row="2">
                                                     <TextBlock Style="{StaticResource DimensionName}" AutomationProperties.Name="Rationality"><Run Text="Rat" FontSize="32" Foreground="{StaticResource AccentBrush}" /><Run Text="ionality" /></TextBlock>
-                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Rationality, Mode=OneWay}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Rationality, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
                                                 </StackPanel>
                                                 <StackPanel Grid.Row="2" Grid.Column="2">
                                                     <TextBlock Style="{StaticResource DimensionName}" AutomationProperties.Name="Illumination"><Run Text="Ill" FontSize="32" Foreground="{StaticResource AccentBrush}" /><Run Text="umination" /></TextBlock>
-                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Illumination, Mode=OneWay}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                                                    <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Illumination, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="18" Foreground="{StaticResource MutedBrush}" /></TextBlock>
                                                 </StackPanel>
                                             </Grid>
-                                            <TextBlock x:Name="IncompleteRating" Grid.Column="2" Grid.Row="1" Margin="0,14,0,0" Text="评分未填全" FontSize="13" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                            <TextBlock x:Name="IncompleteRating" Grid.Column="2" Grid.Row="1" Margin="0,14,0,0" Text="未评分" FontSize="13" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Top">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Visibility" Value="Collapsed" />
                                                         <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding HasCompleteRating}" Value="False">
+                                                            <DataTrigger Binding="{Binding HasAnyRating}" Value="False">
                                                                 <Setter Property="Visibility" Value="Visible" />
                                                             </DataTrigger>
                                                         </Style.Triggers>

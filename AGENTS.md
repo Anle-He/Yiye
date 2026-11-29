@@ -17,8 +17,8 @@
 
 ## User data
 
-- The default data root is `%LOCALAPPDATA%\QuietShelf`.
-- The SQLite library is `%LOCALAPPDATA%\QuietShelf\records.db`; covers live below the same data root.
+- The default data root is `%LOCALAPPDATA%\Yiye`. An existing `%LOCALAPPDATA%\QuietShelf\records.db` is used when the new root has no database.
+- The SQLite library is `records.db`. Covers live below the resolved data root.
 - Builds, installer runs, and local updates must preserve that directory.
 - Never move the live database or covers into the repository, publish output, or installation directory.
 - Back up data before any schema migration or destructive data operation, and verify the migration against existing local data.

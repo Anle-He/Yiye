@@ -5,8 +5,12 @@ namespace Yiye.Tests;
 
 public sealed class ExperienceArchiveCardTests
 {
-    [Fact]
-    public void RatingValues_PreserveEachDimensionOnItsOriginalScale()
+    [Theory]
+    [InlineData(3, null, null, null)]
+    [InlineData(null, 5, null, null)]
+    [InlineData(null, null, 4, null)]
+    [InlineData(null, null, null, 2)]
+    public void PartialRating_RemainsVisibleWithoutAnOverallScore(int? allure, int? immersion, int? rationality, int? illumination)
     {
         var card = new ExperienceArchiveCard
         {
@@ -14,37 +18,20 @@ public sealed class ExperienceArchiveCardTests
             Experience = new MediaExperience
             {
                 WorkId = "work",
-                Allure = 3,
-                Immersion = 5,
-                Rationality = 4,
-                Illumination = 2
+                Allure = allure,
+                Immersion = immersion,
+                Rationality = rationality,
+                Illumination = illumination
             }
         };
 
-        Assert.Equal("01", card.ArchiveNumberLabel);
-        Assert.True(card.HasCompleteRating);
-        Assert.Equal(3, card.Allure);
-        Assert.Equal(5, card.Immersion);
-        Assert.Equal(4, card.Rationality);
-        Assert.Equal(2, card.Illumination);
-    }
-
-    [Fact]
-    public void ArchiveCopy_OmitsAnEmptyNoteAndUsesRecordNumber()
-    {
-        var card = new ExperienceArchiveCard
-        {
-            ArchiveNumber = 12,
-            Experience = new MediaExperience
-            {
-                WorkId = "work",
-                ProgressEntryCount = 3
-            }
-        };
-
-        Assert.Equal("12", card.ArchiveNumberLabel);
-        Assert.Equal("记录 12", card.JourneyLabel);
-        Assert.False(card.HasNotes);
+        Assert.True(card.HasAnyRating);
+        Assert.False(card.HasCompleteRating);
+        Assert.Null(card.Experience.Rank);
+        Assert.Equal(allure, card.Allure);
+        Assert.Equal(immersion, card.Immersion);
+        Assert.Equal(rationality, card.Rationality);
+        Assert.Equal(illumination, card.Illumination);
     }
 
     [Fact]

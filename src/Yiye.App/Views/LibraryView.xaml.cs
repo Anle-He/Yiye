@@ -113,7 +113,7 @@ public partial class LibraryView : UserControl
             else Selection.Expand(null);
             MonthBackButton.Visibility = expanded is null ? Visibility.Collapsed : Visibility.Visible;
             RegularWorksHeader.Visibility = expanded is null ? Visibility.Collapsed : Visibility.Visible;
-            LibraryMonthHeading.Text = expanded is null ? string.Empty : $"{expanded.Label} · {expanded.CountLabel}";
+            LibraryMonthHeading.Text = expanded is null ? string.Empty : $"{expanded.Label}（{expanded.CountLabel}）";
             System.Windows.Controls.Primitives.Selector.SetIsSelected(CoverViewButton, !IsMonthView);
             System.Windows.Controls.Primitives.Selector.SetIsSelected(MonthViewButton, IsMonthView);
         }
