@@ -15,10 +15,10 @@ jobs:
 
     steps:
       - name: Check out tagged source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.400
 
@@ -80,7 +80,7 @@ jobs:
           Copy-Item -LiteralPath ".\artifacts\installer\Yiye-Setup-$version.exe" -Destination $releaseDirectory
 
       - name: Upload release bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Yiye-${{ steps.project-version.outputs.value }}-${{ github.run_number }}
           path: artifacts/release/*
