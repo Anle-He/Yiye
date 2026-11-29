@@ -37,7 +37,7 @@ public sealed class DashboardRankingCardTests
 
         Assert.Equal(4.5, card.Score);
         Assert.Equal("已评 2 本", card.WorkCountLabel);
-        Assert.Equal("作者\n4.5 / 5.0 · 已评 2 本", card.Summary);
+        Assert.Equal("作者\n4.5 / 5.0（已评 2 本）", card.Summary);
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class DashboardRankingCardTests
         var cards = AuthorCard.CreateCloud(authors);
 
         Assert.Equal(authors.Take(8), cards.Select(card => card.Value));
-        Assert.Equal(30, cards[0].FontSize);
+        Assert.Equal(28, cards[0].FontSize);
         Assert.Equal(18, cards[^1].FontSize);
         Assert.All(cards, card => Assert.Equal(card.Value.Score, card.Score));
         Assert.All(cards, card => Assert.Equal(card.FontSize * 0.9, card.CompactFontSize));
@@ -89,6 +89,6 @@ public sealed class DashboardRankingCardTests
 
         Assert.Equal(vertical, card.IsVertical);
         Assert.Equal(vertical ? string.Join("\n", author.ToCharArray()) : author, card.CloudLabel);
-        Assert.Equal($"{author}\n4.2 / 5.0 · 已评 2 本", card.Summary);
+        Assert.Equal($"{author}\n4.2 / 5.0（已评 2 本）", card.Summary);
     }
 }

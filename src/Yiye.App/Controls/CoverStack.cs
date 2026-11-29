@@ -55,15 +55,13 @@ public sealed class CoverStack : Canvas
                 1 => (11d, 5d, 2.5d),
                 _ => (5d, 5d, -2.5d)
             };
-            var image = new Image
-            {
-                Source = new CoverImageConverter().Convert(
-                    cover.FilePath,
-                    typeof(ImageSource),
-                    216,
-                    CultureInfo.InvariantCulture) as ImageSource,
-                Stretch = Stretch.UniformToFill
-            };
+            var image = position == 0 ? new FoilCover(prominent: true) : new Image();
+            image.Source = new CoverImageConverter().Convert(
+                cover.FilePath,
+                typeof(ImageSource),
+                position == 0 ? 320 : 216,
+                CultureInfo.InvariantCulture) as ImageSource;
+            image.Stretch = Stretch.UniformToFill;
             var card = new Border
             {
                 Width = 136,
@@ -75,13 +73,23 @@ public sealed class CoverStack : Canvas
                 ClipToBounds = true,
                 RenderTransformOrigin = new Point(0.5, 0.5),
                 RenderTransform = new RotateTransform(angle),
-                Effect = new DropShadowEffect { BlurRadius = 9, ShadowDepth = 2, Opacity = 0.16 },
+                Effect = new DropShadowEffect
+                {
+                    BlurRadius = position == 0 ? 12 : 9,
+                    ShadowDepth = position == 0 ? 3 : 2,
+                    Opacity = position == 0 ? 0.21 : 0.16
+                },
                 Child = image
             };
             Canvas.SetLeft(card, left);
             Canvas.SetTop(card, top);
             Children.Add(card);
-            if (position == 0) { PrimaryCover = card; PrimaryImageSource = image.Source; }
+            if (image is FoilCover foil)
+            {
+                foil.MoveWith(card);
+                PrimaryCover = card;
+                PrimaryImageSource = image.Source;
+            }
         }
         if (covers.Count > 1)
         {

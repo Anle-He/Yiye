@@ -13,6 +13,13 @@ public partial class DashboardView : UserControl
     private double _returnOffset;
     private double _shelfWidth;
     private Button? _returnAction;
+    private FrameworkElement? _hoveredAuthor;
+    private FrameworkElement? _focusedAuthor;
+    private FrameworkElement? _dismissedAuthor;
+    private bool _preferKeyboardAuthor;
+    private FrameworkElement? ActiveAuthor => _preferKeyboardAuthor
+        ? _focusedAuthor ?? _hoveredAuthor
+        : _hoveredAuthor ?? _focusedAuthor;
     public ObservableCollection<ShowcaseCard> DashboardTopBooks { get; } = [];
     public ObservableCollection<ShowcaseCard> DashboardTopScreens { get; } = [];
     public ObservableCollection<ShowcaseCard> DashboardRecentWorks { get; } = [];
@@ -46,6 +53,8 @@ public partial class DashboardView : UserControl
         foreach (var item in snapshot.Showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
             .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6)) DashboardRecentWorks.Add(new(item));
         DashboardRecentEmptyState.Visibility = DashboardRecentWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
+        UpdateAuthorScore();
         DashboardTopAuthors.Clear();
         foreach (var item in AuthorCard.CreateCloud(snapshot.Showcase.TopAuthors)) DashboardTopAuthors.Add(item);
         if (DashboardTopAuthors.Count == 0) AuthorCloudCount.Text = string.Empty;
@@ -60,27 +69,48 @@ public partial class DashboardView : UserControl
             if (AuthorCloudCount.Text != label) AuthorCloudCount.Text = label;
         }
     }
-    private void AuthorWord_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    private void AuthorWord_StateChanged(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { ToolTip: ToolTip tip } word)
+        if (sender is not FrameworkElement word) return;
+        if (e.RoutedEvent == Mouse.MouseEnterEvent)
         {
-            tip.PlacementTarget = word;
-            tip.IsOpen = true;
+            _hoveredAuthor = word;
+            _preferKeyboardAuthor = false;
         }
+        else if (e.RoutedEvent == Mouse.MouseLeaveEvent && _hoveredAuthor == word) _hoveredAuthor = null;
+        else if (e.RoutedEvent == Keyboard.GotKeyboardFocusEvent)
+        {
+            _focusedAuthor = word;
+            _preferKeyboardAuthor = true;
+        }
+        else if (e.RoutedEvent == Keyboard.LostKeyboardFocusEvent && _focusedAuthor == word) _focusedAuthor = null;
+        if (_dismissedAuthor == word && (e.RoutedEvent == Mouse.MouseEnterEvent || e.RoutedEvent == Keyboard.GotKeyboardFocusEvent))
+            _dismissedAuthor = null;
+        UpdateAuthorScore();
     }
-    private void AuthorWord_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+
+    private void UpdateAuthorScore()
     {
-        if (sender is FrameworkElement { ToolTip: ToolTip tip }) tip.IsOpen = false;
+        var word = ActiveAuthor;
+        var card = word != _dismissedAuthor && word is { IsVisible: true, DataContext: AuthorCard author } ? author : null;
+        AuthorCloudScore.Text = card?.ScoreSummary ?? string.Empty;
+        AuthorCloudScore.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
+        AuthorCloudCount.Visibility = card is null ? Visibility.Visible : Visibility.Collapsed;
     }
     private void AuthorWord_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (e.NewValue is false && sender is FrameworkElement { ToolTip: ToolTip tip }) tip.IsOpen = false;
+        if (e.NewValue is not false || sender is not FrameworkElement word) return;
+        if (_hoveredAuthor == word) _hoveredAuthor = null;
+        if (_focusedAuthor == word) _focusedAuthor = null;
+        if (_dismissedAuthor == word) _dismissedAuthor = null;
+        UpdateAuthorScore();
     }
     private void AuthorWord_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && sender is FrameworkElement { ToolTip: ToolTip tip })
+        if (e.Key == Key.Escape && ActiveAuthor is { } word && word != _dismissedAuthor)
         {
-            tip.IsOpen = false;
+            _dismissedAuthor = word;
+            UpdateAuthorScore();
             e.Handled = true;
         }
     }

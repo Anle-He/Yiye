@@ -45,9 +45,9 @@
         </StackPanel>
        </Grid>
       </Border>
-      <Image x:Name="RecentCoverImage" Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=360}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
-       <Image.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="2" Opacity="0.13"/></Image.Effect>
-      </Image>
+      <controls:FoilCover x:Name="RecentCoverImage" Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=360}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality">
+       <controls:FoilCover.Effect><DropShadowEffect Color="#23383C" BlurRadius="8" ShadowDepth="2" Opacity="0.19"/></controls:FoilCover.Effect>
+      </controls:FoilCover>
      </Grid>
      <controls:BalancedTitleBlock x:Name="RecentTitle" Title="{Binding Title}" FontSize="15" FontWeight="Medium" Margin="0,9,0,0" Height="42" LineHeight="21" LineStackingStrategy="BlockLineHeight" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
     </StackPanel>
@@ -86,17 +86,19 @@
    </DataTemplate.Triggers>
   </DataTemplate>
   <DataTemplate x:Key="AuthorCloudTemplate">
-   <Border x:Name="AuthorCloudWord" Padding="3,1" BorderThickness="1" BorderBrush="Transparent" CornerRadius="3" Background="Transparent" Focusable="True" KeyboardNavigation.TabIndex="{Binding Position}" AutomationProperties.Name="{Binding Summary}" ToolTipService.InitialShowDelay="200" ToolTipService.ShowDuration="20000" GotKeyboardFocus="AuthorWord_GotKeyboardFocus" LostKeyboardFocus="AuthorWord_LostKeyboardFocus" PreviewKeyDown="AuthorWord_PreviewKeyDown" IsVisibleChanged="AuthorWord_IsVisibleChanged">
-    <Border.ToolTip><ToolTip Content="{Binding PlacementTarget.DataContext.Summary, RelativeSource={RelativeSource Self}}" Placement="Bottom"/></Border.ToolTip>
+   <Border x:Name="AuthorCloudWord" Padding="3,1" BorderThickness="1" BorderBrush="Transparent" CornerRadius="4" Background="Transparent" Focusable="True" KeyboardNavigation.TabIndex="{Binding Position}" AutomationProperties.Name="{Binding Summary}"
+           MouseEnter="AuthorWord_StateChanged" MouseLeave="AuthorWord_StateChanged"
+           GotKeyboardFocus="AuthorWord_StateChanged" LostKeyboardFocus="AuthorWord_StateChanged"
+           PreviewKeyDown="AuthorWord_PreviewKeyDown" IsVisibleChanged="AuthorWord_IsVisibleChanged">
     <TextBlock x:Name="AuthorCloudLabel" Text="{Binding CloudLabel}" FontSize="{Binding FontSize}" FontWeight="Medium" Foreground="#426B60" TextAlignment="Center" TextTrimming="CharacterEllipsis"/>
    </Border>
    <DataTemplate.Triggers>
     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"><Setter TargetName="AuthorCloudLabel" Property="FontSize" Value="{Binding CompactFontSize}"/></DataTrigger>
     <DataTrigger Binding="{Binding IsVertical}" Value="True"><Setter TargetName="AuthorCloudLabel" Property="LineStackingStrategy" Value="BlockLineHeight"/><Setter TargetName="AuthorCloudLabel" Property="LineHeight" Value="{Binding VerticalLineHeight}"/></DataTrigger>
     <MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding IsVertical}" Value="True"/><Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"/></MultiDataTrigger.Conditions><Setter TargetName="AuthorCloudLabel" Property="LineHeight" Value="{Binding CompactVerticalLineHeight}"/></MultiDataTrigger>
-    <DataTrigger Binding="{Binding Position}" Value="1"><Setter TargetName="AuthorCloudLabel" Property="FontWeight" Value="SemiBold"/><Setter TargetName="AuthorCloudLabel" Property="Foreground" Value="#234F4A"/></DataTrigger>
+    <DataTrigger Binding="{Binding Position}" Value="1"><Setter TargetName="AuthorCloudLabel" Property="Foreground" Value="#234F4A"/></DataTrigger>
     <Trigger SourceName="AuthorCloudWord" Property="IsKeyboardFocused" Value="True"><Setter TargetName="AuthorCloudWord" Property="BorderBrush" Value="{StaticResource AccentBrush}"/></Trigger>
-    <Trigger SourceName="AuthorCloudWord" Property="IsMouseOver" Value="True"><Setter TargetName="AuthorCloudWord" Property="Background" Value="#CADDD4"/></Trigger>
+    <Trigger SourceName="AuthorCloudWord" Property="IsMouseOver" Value="True"><Setter TargetName="AuthorCloudWord" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/></Trigger>
    </DataTemplate.Triggers>
   </DataTemplate>
  </UserControl.Resources>
@@ -157,7 +159,14 @@
        <TextBlock Text="暂无影视评分"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource DashboardEmptyLabel}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding DashboardTopScreens.Count}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       </StackPanel></Border>
        <Border x:Name="DashboardAuthorRanking" Grid.Column="4" Style="{StaticResource RankingPanel}" Background="#E5EEEA"><StackPanel>
-        <Grid x:Name="AuthorHeadingPanel" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="作者评分" Style="{StaticResource DashboardSectionHeading}"/><TextBlock x:Name="AuthorCloudCount" Grid.Column="1" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/></Grid>
+        <Grid x:Name="AuthorHeadingPanel" Margin="0,0,0,10">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+         <TextBlock Text="作者评分" Style="{StaticResource DashboardSectionHeading}"/>
+         <TextBlock x:Name="AuthorCloudCount" Grid.Column="1" FontSize="13" Foreground="{StaticResource MutedBrush}"
+                    VerticalAlignment="Center" TextAlignment="Right" Margin="8,0,0,0"/>
+         <TextBlock x:Name="AuthorCloudScore" Grid.Column="1" FontSize="13" Foreground="{StaticResource AccentStrongBrush}"
+                    VerticalAlignment="Center" TextAlignment="Right" TextTrimming="CharacterEllipsis" Margin="8,0,0,0" Visibility="Collapsed"/>
+        </Grid>
         <ItemsControl x:Name="AuthorCloud" ItemsSource="{Binding DashboardTopAuthors}" ItemTemplate="{StaticResource AuthorCloudTemplate}" AutomationProperties.Name="作者评分词云" ClipToBounds="True">
          <ItemsControl.Style><Style TargetType="ItemsControl"><Setter Property="Height" Value="156"/><Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"><Setter Property="Height" Value="140"/></DataTrigger><DataTrigger Binding="{Binding DashboardTopAuthors.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ItemsControl.Style>
          <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:WordCloudPanel VisibleCountChanged="AuthorCloud_VisibleCountChanged"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>

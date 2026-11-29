@@ -791,8 +791,8 @@ public sealed class UiSmokeTests
             Assert.True(word.Focusable);
             AssertWithin(word, cloud);
             AssertWithin(label, word);
-            var summary = $"{card.Author}\n{card.Score:0.0} / 5.0 · 已评 {card.Value.WorkCount} 本";
-            Assert.IsType<ToolTip>(word.ToolTip);
+            var summary = $"{card.Author}\n{card.Score:0.0} / 5.0（已评 {card.Value.WorkCount} 本）";
+            Assert.Null(word.ToolTip);
             Assert.Equal(summary, System.Windows.Automation.AutomationProperties.GetName(word));
         }
         AssertNoOverlap(words, cloud);
@@ -863,32 +863,32 @@ public sealed class UiSmokeTests
 
     private static void AssertAuthorCloudKeyboard(Yiye.Views.DashboardView view, Window host, Button nextControl)
     {
-        static void AssertOpenTooltipContent(Border focusedWord)
+        var score = (TextBlock)view.FindName("AuthorCloudScore");
+        void AssertAuthorScore(Border focusedWord)
         {
             SettleAnimations();
             var card = Assert.IsType<AuthorCard>(focusedWord.DataContext);
-            var tip = Assert.IsType<ToolTip>(focusedWord.ToolTip);
-            Assert.True(tip.IsOpen);
-            Assert.Equal($"{card.Author}\n{card.Score:0.0} / 5.0 · 已评 {card.Value.WorkCount} 本", tip.Content);
+            Assert.Equal(Visibility.Visible, score.Visibility);
+            Assert.Equal(card.ScoreSummary, score.Text);
+            var heading = (Grid)view.FindName("AuthorHeadingPanel");
+            AssertWithin(score, heading);
         }
 
         var word = AssertAuthorCloudVisuals(view)[0];
-        var tooltip = Assert.IsType<ToolTip>(word.ToolTip);
         host.Activate();
         Assert.True(word.Focus());
         Assert.True(word.IsKeyboardFocused);
-        Assert.True(tooltip.IsOpen);
-        AssertOpenTooltipContent(word);
+        AssertAuthorScore(word);
         var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(word), Environment.TickCount, Key.Escape)
         { RoutedEvent = Keyboard.PreviewKeyDownEvent };
         word.RaiseEvent(escape);
         Assert.True(escape.Handled);
-        Assert.False(tooltip.IsOpen);
+        Assert.Equal(Visibility.Collapsed, score.Visibility);
         Assert.True(nextControl.Focus());
         Assert.True(word.Focus());
-        Assert.True(tooltip.IsOpen);
+        AssertAuthorScore(word);
         Assert.True(nextControl.Focus());
-        Assert.False(tooltip.IsOpen);
+        Assert.Equal(Visibility.Collapsed, score.Visibility);
 
         var cloud = (ItemsControl)view.FindName("AuthorCloud");
         var oldWidth = host.Width;
@@ -904,17 +904,15 @@ public sealed class UiSmokeTests
             Assert.Equal(8, words.Length);
             var longName = Assert.Single(words, item => ((AuthorCard)item.DataContext).Author == "加西亚·马尔克斯");
             Assert.True(longName.Focus());
-            AssertOpenTooltipContent(longName);
+            AssertAuthorScore(longName);
             var lastWord = words[^1];
-            var lastTooltip = Assert.IsType<ToolTip>(lastWord.ToolTip);
             Assert.True(lastWord.Focus());
-            Assert.True(lastTooltip.IsOpen);
-            AssertOpenTooltipContent(lastWord);
+            AssertAuthorScore(lastWord);
             cloud.Width = 60;
             host.UpdateLayout();
             SettleAnimations();
             Assert.False(lastWord.IsVisible);
-            Assert.False(lastTooltip.IsOpen);
+            Assert.Equal(Visibility.Collapsed, score.Visibility);
         }
         finally
         {
