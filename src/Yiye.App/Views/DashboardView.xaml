@@ -129,7 +129,7 @@
     </Grid>
     <StackPanel x:Name="DashboardStats" Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0">
      <TextBlock Text="书影比例" FontSize="15" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,10"/>
-     <Border Height="8" Background="{StaticResource TimelineBrush}" CornerRadius="4">
+     <Border Height="8" Background="{StaticResource RatioTrackBrush}" CornerRadius="4">
       <Grid x:Name="DashboardCompletionRatio" ClipToBounds="True" AutomationProperties.Name="已完成作品中的书影比例">
        <Grid.ColumnDefinitions><ColumnDefinition x:Name="BookRatioColumn" Width="0*"/><ColumnDefinition x:Name="ScreenRatioColumn" Width="0*"/></Grid.ColumnDefinitions>
        <Border x:Name="DashboardBookRatio" Background="{StaticResource AccentBrush}" CornerRadius="4,0,0,4"/>

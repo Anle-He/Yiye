@@ -15,11 +15,12 @@
 
 正式打标签前，可以从 GitHub Actions 手动运行 `Release artifacts` 工作流。它会从所选分支生成候选 ZIP 和安装包，用于验证完整发布路径，但不会创建标签或 Release。
 
-在原始电脑上创建与项目版本完全一致的标签，例如：
+从已验收的提交创建与项目版本一致的标签：
 
 ```powershell
-git tag -a v0.1.2 -m "Yiye 0.1.2"
-git push origin v0.1.2
+$version = (dotnet msbuild .\src\Yiye.App\Yiye.App.csproj -nologo -getProperty:Version).Trim()
+git tag -a "v$version" -m "Yiye $version"
+if ($LASTEXITCODE -eq 0) { git push origin "refs/tags/v$version" }
 ```
 
 标签会触发 `Release artifacts` 工作流。工作流固定 .NET SDK 10.0.400 和 Inno Setup 6.7.3，校验安装程序下载、还原锁定依赖、检查 framework-dependent 发布目录的必要文件，并重新执行构建和自动测试，然后生成：
@@ -27,6 +28,6 @@ git push origin v0.1.2
 - `Yiye-<版本>-win-x64.zip`
 - `Yiye-Setup-<版本>.exe`
 
-工作流只上传待审查的 Actions artifact，不会自动创建 GitHub Release。原始电脑下载并核对产物及安装行为后，再手动创建 Release 并上传这两个文件。
+等标签对应的工作流通过后，从 Actions 下载产物，或在本机从同一提交运行 `.\scripts\build-installer.ps1` 生成安装包，再将 `artifacts/win-x64` 的内容压缩为上述 ZIP。使用待发布的安装包进行覆盖安装验收，检查原有作品、封面和思绪。记录该安装包的 SHA-256，手动创建 GitHub Release 并上传对应的 ZIP 和已验收的安装包。
 
 如果标签与 `Directory.Build.props` 中的版本不一致，工作流会直接失败。不要通过修改工作流产物或重新使用旧标签绕过该检查。

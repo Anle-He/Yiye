@@ -130,8 +130,8 @@ public sealed class LibraryRepositoryTests
             WorkId = work.Id,
             CompletedOn = new DateOnly(2026, 8, 26)
         });
-        var timelineItem = Assert.Single(await context.Repository.GetRecentTimelineAsync());
-        Assert.Equal(covers[0].FilePath, timelineItem.PrimaryCoverPath);
+        var showcaseItem = Assert.Single((await context.Repository.GetDashboardShowcaseAsync()).CompletedWorks);
+        Assert.Equal(covers[0].FilePath, showcaseItem.PrimaryCoverPath);
 
         await context.Repository.SetPrimaryCoverAsync(work.Id, covers[1].Id);
         var reordered = await context.Repository.GetCoversAsync(work.Id);

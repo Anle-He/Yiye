@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Yiye.Controls;
-using Yiye.Operations;
 using Yiye.Models;
 using Yiye.Presentation;
 namespace Yiye.Views;
@@ -27,11 +26,11 @@ public partial class DashboardView : UserControl
     public event Action? AddRequested;
     public event Action<string>? WorkRequested;
     public DashboardView() { InitializeComponent(); DataContext = this; }
-    public void Render(IReadOnlyList<MediaWork> works, DashboardSnapshot snapshot)
+    public void Render(IReadOnlyList<MediaWork> works, DashboardShowcase showcase)
     {
         DashboardHero.Visibility = works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         DashboardCollectionHeader.Visibility = works.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var overview = DashboardOverview.FromCompletedWorks(snapshot.Showcase.CompletedWorks);
+        var overview = DashboardOverview.FromCompletedWorks(showcase.CompletedWorks);
         DashboardBookCountText.Text = overview.BookCount.ToString();
         DashboardScreenCountText.Text = overview.ScreenCount.ToString();
         DashboardBookShareText.Text = $"书籍 {overview.BookShare:P0}";
@@ -46,17 +45,17 @@ public partial class DashboardView : UserControl
         static IEnumerable<DashboardShowcaseItem> Ranked(IEnumerable<DashboardShowcaseItem> items) => items.Where(item => item.AggregateRank is not null)
             .OrderByDescending(item => item.AggregateRank).ThenByDescending(item => item.RatingCount).ThenByDescending(item => item.LatestCompletedOn).Take(3);
         DashboardTopBooks.Clear();
-        foreach (var item in Ranked(snapshot.Showcase.CompletedWorks.Where(item => item.Kind == "book"))) DashboardTopBooks.Add(new(item, DashboardTopBooks.Count + 1));
+        foreach (var item in Ranked(showcase.CompletedWorks.Where(item => item.Kind == "book"))) DashboardTopBooks.Add(new(item, DashboardTopBooks.Count + 1));
         DashboardTopScreens.Clear();
-        foreach (var item in Ranked(snapshot.Showcase.CompletedWorks.Where(item => item.Kind == "screen"))) DashboardTopScreens.Add(new(item, DashboardTopScreens.Count + 1));
+        foreach (var item in Ranked(showcase.CompletedWorks.Where(item => item.Kind == "screen"))) DashboardTopScreens.Add(new(item, DashboardTopScreens.Count + 1));
         DashboardRecentWorks.Clear();
-        foreach (var item in snapshot.Showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
+        foreach (var item in showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
             .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6)) DashboardRecentWorks.Add(new(item));
         DashboardRecentEmptyState.Visibility = DashboardRecentWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
         UpdateAuthorScore();
         DashboardTopAuthors.Clear();
-        foreach (var item in AuthorCard.CreateCloud(snapshot.Showcase.TopAuthors)) DashboardTopAuthors.Add(item);
+        foreach (var item in AuthorCard.CreateCloud(showcase.TopAuthors)) DashboardTopAuthors.Add(item);
         if (DashboardTopAuthors.Count == 0) AuthorCloudCount.Text = string.Empty;
         DashboardShowcasePanel.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }

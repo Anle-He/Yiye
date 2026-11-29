@@ -23,7 +23,6 @@ public sealed class LibraryRepository
     public Task AddExperienceAsync(MediaExperience experience) => Experiences.AddExperienceAsync(experience);
     public Task UpdateExperienceAsync(MediaExperience experience) => Experiences.UpdateExperienceAsync(experience);
     public Task DeleteExperienceAsync(string experienceId, string workId) => Experiences.DeleteExperienceAsync(experienceId, workId);
-    public Task<IReadOnlyList<DashboardTimelineItem>> GetRecentTimelineAsync(int limit = 5) => Dashboard.GetRecentTimelineAsync(limit);
     public Task<DashboardShowcase> GetDashboardShowcaseAsync(int authorLimit = 8) => Dashboard.GetDashboardShowcaseAsync(authorLimit);
     public Task<IReadOnlyList<WorkCover>> GetCoversAsync(string workId) => Covers.GetCoversAsync(workId);
     public Task AddCoversAsync(string workId, IReadOnlyList<string> sourcePaths) => Covers.AddCoversAsync(workId, sourcePaths);

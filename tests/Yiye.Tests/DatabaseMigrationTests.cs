@@ -30,12 +30,21 @@ public sealed class DatabaseMigrationTests
             await connection.OpenAsync();
             Assert.Equal("delete", await ScalarAsync(connection, "PRAGMA journal_mode=DELETE;"));
         }
-        var before = await File.ReadAllBytesAsync(context.Database.DatabasePath);
+        var before = await ReadDatabaseBytesAsync();
 
         await new Database(context.Database.DatabasePath, pooling: false).InitializeAsync();
         Assert.Single(await context.Repository.GetWorksAsync());
 
-        Assert.Equal(before, await File.ReadAllBytesAsync(context.Database.DatabasePath));
+        Assert.Equal(before, await ReadDatabaseBytesAsync());
+
+        async Task<byte[]> ReadDatabaseBytesAsync()
+        {
+            await using var file = File.Open(context.Database.DatabasePath, FileMode.Open,
+                FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var bytes = new MemoryStream();
+            await file.CopyToAsync(bytes);
+            return bytes.ToArray();
+        }
     }
 
     [Fact]

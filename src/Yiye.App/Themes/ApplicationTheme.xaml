@@ -7,10 +7,8 @@
 
             <SolidColorBrush x:Key="PageBrush" Color="#F0F1F5" />
             <SolidColorBrush x:Key="LibraryPaneBrush" Color="#E1E7E9" />
-            <SolidColorBrush x:Key="DetailPaneBrush" Color="#F0F1F5" />
             <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SurfaceSecondaryBrush" Color="#F1F4F3" />
-            <SolidColorBrush x:Key="SurfaceRaisedBrush" Color="#FFFFFF" />
             <SolidColorBrush x:Key="SurfaceHoverBrush" Color="#EAF1EF" />
             <SolidColorBrush x:Key="TextBrush" Color="#2E3738" />
             <SolidColorBrush x:Key="MutedBrush" Color="#626E72" />
@@ -19,24 +17,13 @@
             <SolidColorBrush x:Key="AccentStrongBrush" Color="#234F4A" />
             <SolidColorBrush x:Key="AccentSoftBrush" Color="#D5E8E3" />
             <SolidColorBrush x:Key="AccentLineBrush" Color="#ADCBC5" />
-            <SolidColorBrush x:Key="WarmBrush" Color="#606466" />
-            <SolidColorBrush x:Key="WarmSoftBrush" Color="#F2F3F4" />
-            <SolidColorBrush x:Key="ActiveSurfaceBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="HeroLineBrush" Color="#E5E7E8" />
-            <SolidColorBrush x:Key="TimelineBrush" Color="#DEE0E1" />
+            <SolidColorBrush x:Key="RatioTrackBrush" Color="#DEE0E1" />
             <SolidColorBrush x:Key="ScoreBrush" Color="#8B643D" />
             <SolidColorBrush x:Key="ScoreSoftBrush" Color="#F7F0E5" />
-            <SolidColorBrush x:Key="WarningSoftBrush" Color="#F6EEE0" />
-            <SolidColorBrush x:Key="DangerSoftBrush" Color="#F8E9E7" />
             <SolidColorBrush x:Key="DividerBrush" Color="#E2E7E6" />
 
-            <DropShadowEffect x:Key="CardShadow" Color="#000000" BlurRadius="18" ShadowDepth="3" Opacity="0.09" />
-            <DropShadowEffect x:Key="HeroShadow" Color="#000000" BlurRadius="28" ShadowDepth="7" Opacity="0.13" />
             <DropShadowEffect x:Key="FloatShadow" Color="#000000" BlurRadius="36" ShadowDepth="10" Opacity="0.15" />
 
-            <CornerRadius x:Key="CardRadius">20</CornerRadius>
-            <Thickness x:Key="PagePadding">28</Thickness>
-            <Thickness x:Key="CardPadding">18</Thickness>
             <converters:CoverImageConverter x:Key="CoverImageConverter" />
 
             <Style x:Key="ReadingPanel" TargetType="Border">
@@ -186,12 +173,6 @@
                 </Setter>
             </Style>
 
-            <Style x:Key="DialogEyebrowStyle" TargetType="TextBlock">
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                <Setter Property="TextOptions.TextFormattingMode" Value="Display" />
-            </Style>
             <Style x:Key="DialogTitleStyle" TargetType="TextBlock">
                 <Setter Property="Margin" Value="0,5,0,0" />
                 <Setter Property="FontSize" Value="27" />
@@ -214,13 +195,6 @@
                 <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
                 <Setter Property="TextWrapping" Value="Wrap" />
             </Style>
-            <Style x:Key="FormSectionStyle" TargetType="Border">
-                <Setter Property="Background" Value="{StaticResource SurfaceRaisedBrush}" />
-                <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="CornerRadius" Value="8" />
-                <Setter Property="Padding" Value="20" />
-            </Style>
             <Style x:Key="DialogActionBarStyle" TargetType="Border">
                 <Setter Property="Margin" Value="0,18,0,0" />
                 <Setter Property="Padding" Value="0,16,0,0" />
@@ -241,101 +215,10 @@
             <Setter Property="Height" Value="34" />
             <Setter Property="Padding" Value="0" />
         </Style>
-        <Style x:Key="SectionEyebrow" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-        </Style>
-        <Style x:Key="ShowcaseHeading" TargetType="TextBlock">
-            <Setter Property="Margin" Value="10,0,0,0" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-        <Style x:Key="DashboardScore" TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="Georgia, Palatino Linotype"/>
-            <Setter Property="FontStyle" Value="Normal"/>
-            <Setter Property="FontWeight" Value="Normal"/>
-            <Setter Property="FontSize" Value="24"/>
-            <Setter Property="Foreground" Value="{StaticResource ScoreBrush}"/>
-        </Style>
-        <Style x:Key="WidgetShell" TargetType="Border">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{StaticResource DividerBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="0" />
-        </Style>
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="20" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
-        <DrawingBrush x:Key="DotPatternBrush" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute"
-                      Viewbox="0,0,16,16" ViewboxUnits="Absolute">
-            <DrawingBrush.Drawing>
-                <GeometryDrawing Brush="#70FFFFFF">
-                    <GeometryDrawing.Geometry><EllipseGeometry Center="3,3" RadiusX="1.1" RadiusY="1.1" /></GeometryDrawing.Geometry>
-                </GeometryDrawing>
-            </DrawingBrush.Drawing>
-        </DrawingBrush>
-        <DataTemplate x:Key="WorkRatingMarkTemplate">
-            <Grid Width="90" Height="44" ToolTip="{Binding AggregateRatingMarkLabel}">
-                <Grid.Style>
-                    <Style TargetType="Grid">
-                        <Setter Property="Visibility" Value="Visible" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasAggregateRank}" Value="False">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Grid.Style>
-                <Grid Margin="1,0,1,0">
-                    <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <Grid Width="20" Height="18" HorizontalAlignment="Left" VerticalAlignment="Center">
-                            <Path x:Name="RatingStarPrimary" Width="13" Height="13" Stretch="Uniform"
-                                  Fill="#A95F32" Stroke="#6F3A21" StrokeThickness="0.6"
-                                  Data="M 7,0 L 8.7,5.3 L 14,7 L 8.7,8.7 L 7,14 L 5.3,8.7 L 0,7 L 5.3,5.3 Z"
-                                  HorizontalAlignment="Left" VerticalAlignment="Center" />
-                            <Path x:Name="RatingStarSecondary" Width="8" Height="8" Stretch="Uniform"
-                                  Fill="#C9CED2" Stroke="#6F777D" StrokeThickness="0.65" Visibility="Collapsed"
-                                  Data="M 7,0 L 8.7,5.3 L 14,7 L 8.7,8.7 L 7,14 L 5.3,8.7 L 0,7 L 5.3,5.3 Z"
-                                  HorizontalAlignment="Right" VerticalAlignment="Top" />
-                            <Path x:Name="RatingStarTertiary" Width="6" Height="6" Stretch="Uniform"
-                                  Fill="#E0B84F" Stroke="#8A621A" StrokeThickness="0.7" Visibility="Collapsed"
-                                  Data="M 7,0 L 8.7,5.3 L 14,7 L 8.7,8.7 L 7,14 L 5.3,8.7 L 0,7 L 5.3,5.3 Z"
-                                  HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,1,0" />
-                        </Grid>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock x:Name="RatingValue" Text="{Binding AggregateRankValueLabel}" FontSize="17"
-                                           FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
-                                <TextBlock x:Name="RatingMaximum" Text="{Binding AggregateRankMaximumLabel}" Margin="3,4,0,0"
-                                           FontSize="13" Foreground="{StaticResource MutedBrush}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Grid>
-                    <Border x:Name="RatingRule" Grid.Row="1" Width="70" Height="1" HorizontalAlignment="Left" Background="{StaticResource DividerBrush}" />
-                </Grid>
-                </Grid>
-                <DataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding AggregateScoreTier}" Value="silver">
-                        <Setter TargetName="RatingStarPrimary" Property="Fill" Value="#C9CED2" />
-                        <Setter TargetName="RatingStarPrimary" Property="Stroke" Value="#6F777D" />
-                        <Setter TargetName="RatingStarSecondary" Property="Visibility" Value="Visible" />
-                    </DataTrigger>
-                    <DataTrigger Binding="{Binding AggregateScoreTier}" Value="gold">
-                        <Setter TargetName="RatingStarPrimary" Property="Fill" Value="#E0B84F" />
-                        <Setter TargetName="RatingStarPrimary" Property="Stroke" Value="#8A621A" />
-                        <Setter TargetName="RatingStarSecondary" Property="Fill" Value="#E0B84F" />
-                        <Setter TargetName="RatingStarSecondary" Property="Stroke" Value="#8A621A" />
-                        <Setter TargetName="RatingStarSecondary" Property="Visibility" Value="Visible" />
-                        <Setter TargetName="RatingStarTertiary" Property="Visibility" Value="Visible" />
-                    </DataTrigger>
-                </DataTemplate.Triggers>
-        </DataTemplate>
-
         <DataTemplate x:Key="ShelfWorkTemplate">
             <StackPanel Width="100" HorizontalAlignment="Left">
                 <Grid Width="100" Height="142">

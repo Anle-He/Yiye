@@ -18,7 +18,6 @@ public sealed class CoverMotion
         {
             WorkCard card => card.Id == workId,
             ShowcaseCard card => card.WorkId == workId,
-            TimelineCard card => card.WorkId == workId,
             LibraryMonthPreview preview => preview.Work.Id == workId,
             _ => false
         }) return image;

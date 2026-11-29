@@ -1,47 +1,10 @@
 using System.Globalization;
-using System.IO;
-using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
 namespace Yiye.Data;
 
 public sealed class DashboardQueries(Database database) : SqliteStore(database)
 {
-    public async Task<IReadOnlyList<DashboardTimelineItem>> GetRecentTimelineAsync(int limit = 5)
-    {
-        var items = new List<DashboardTimelineItem>();
-        await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT e.id, e.work_id, w.title, w.kind, e.completed_on, e.notes,
-                   (SELECT c.file_name FROM work_covers c WHERE c.work_id = w.id
-                    ORDER BY c.sort_order, c.created_at LIMIT 1) AS primary_cover_file
-            FROM experiences e
-            JOIN works w ON w.id = e.work_id
-            WHERE e.completed_on IS NOT NULL
-            ORDER BY e.completed_on DESC, e.updated_at DESC
-            LIMIT $limit;
-            """;
-        command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 8));
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            var primaryCoverPath = ReadCoverPath(reader, 1, 6);
-
-            items.Add(new DashboardTimelineItem
-            {
-                Id = reader.GetString(0),
-                WorkId = reader.GetString(1),
-                Title = reader.GetString(2),
-                Kind = reader.GetString(3),
-                LoggedOn = DateOnly.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
-                Notes = reader.IsDBNull(5) ? null : reader.GetString(5),
-                PrimaryCoverPath = primaryCoverPath
-            });
-        }
-        return items;
-    }
-
     public async Task<DashboardShowcase> GetDashboardShowcaseAsync(int authorLimit = 8)
     {
         var works = new List<DashboardShowcaseItem>();
@@ -127,5 +90,4 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
 
         return new DashboardShowcase { CompletedWorks = works, TopAuthors = authors };
     }
-
 }

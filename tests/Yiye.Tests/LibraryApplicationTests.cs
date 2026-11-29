@@ -38,7 +38,7 @@ public sealed class LibraryApplicationTests
         var detail = Assert.IsType<WorkDetail>(await library.LoadWorkAsync(work.Id));
         Assert.Equal(active.Id, Assert.Single(detail.Experiences).Id);
         Assert.Equal(1, detail.Experiences[0].ProgressEntryCount);
-        Assert.Equal(work.Id, Assert.Single((await library.LoadDashboardAsync()).Timeline).WorkId);
+        Assert.Equal(work.Id, Assert.Single((await library.LoadDashboardAsync()).CompletedWorks).WorkId);
         var deletion = await library.DeleteExperienceAsync(completed);
         Assert.Equal(0, deletion.Work!.ExperienceCount);
         Assert.Null(deletion.Work.AggregateRank);

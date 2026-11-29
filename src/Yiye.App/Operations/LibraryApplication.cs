@@ -6,7 +6,6 @@ namespace Yiye.Operations;
 public enum WorkChangeKind { Metadata, Experiences, Covers, Thoughts, Removed }
 public sealed record WorkChange(string WorkId, WorkChangeKind Kind, MediaWork? Work);
 public sealed record WorkDetail(MediaWork Work, IReadOnlyList<WorkCover> Covers, IReadOnlyList<MediaExperience> Experiences);
-public sealed record DashboardSnapshot(IReadOnlyList<DashboardTimelineItem> Timeline, DashboardShowcase Showcase);
 
 public sealed class LibraryApplication
 {
@@ -35,11 +34,7 @@ public sealed class LibraryApplication
         var experiences = await Experiences.GetExperiencesAsync(workId);
         return new(work, covers, experiences);
     }
-    public async Task<DashboardSnapshot> LoadDashboardAsync()
-    {
-        var timeline = await Dashboard.GetRecentTimelineAsync();
-        return new(timeline, await Dashboard.GetDashboardShowcaseAsync());
-    }
+    public Task<DashboardShowcase> LoadDashboardAsync() => Dashboard.GetDashboardShowcaseAsync();
     public Task<WorkChange> AddWorkAsync(MediaWork work) => ChangeAsync(work.Id, WorkChangeKind.Metadata, () => Works.AddWorkAsync(work));
     public Task<WorkChange> EditWorkAsync(MediaWork work) => ChangeAsync(work.Id, WorkChangeKind.Metadata, () => Works.UpdateWorkMetadataAsync(work));
     public Task<WorkChange> SaveCompletionAsync(MediaExperience experience, bool editing)

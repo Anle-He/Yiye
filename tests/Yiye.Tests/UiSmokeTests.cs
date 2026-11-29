@@ -844,7 +844,7 @@ public sealed class UiSmokeTests
                 Id = item.WorkId, Title = item.Title, Kind = item.Kind,
                 ExperienceCount = item.CompletionCount, RatedExperienceCount = item.RatingCount
             }).Append(new MediaWork { Id = "unread", Title = "尚未读完的书", Kind = "book" }).ToArray();
-            target.Render(works, new DashboardSnapshot([], new DashboardShowcase
+            target.Render(works, new DashboardShowcase
             {
                 CompletedWorks = samples,
                 TopAuthors = Enumerable.Range(1, 8).Select(index => new DashboardAuthorRank
@@ -853,7 +853,7 @@ public sealed class UiSmokeTests
                     Author = new[] { "示例作者", "加西亚·马尔克斯", "Jane Austen", "村上春树", "林晓光", "波伏瓦", "鲁迅", "毛姆" }[index - 1],
                     WorkCount = index == 1 ? 3 : 2, RatingCount = 3, Score = index == 3 ? 4.2 : 4.8 - index * 0.3
                 }).ToArray()
-            }));
+            });
             Assert.Equal("3", ((TextBlock)target.FindName("DashboardBookCountText")).Text);
             Assert.Equal("3", ((TextBlock)target.FindName("DashboardScreenCountText")).Text);
             Assert.Equal(Visibility.Visible, ((Grid)target.FindName("DashboardCompletionRatio")).Visibility);
@@ -918,11 +918,11 @@ public sealed class UiSmokeTests
             LatestCompletedOn = new DateOnly(2026, 10, 1)
         };
         view.Render([new MediaWork { Id = missingCover.WorkId, Title = missingCover.Title, Kind = "book" }],
-            new DashboardSnapshot([], new DashboardShowcase
+            new DashboardShowcase
             {
                 CompletedWorks = [missingCover],
                 TopAuthors = [new DashboardAuthorRank { Position = 1, Author = "缺图作者", WorkCount = 1, RatingCount = 1, Score = 3.1 }]
-            }));
+            });
         panel.Measure(new Size(850, double.PositiveInfinity));
         panel.Arrange(new Rect(0, 0, 850, panel.DesiredSize.Height));
         panel.UpdateLayout();
@@ -1127,7 +1127,7 @@ public sealed class UiSmokeTests
         void RenderAuthors(IEnumerable<DashboardAuthorRank> authors)
         {
             view.Render([new MediaWork { Id = "sample", Title = "作品", Kind = "book" }],
-                new DashboardSnapshot([], new DashboardShowcase { CompletedWorks = samples, TopAuthors = authors.ToArray() }));
+                new DashboardShowcase { CompletedWorks = samples, TopAuthors = authors.ToArray() });
         }
         void Layout()
         {
