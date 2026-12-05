@@ -6,9 +6,14 @@ namespace Yiye.Data;
 
 public sealed class ThoughtsRepository(Database database) : SqliteStore(database)
 {
-    private readonly WorkRepository _works = new(database, new CoverRepository(database));
+    private readonly WorkRepository _works = new(database);
 
-    public async Task<WorkThoughts?> GetWorkThoughtsAsync(string workId)
+    public Task<WorkThoughts?> GetWorkThoughtsAsync(string workId) => ReadWorkThoughtsAsync(workId, null, 0);
+
+    public Task<WorkThoughts?> GetRecentWorkThoughtsAsync(string workId, int limit, int offset) =>
+        ReadWorkThoughtsAsync(workId, limit, offset);
+
+    private async Task<WorkThoughts?> ReadWorkThoughtsAsync(string workId, int? recentLimit, int offset)
     {
         var work = await _works.GetWorkAsync(workId);
         if (work is null) return null;
@@ -20,21 +25,27 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
         var origin = await originCommand.ExecuteScalarAsync() as string;
 
         var notesCommand = connection.CreateCommand();
-        notesCommand.CommandText = """
+        var order = recentLimit.HasValue ? "logged_on DESC, created_at DESC, id DESC" : "logged_on, created_at, id";
+        notesCommand.CommandText = $"""
             SELECT id, work_id, content, location, logged_on, created_at, updated_at
             FROM thought_notes WHERE work_id = $workId
-            ORDER BY logged_on, created_at, id;
+            ORDER BY {order}
+            LIMIT $limit OFFSET $offset;
             """;
         notesCommand.Parameters.AddWithValue("$workId", workId);
+        BindPage(notesCommand, recentLimit, offset);
         var notes = new List<ThoughtNote>();
         await using var reader = await notesCommand.ExecuteReaderAsync();
         while (await reader.ReadAsync()) notes.Add(ReadNote(reader));
         return new(work, origin, notes);
     }
 
-    public async Task<List<ThoughtSummary>> GetSummariesAsync()
+    public async Task<List<ThoughtSummary>> GetSummariesAsync() =>
+        await GetSummariesAsync(await _works.GetWorksAsync());
+
+    public async Task<List<ThoughtSummary>> GetSummariesAsync(IReadOnlyList<MediaWork> knownWorks)
     {
-        var works = (await _works.GetWorksAsync()).ToDictionary(work => work.Id, StringComparer.Ordinal);
+        var works = knownWorks.ToDictionary(work => work.Id, StringComparer.Ordinal);
         var summaries = new List<ThoughtSummary>();
         await using var connection = await OpenAsync();
         var command = connection.CreateCommand();

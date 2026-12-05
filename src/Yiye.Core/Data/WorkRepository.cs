@@ -5,36 +5,60 @@ using Yiye.Models;
 
 namespace Yiye.Data;
 
-public sealed class WorkRepository(Database database, CoverRepository covers) : SqliteStore(database)
+public sealed class WorkRepository(Database database) : SqliteStore(database)
 {
     private static readonly string WorkSelect = $$"""
         SELECT w.id, w.title, w.subtitle, w.kind,
                {{WorkStatusSql.ForWork("w.id")}} AS status,
                w.total_episodes, w.created_at, w.updated_at,
-               SUM(CASE WHEN e.completed_on IS NOT NULL THEN 1 ELSE 0 END) AS experience_count,
+               COUNT(e.completed_on) AS experience_count,
                SUM(CASE WHEN e.started_on IS NOT NULL AND e.completed_on IS NULL THEN 1 ELSE 0 END) AS active_count,
-               SUM(CASE WHEN e.completed_on IS NOT NULL AND e.allure IS NOT NULL AND e.immersion IS NOT NULL
-                             AND e.rationality IS NOT NULL AND e.illumination IS NOT NULL
-                        THEN 1 ELSE 0 END) AS rated_count,
-               ROUND(AVG(CASE WHEN e.completed_on IS NOT NULL
-                              THEN calculate_rank(e.allure, e.immersion, e.rationality, e.illumination) END), 1) AS aggregate_rank,
+               {{WorkSummarySql.RatedCount}} AS rated_count,
+               {{WorkSummarySql.DisplayedRank}} AS aggregate_rank,
                MAX(e.completed_on) AS latest_activity,
-               (SELECT c.file_name FROM work_covers c WHERE c.work_id = w.id
-                 ORDER BY c.sort_order, c.created_at LIMIT 1) AS primary_cover_file,
+               {{WorkSummarySql.PrimaryCover}} AS primary_cover_file,
                w.author
         FROM works w
         LEFT JOIN experiences e ON e.work_id = w.id
         """;
 
-    public async Task<IReadOnlyList<MediaWork>> GetWorksAsync()
+    private const string WorkOrder = """
+            GROUP BY w.id
+            ORDER BY COALESCE(latest_activity, substr(w.created_at, 1, 10)) DESC, w.created_at DESC, w.id;
+            """;
+
+    public Task<IReadOnlyList<MediaWork>> GetWorksAsync() => ReadWorksAsync(WorkSelect + "\n" + WorkOrder);
+
+    public Task<IReadOnlyList<MediaWork>> SearchWorksAsync(string? query, string? kind, int limit, int offset)
+    {
+        // Select the page before joining experiences for scores or looking up cover files.
+        const string pageSql = """
+            WITH page AS (
+                SELECT w.id FROM works w
+                WHERE ($kind IS NULL OR w.kind = $kind)
+                  AND ($query IS NULL OR contains_ordinal_ignore_case(w.title, $query)
+                       OR contains_ordinal_ignore_case(w.subtitle, $query)
+                       OR contains_ordinal_ignore_case(w.author, $query))
+                ORDER BY COALESCE((SELECT MAX(e.completed_on) FROM experiences e WHERE e.work_id = w.id),
+                                  substr(w.created_at, 1, 10)) DESC, w.created_at DESC, w.id
+                LIMIT $limit OFFSET $offset
+            )
+            """;
+        return ReadWorksAsync(pageSql + "\n" + WorkSelect + "\nWHERE w.id IN (SELECT id FROM page)\n" + WorkOrder, command =>
+        {
+            command.Parameters.AddWithValue("$query", string.IsNullOrEmpty(query) ? DBNull.Value : query);
+            command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
+            BindPage(command, limit, offset);
+        });
+    }
+
+    private async Task<IReadOnlyList<MediaWork>> ReadWorksAsync(string sql, Action<SqliteCommand>? bind = null)
     {
         var works = new List<MediaWork>();
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = WorkSelect + "\n" + """
-            GROUP BY w.id
-            ORDER BY COALESCE(latest_activity, substr(w.created_at, 1, 10)) DESC, w.created_at DESC;
-            """;
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        bind?.Invoke(command);
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -96,7 +120,6 @@ public sealed class WorkRepository(Database database, CoverRepository covers) : 
 
     private MediaWork ReadWork(SqliteDataReader reader)
     {
-        double? aggregate = reader.IsDBNull(11) ? null : reader.GetDouble(11);
         var primaryCoverPath = ReadCoverPath(reader, 0, 13);
         return new MediaWork
         {
@@ -113,17 +136,50 @@ public sealed class WorkRepository(Database database, CoverRepository covers) : 
             ExperienceCount = reader.GetInt32(8),
             HasActiveExperience = reader.GetInt32(9) > 0,
             RatedExperienceCount = reader.GetInt32(10),
-            AggregateRank = aggregate is null ? null : Math.Round(aggregate.Value, 1, MidpointRounding.AwayFromZero),
+            AggregateRank = reader.IsDBNull(11) ? null : reader.GetDouble(11),
             LatestActivityOn = reader.IsDBNull(12) ? null : DateOnly.Parse(reader.GetString(12), CultureInfo.InvariantCulture)
         };
     }
 
-    public Task DeleteWorkAsync(string workId) => covers.DeleteWorkCoversAsync(workId, async () =>
+    public async Task DeleteWorkAsync(string workId)
     {
-        await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM works WHERE id=$id;";
-        command.Parameters.AddWithValue("$id", workId);
-        await command.ExecuteNonQueryAsync();
-    });
+        var coverDirectory = Database.GetCoverDirectory(workId);
+        using var coverLock = await CoverDirectoryLock.AcquireAsync(coverDirectory);
+        var temporaryDirectory = coverDirectory + ".deleting-" + Guid.NewGuid().ToString("N");
+        if (Directory.Exists(coverDirectory))
+        {
+            Directory.Move(coverDirectory, temporaryDirectory);
+        }
+        try
+        {
+            await using var connection = await OpenAsync();
+            var command = connection.CreateCommand();
+            command.CommandText = "DELETE FROM works WHERE id=$id;";
+            command.Parameters.AddWithValue("$id", workId);
+            await command.ExecuteNonQueryAsync();
+        }
+        catch
+        {
+            if (Directory.Exists(temporaryDirectory))
+            {
+                Directory.Move(temporaryDirectory, coverDirectory);
+            }
+            throw;
+        }
+        try
+        {
+            if (Directory.Exists(temporaryDirectory))
+            {
+                Directory.Delete(temporaryDirectory, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+            // The database deletion has committed; leftover covers must not prevent the UI refresh.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The database deletion has committed; leftover covers must not prevent the UI refresh.
+        }
+    }
 }

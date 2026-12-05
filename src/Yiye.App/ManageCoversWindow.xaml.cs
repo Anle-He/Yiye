@@ -22,6 +22,7 @@ public partial class ManageCoversWindow : Window
         _repository = repository;
         _work = work;
         InitializeComponent();
+        Title = $"管理封面 · {_work.Title}";
         DataContext = this;
         Closing += (_, e) => e.Cancel = _busy;
         Loaded += async (_, _) =>
@@ -32,7 +33,8 @@ public partial class ManageCoversWindow : Window
             }
             catch (Exception exception)
             {
-                CoverCountText.Text = $"无法加载封面：{exception.Message}";
+                CoverLoadError.Text = $"无法加载封面：{exception.Message}";
+                CoverLoadError.Visibility = Visibility.Visible;
                 EmptyState.Visibility = Visibility.Collapsed;
                 CoverScroll.Visibility = Visibility.Collapsed;
             }
@@ -50,9 +52,7 @@ public partial class ManageCoversWindow : Window
         {
             Covers.Add(new CoverCard(cover));
         }
-        CoverCountText.Text = Covers.Count == 0
-            ? _work.Title
-            : $"{_work.Title}（{Covers.Count} 张封面，第一张为主封面）";
+        CoverLoadError.Visibility = Visibility.Collapsed;
         EmptyState.Visibility = Covers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         CoverScroll.Visibility = Covers.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -109,7 +109,7 @@ public partial class ManageCoversWindow : Window
             return;
         }
         var choice = MessageBox.Show(
-            $"删除{(cover.IsPrimary ? "当前主封面" : cover.PositionLabel)}？\n\n图片会从一页的本地数据目录移除。",
+            $"从《{_work.Title}》移除{(cover.IsPrimary ? "主封面" : $"{cover.PositionLabel}封面")}？",
             "删除封面", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (choice != MessageBoxResult.Yes)
         {
@@ -130,7 +130,7 @@ public partial class ManageCoversWindow : Window
             typeof(ImageSource),
             CoverImageConverter.DefaultDecodePixelWidth,
             System.Globalization.CultureInfo.InvariantCulture) as ImageSource;
-        PreviewCaptionText.Text = $"{_work.Title}（{cover.PositionLabel}）";
+        PreviewCaptionText.Text = cover.PositionLabel;
         _previewSource = Keyboard.FocusedElement;
         GalleryBody.IsEnabled = false;
         PreviewOverlay.Visibility = Visibility.Visible;

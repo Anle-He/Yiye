@@ -12,25 +12,20 @@ public sealed class CoverMotion
     private FrameworkElement? _destination;
     private Canvas? _layer;
 
-    public static Image? Find(DependencyObject root, string workId)
-    {
-        if (root is Image { Source: not null, IsVisible: true } image && image.DataContext switch
+    public static Image? Find(DependencyObject root, string workId) =>
+        VisualTreeSearch.Find<Image>(root, image => image is { Source: not null, IsVisible: true } && image.DataContext switch
         {
             WorkCard card => card.Id == workId,
             ShowcaseCard card => card.WorkId == workId,
             LibraryMonthPreview preview => preview.Work.Id == workId,
             _ => false
-        }) return image;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-            if (Find(VisualTreeHelper.GetChild(root, i), workId) is { } found) return found;
-        return null;
-    }
+        });
 
-    public static Rect? Bounds(FrameworkElement? element, Visual relativeTo)
+    public static Rect? Bounds(FrameworkElement? element, FrameworkElement relativeTo)
     {
         if (element is null || !element.IsVisible || element.ActualWidth <= 0 || element.ActualHeight <= 0) return null;
-        var bounds = new Rect(element.TranslatePoint(new Point(), (UIElement)relativeTo), element.RenderSize);
-        return bounds.IntersectsWith(new Rect(new Point(), ((FrameworkElement)relativeTo).RenderSize)) ? bounds : null;
+        var bounds = element.TransformToVisual(relativeTo).TransformBounds(new Rect(element.RenderSize));
+        return bounds.IntersectsWith(new Rect(relativeTo.RenderSize)) ? bounds : null;
     }
 
     public void Cancel()
@@ -49,18 +44,26 @@ public sealed class CoverMotion
         _layer = layer;
         _destination = destination;
         destination!.Opacity = 0;
-        var image = new Image { Source = source, Stretch = Stretch.Uniform, Width = start.Width, Height = start.Height };
-        Canvas.SetLeft(image, start.Left);
-        Canvas.SetTop(image, start.Top);
+        // Keep the image's layout fixed while the cover moves between its two bounds.
+        var scale = new ScaleTransform(start.Width / end.Width, start.Height / end.Height);
+        var translate = new TranslateTransform(start.Left - end.Left, start.Top - end.Top);
+        var image = new Image
+        {
+            Source = source, Stretch = Stretch.Uniform, Width = end.Width, Height = end.Height,
+            RenderTransform = new TransformGroup { Children = { scale, translate } }
+        };
+        RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.LowQuality);
+        Canvas.SetLeft(image, end.Left);
+        Canvas.SetTop(image, end.Top);
         layer.Children.Add(image);
         var duration = TimeSpan.FromMilliseconds(240);
         DoubleAnimation Move(double a, double b) => new(a, b, duration)
         { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut } };
-        var finish = Move(start.Left, end.Left);
+        var finish = Move(translate.X, 0);
         finish.Completed += (_, _) => { if (_layer == layer && layer.Children.Contains(image)) Cancel(); };
-        image.BeginAnimation(Canvas.LeftProperty, finish);
-        image.BeginAnimation(Canvas.TopProperty, Move(start.Top, end.Top));
-        image.BeginAnimation(FrameworkElement.WidthProperty, Move(start.Width, end.Width));
-        image.BeginAnimation(FrameworkElement.HeightProperty, Move(start.Height, end.Height));
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, Move(scale.ScaleX, 1));
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, Move(scale.ScaleY, 1));
+        translate.BeginAnimation(TranslateTransform.YProperty, Move(translate.Y, 0));
+        translate.BeginAnimation(TranslateTransform.XProperty, finish);
     }
 }

@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $projectPath = Join-Path $repositoryRoot "src\Yiye.App\Yiye.App.csproj"
+$mcpProjectPath = Join-Path $repositoryRoot "src\Yiye.Mcp\Yiye.Mcp.csproj"
 $publishDirectory = Join-Path $repositoryRoot "artifacts\win-x64"
 $installerDirectory = Join-Path $repositoryRoot "artifacts\installer"
 $installerScript = Join-Path $repositoryRoot "installer\Yiye.iss"
@@ -82,45 +83,92 @@ if ($actualIsccVersion -notmatch "^$([Regex]::Escape($ExpectedIsccVersion))(?:\.
 }
 
 $publishArguments = @(
-    "publish", $projectPath,
     "-c", "Release",
     "-r", "win-x64",
     "--self-contained", "false",
     "-p:PublishSingleFile=false",
     "-p:Version=$Version",
     "-p:FileVersion=$NumericVersion",
-    "-p:AssemblyVersion=$NumericVersion",
-    "-o", $publishDirectory
+    "-p:AssemblyVersion=$NumericVersion"
 )
 if ($NoRestore) {
     $publishArguments += "--no-restore"
 }
 
-& $DotnetPath @publishArguments
-if ($LASTEXITCODE -ne 0) {
-    throw "Yiye publish failed with exit code $LASTEXITCODE."
+function Publish-Project([string]$Project, [string]$Destination, [string[]]$RequiredFiles) {
+    & $DotnetPath publish $Project @publishArguments -o $Destination
+    if ($LASTEXITCODE -ne 0) {
+        throw "Publish failed for '$Project' with exit code $LASTEXITCODE."
+    }
+
+    $missingFiles = $RequiredFiles | Where-Object {
+        -not (Test-Path -LiteralPath (Join-Path $Destination $_) -PathType Leaf)
+    }
+    if ($missingFiles) {
+        throw "Publish output for '$Project' is missing: $($missingFiles -join ', ')."
+    }
+    if (-not (Get-ChildItem -LiteralPath $Destination -Recurse -File -Filter "e_sqlite3.dll" | Select-Object -First 1)) {
+        throw "Publish output for '$Project' is missing the SQLite native runtime."
+    }
 }
 
-$requiredPublishFiles = @(
+$desktopFiles = @(
     "Yiye.App.exe",
     "Yiye.App.dll",
     "Yiye.App.deps.json",
     "Yiye.App.runtimeconfig.json",
+    "Yiye.Core.dll",
     "Microsoft.Data.Sqlite.dll",
     "MaterialDesignThemes.Wpf.dll",
     "MaterialDesignColors.dll"
 )
-$missingPublishFiles = $requiredPublishFiles | Where-Object {
-    -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf)
-}
-if ($missingPublishFiles.Count -gt 0) {
-    throw "Publish output is missing required files: $($missingPublishFiles -join ', ')."
-}
-if (-not (Get-ChildItem -LiteralPath $publishDirectory -Recurse -File -Filter "e_sqlite3.dll" | Select-Object -First 1)) {
-    throw "Publish output is missing the SQLite native runtime."
+Publish-Project $projectPath $publishDirectory $desktopFiles
+
+$mcpDirectory = Join-Path $publishDirectory "mcp"
+$mcpVersionsDirectory = Join-Path $mcpDirectory "versions"
+$pendingMcpDirectory = Join-Path $mcpVersionsDirectory "pending"
+$mcpFiles = @(
+    "Yiye.Mcp.exe",
+    "Yiye.Mcp.dll",
+    "Yiye.Mcp.deps.json",
+    "Yiye.Mcp.runtimeconfig.json",
+    "ModelContextProtocol.Core.dll",
+    "Yiye.Core.dll",
+    "Microsoft.Data.Sqlite.dll"
+)
+Publish-Project $mcpProjectPath $pendingMcpDirectory $mcpFiles
+if (Get-ChildItem -LiteralPath $pendingMcpDirectory -File -Recurse |
+    Where-Object { $_.Name -match '^(Yiye\.App\.|MaterialDesign|Microsoft\.Xaml\.Behaviors\.)' }) {
+    throw "The MCP publish contains desktop dependencies."
 }
 
-& $IsccPath "/DAppVersion=$Version" "/DAppNumericVersion=$NumericVersion" $installerScript
+# An active server holds its own files open. Keep each published payload at an immutable path.
+$payloadEntries = Get-ChildItem -LiteralPath $pendingMcpDirectory -File -Recurse |
+    Sort-Object FullName | ForEach-Object {
+        $relativePath = $_.FullName.Substring($pendingMcpDirectory.Length + 1)
+        $fileHash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+        "$relativePath $fileHash"
+    }
+$sha256 = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $payloadId = [BitConverter]::ToString(
+        $sha256.ComputeHash([Text.Encoding]::UTF8.GetBytes($payloadEntries -join "`n"))).Replace("-", "").ToLowerInvariant()
+}
+finally {
+    $sha256.Dispose()
+}
+Rename-Item -LiteralPath $pendingMcpDirectory -NewName $payloadId
+Copy-Item -LiteralPath (Join-Path $repositoryRoot "installer\launch-mcp.cmd") -Destination $mcpDirectory
+Set-Content -LiteralPath (Join-Path $mcpDirectory "current.txt") -Value $payloadId -Encoding Ascii
+
+# The first MCP layout placed server-only files beside the desktop executable.
+$legacyMcpFiles = @(
+    "Yiye.Mcp.exe", "Yiye.Mcp.dll", "Yiye.Mcp.deps.json", "Yiye.Mcp.runtimeconfig.json", "Yiye.Mcp.pdb",
+    "ModelContextProtocol.Core.dll", "Microsoft.Extensions.AI.Abstractions.dll",
+    "Microsoft.Extensions.DependencyInjection.Abstractions.dll", "Microsoft.Extensions.Logging.Abstractions.dll"
+) | Where-Object { -not (Test-Path -LiteralPath (Join-Path $publishDirectory $_) -PathType Leaf) }
+
+& $IsccPath "/DAppVersion=$Version" "/DAppNumericVersion=$NumericVersion" "/DLegacyMcpFiles=$($legacyMcpFiles -join ',')" $installerScript
 if ($LASTEXITCODE -ne 0) {
     throw "Installer compilation failed with exit code $LASTEXITCODE."
 }

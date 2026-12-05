@@ -8,23 +8,17 @@
         FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" FontSize="14"
         TextOptions.TextFormattingMode="Display" PreviewKeyDown="Window_PreviewKeyDown">
     <Grid Margin="28">
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,24">
-            <TextBlock Text="缘起" Style="{StaticResource DialogTitleStyle}" />
-            <TextBlock Text="记录开始阅读或观看的原因。" Style="{StaticResource DialogDescriptionStyle}" />
-        </StackPanel>
-        <TextBox x:Name="OriginBox" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <TextBox x:Name="OriginBox" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MinHeight="100"
-                 FontSize="16" Padding="14" md:HintAssist.Hint="缘起" AutomationProperties.Name="作品缘起" />
-        <Grid Grid.Row="2" Margin="0,8,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBlock Text="留空保存即可清空缘起。" Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" />
-            <TextBlock Grid.Column="1" Text="Ctrl + Enter 保存" Foreground="{StaticResource MutedBrush}" FontSize="12" Margin="12,0,0,0" />
-        </Grid>
-        <Border Grid.Row="3" Style="{StaticResource DialogActionBarStyle}">
+                 FontSize="16" Padding="14" md:HintAssist.Hint="为什么想读或看这部作品？" AutomationProperties.Name="作品缘起"
+                 TextChanged="OriginBox_TextChanged" />
+        <TextBlock x:Name="ClearNotice" Grid.Row="1" Text="保存后将清空缘起。" Visibility="Collapsed" Margin="0,8,0,0"
+                   Foreground="{StaticResource MutedBrush}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <Border Grid.Row="2" Style="{StaticResource DialogActionBarStyle}">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="取消" Style="{StaticResource SecondaryButton}" MinWidth="76" Margin="0,0,10,0" IsCancel="True" Click="Cancel_Click" />
-                <Button Content="保存" Style="{StaticResource PrimaryButton}" MinWidth="86" IsDefault="True" Click="Save_Click" />
+                <Button Content="保存" ToolTip="保存（Ctrl+Enter）" Style="{StaticResource PrimaryButton}" MinWidth="86" IsDefault="True" Click="Save_Click" />
             </StackPanel>
         </Border>
     </Grid>

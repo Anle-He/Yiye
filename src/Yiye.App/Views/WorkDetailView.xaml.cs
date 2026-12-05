@@ -5,10 +5,17 @@ using Yiye.Operations;
 using Yiye.Models;
 using Yiye.Presentation;
 using System.Windows.Media;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 namespace Yiye.Views;
 
 public partial class WorkDetailView : UserControl
 {
+    private string? _renderedWorkId;
+    private readonly CollectionContainer _olderPendingRecords = new();
+    private readonly CollectionContainer _olderRecords = new();
+    private ExperienceArchiveCard? _expandedRecord;
+
     public MediaWork? Work { get; private set; }
     public ObservableCollection<ExperienceArchiveCard> CompletedExperiences { get; } = [];
     public ObservableCollection<ExperienceCard> UnfinishedExperiences { get; } = [];
@@ -22,22 +29,39 @@ public partial class WorkDetailView : UserControl
     public FrameworkElement? CoverAnchor => DetailCovers.PrimaryCover;
     public ImageSource? CoverImageSource => DetailCovers.PrimaryImageSource;
     public bool IsCompact { get; private set; }
+    public ScrollViewer DetailScroll { get; }
     public double ScrollOffset => DetailScroll.VerticalOffset;
     public void RestoreScroll(double offset) => DetailScroll.ScrollToVerticalOffset(offset);
-    public void SetReturnPath(string label) => BackButton.Content = label;
-    public WorkDetailView() { InitializeComponent(); DataContext = this; }
-    public void Clear()
+    public void SetReturnPath(string label, bool showThoughtsLink)
     {
+        BackButton.Content = label;
+        OpenThoughtsButton.Visibility = showThoughtsLink ? Visibility.Visible : Visibility.Collapsed;
+    }
+    public WorkDetailView()
+    {
+        InitializeComponent();
+        DataContext = this;
+        HistoryList.Items.Clear();
+        HistoryList.ItemsSource = new CompositeCollection { DetailHeader, _olderPendingRecords, CompletedHeader, _olderRecords };
+        HistoryList.ApplyTemplate();
+        DetailScroll = (ScrollViewer)HistoryList.Template.FindName("DetailScroll", HistoryList);
+    }
+    public void Clear(bool preserveDisclosures = false)
+    {
+        if (!preserveDisclosures) ResetDisclosures();
         Work = null;
+        LatestCompletedRecord.Content = LatestPendingRecord.Content = null;
+        _olderPendingRecords.Collection = _olderRecords.Collection = null;
         CompletedExperiences.Clear();
         UnfinishedExperiences.Clear();
-        DetailScroll.Visibility = Visibility.Collapsed;
+        DetailBody.Visibility = Visibility.Collapsed;
         DetailEmpty.Visibility = Visibility.Visible;
     }
     public void Render(WorkDetail detail)
     {
+        if (_renderedWorkId != detail.Work.Id) ResetDisclosures();
+        _renderedWorkId = detail.Work.Id;
         Work = detail.Work;
-        DetailPathText.Text = detail.Work.Title;
         var work = new WorkCard(detail.Work);
         var allExperiences = detail.Experiences;
         DetailCovers.Render(detail.Work, detail.Covers);
@@ -51,41 +75,53 @@ public partial class WorkDetailView : UserControl
         DetailAuthorText.Visibility = work.Kind == "book" && !string.IsNullOrWhiteSpace(work.Author)
             ? Visibility.Visible
             : Visibility.Collapsed;
-        DetailMetaText.Text = work.ExperienceCount == 0
-            ? "尚无完成记录"
-            : work.LatestActivityLabel;
-        DetailRankValueRun.Text = work.HasAggregateRank ? work.AggregateRankValueLabel : "暂无评分";
+        SummarySurface.Visibility = work.HasAggregateRank ? Visibility.Visible : Visibility.Collapsed;
+        DetailRankValueRun.Text = work.AggregateRankValueLabel;
         DetailRankMaximumRun.Text = work.HasAggregateRank ? $" {work.AggregateRankMaximumLabel}" : string.Empty;
-        DetailRankText.FontSize = work.HasAggregateRank ? 32 : 16;
-        DetailRankText.Foreground = (Brush)FindResource(work.HasAggregateRank ? "ScoreBrush" : "MutedStrongBrush");
-        SummarySurface.Background = (Brush)FindResource(work.HasAggregateRank ? "ScoreSoftBrush" : "SurfaceSecondaryBrush");
-        SummarySurface.BorderBrush = (Brush)FindResource(work.HasAggregateRank ? "DetailScoreBorderBrush" : "DividerBrush");
-        DetailCountText.Text = work.ExperienceCountLabel;
-        DetailRatingCountText.Text = work.RatingCountLabel;
         PrimaryExperienceButton.Content = work.Kind == "book" ? "记一次阅读" : "记一次观看";
         HistoryTitle.Text = work.Kind == "book" ? "阅读记录" : "观看记录";
 
         UnfinishedExperiences.Clear();
-        foreach (var experience in allExperiences.Where(experience => experience.CompletedOn is null))
+        foreach (var experience in allExperiences.Where(experience => experience.CompletedOn is null)
+                     .OrderByDescending(experience => experience.UpdatedAt).ThenByDescending(experience => experience.CreatedAt))
             UnfinishedExperiences.Add(new ExperienceCard(experience));
+        LatestPendingRecord.Content = UnfinishedExperiences.FirstOrDefault();
         UnfinishedHistory.Visibility = UnfinishedExperiences.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PendingRecordsDisclosure.Header = $"全部待完成记录（{UnfinishedExperiences.Count}）";
+        PendingRecordsDisclosure.Visibility = UnfinishedExperiences.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (UnfinishedExperiences.Count < 2) PendingRecordsDisclosure.IsExpanded = false;
+        _olderPendingRecords.Collection = PendingRecordsDisclosure.IsExpanded
+            ? UnfinishedExperiences.Skip(1).ToArray()
+            : null;
 
+        var expandedRecordId = _expandedRecord?.Experience.Id;
+        _expandedRecord = null;
+        _olderRecords.Collection = null;
         CompletedExperiences.Clear();
-        var completed = allExperiences.Where(experience => experience.CompletedOn is not null).ToList();
+        var completed = allExperiences.Where(experience => experience.CompletedOn is not null)
+            .OrderByDescending(experience => experience.CompletedOn).ThenByDescending(experience => experience.CreatedAt).ToList();
         for (var index = 0; index < completed.Count; index++)
         {
-            CompletedExperiences.Add(new ExperienceArchiveCard
+            var card = new ExperienceArchiveCard
             {
                 Experience = completed[index],
-                ArchiveNumber = completed.Count - index
-            });
+                ArchiveNumber = completed.Count - index,
+                LatestLabel = index == 0 ? (work.Kind == "book" ? "最近读完" : "最近看完") : null,
+                IsExpanded = completed[index].Id == expandedRecordId
+            };
+            if (card.IsExpanded) _expandedRecord = card;
+            CompletedExperiences.Add(card);
         }
-        HistoryCaptionText.Text = CompletedExperiences.Count == 0 ? string.Empty : $"共 {CompletedExperiences.Count} 次";
-        HistoryEmpty.Visibility = CompletedExperiences.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        HistoryList.Visibility = CompletedExperiences.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        LatestCompletedRecord.Content = CompletedExperiences.FirstOrDefault();
+        LatestCompletedRecord.Visibility = completed.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        AllHistoryToggle.Content = $"全部记录（{completed.Count}）";
+        AllHistoryToggle.Visibility = completed.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (completed.Count < 2) AllHistoryToggle.IsChecked = false;
+        else if (AllHistoryToggle.IsChecked == true) ShowOlderRecords();
+        HistoryEmpty.Visibility = completed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
         DetailEmpty.Visibility = Visibility.Collapsed;
-        DetailScroll.Visibility = Visibility.Visible;
+        DetailBody.Visibility = Visibility.Visible;
     }
     private void Back_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
     private void Thoughts_Click(object sender, RoutedEventArgs e) => ThoughtsRequested?.Invoke();
@@ -93,70 +129,54 @@ public partial class WorkDetailView : UserControl
     {
         IsCompact = e.NewSize.Width < 900;
         var compact = IsCompact;
-        CoverColumn.Width = new GridLength(compact ? 260 : 300);
-        CoverGap.Width = new GridLength(24);
-        CoverPlate.Padding = new Thickness(compact ? 16 : 20);
-        DetailRecordsPanel.Padding = new Thickness(compact ? 16 : 20);
-        DetailCoverButton.Width = compact ? 108 : 160;
-        DetailCoverButton.Height = compact ? 150 : 218;
-        CoverViewport.Width = compact ? 104 : 156;
-        CoverViewport.Height = compact ? 146 : 214;
+        DetailBody.Padding = compact ? new Thickness(16) : new Thickness(22, 20, 22, 20);
+        CoverViewport.Width = compact ? 92 : 120;
+        CoverViewport.Height = compact ? 128 : 165;
         DetailTitleText.FontSize = compact ? 22 : 24;
         DetailTitleText.LineHeight = compact ? 30 : 32;
-        DetailSubtitleText.FontSize = 16;
-        HeroEyebrow.Margin = new Thickness(0, 0, 0, 4);
-        HeroActions.Margin = new Thickness(0, 10, 0, 0);
-        SummarySurface.Margin = new Thickness(0, 8, 0, 0);
-        SummarySurface.Padding = new Thickness(10, 6, 10, 6);
         DetailBody.Margin = compact ? new Thickness(20, 10, 20, 8) : new Thickness(24, 16, 24, 16);
-        HistoryEyebrow.Visibility = Visibility.Collapsed;
-        HistoryHeader.Margin = new Thickness(0, 0, 0, 12);
     }
-    private void ArchiveLayout_Loaded(object sender, RoutedEventArgs e) => ArrangeArchive((Grid)sender);
-    private void ArchiveLayout_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e) => ArrangeArchive((Grid)sender);
-    private void ArchiveLayout_SizeChanged(object sender, SizeChangedEventArgs e) => ArrangeArchive((Grid)sender);
-    private static void ArrangeArchive(Grid grid)
+    private void ResetDisclosures()
     {
-        if (grid.ActualWidth <= 0) return;
-        var stacked = grid.ActualWidth < 480;
-        var ticket = grid.Children.OfType<Grid>().First(element => element.Name == "ArchiveTicket");
-        var notes = grid.Children.OfType<FrameworkElement>().First(element => element.Name == "ArchiveNotes");
-        grid.ColumnDefinitions[0].Width = stacked ? new GridLength(1, GridUnitType.Star) : new GridLength(112);
-        grid.ColumnDefinitions[1].Width = new GridLength(stacked ? 0 : 24);
-        grid.ColumnDefinitions[2].Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Grid.SetColumnSpan(ticket, stacked ? 3 : 1);
-        Grid.SetRowSpan(ticket, stacked ? 1 : 2);
-        ticket.Margin = new Thickness();
-        var date = ticket.Children.OfType<TextBlock>().First(element => element.Name == "ArchiveDateText");
-        var metadata = ticket.Children.OfType<StackPanel>().First(element => element.Name == "ArchiveDateMetadata");
-        var edit = ticket.Children.OfType<Button>().First(element => element.Name == "ArchiveEditButton");
-        var weekday = metadata.Children.OfType<TextBlock>().First(element => element.Name == "ArchiveWeekdayText");
-        Grid.SetColumnSpan(date, stacked ? 1 : 3);
-        date.Margin = new Thickness(0, stacked ? 2 : 6, 0, 0);
-        Grid.SetRow(metadata, stacked ? 1 : 2);
-        Grid.SetColumn(metadata, stacked ? 1 : 0);
-        Grid.SetColumnSpan(metadata, stacked ? 1 : 3);
-        metadata.Orientation = stacked ? Orientation.Horizontal : Orientation.Vertical;
-        metadata.Margin = stacked ? new Thickness(12, 0, 12, 0) : new Thickness(0, 3, 0, 0);
-        weekday.Margin = stacked ? new Thickness(8, 0, 0, 0) : new Thickness(0, 3, 0, 0);
-        Grid.SetRow(edit, stacked ? 1 : 3);
-        Grid.SetColumn(edit, stacked ? 2 : 0);
-        Grid.SetColumnSpan(edit, stacked ? 1 : 3);
-        edit.Margin = stacked ? new Thickness() : new Thickness(-8, 6, 0, 0);
-        edit.HorizontalAlignment = stacked ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-        foreach (var score in grid.Children.OfType<FrameworkElement>().Where(element => element.Name is "DimensionScores" or "IncompleteRating"))
+        _renderedWorkId = null;
+        _expandedRecord = null;
+        AllHistoryToggle.IsChecked = false;
+        PendingRecordsDisclosure.IsExpanded = false;
+    }
+    private void Archive_Expanded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Expander disclosure || e.Source != disclosure || disclosure.DataContext is not ExperienceArchiveCard card)
+            return;
+        var previous = _expandedRecord;
+        _expandedRecord = card;
+        if (previous is not null && previous != card) previous.IsExpanded = false;
+    }
+    private void Archive_Collapsed(object sender, RoutedEventArgs e)
+    {
+        if (e.Source != sender || sender is not Expander { DataContext: ExperienceArchiveCard card } ||
+            !ReferenceEquals(card, _expandedRecord)) return;
+        _expandedRecord = null;
+    }
+    private void ShowOlderRecords() => _olderRecords.Collection = CompletedExperiences.Skip(1).ToArray();
+    private void PendingRecords_Expanded(object sender, RoutedEventArgs e) =>
+        _olderPendingRecords.Collection = UnfinishedExperiences.Skip(1).ToArray();
+    private void PendingRecords_Collapsed(object sender, RoutedEventArgs e) => _olderPendingRecords.Collection = null;
+    private void AllHistory_Checked(object sender, RoutedEventArgs e) => ShowOlderRecords();
+    private void AllHistory_Unchecked(object sender, RoutedEventArgs e)
+    {
+        if (_expandedRecord is { } record && !ReferenceEquals(record, LatestCompletedRecord.Content))
         {
-            Grid.SetRow(score, stacked ? 2 : 1);
-            Grid.SetColumn(score, stacked ? 0 : 2);
-            Grid.SetColumnSpan(score, stacked ? 3 : 1);
-            score.Margin = new Thickness(0, 14, 0, 0);
-            if (score.Name == "DimensionScores")
-                score.Width = Math.Min(420, stacked ? grid.ActualWidth : Math.Max(0, grid.ActualWidth - 136));
+            _expandedRecord = null;
+            record.IsExpanded = false;
         }
-        Grid.SetRow(notes, stacked ? 1 : 0);
-        Grid.SetColumn(notes, stacked ? 0 : 2);
-        Grid.SetColumnSpan(notes, stacked ? 3 : 1);
-        notes.Margin = stacked ? new Thickness(0, 12, 0, 0) : new Thickness();
+        _olderRecords.Collection = null;
+    }
+    private void WorkMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { ContextMenu: { } menu } button) return;
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
     private void PrimaryExperience_Click(object sender, RoutedEventArgs e) => CompletionRequested?.Invoke();
     private void EditWork_Click(object sender, RoutedEventArgs e) => EditRequested?.Invoke();

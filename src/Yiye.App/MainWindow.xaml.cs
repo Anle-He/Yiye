@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Media.Animation;
 using System.Windows.Input;
 using Yiye.Controls;
 using Yiye.Operations;
@@ -10,10 +9,20 @@ using Microsoft.Win32;
 using System.IO;
 namespace Yiye;
 
-public enum LibraryPageKind { Home, Library, Detail, Thoughts, WorkThoughts }
+public enum LibraryPageKind { Home, Library, Detail, Thoughts, WorkThoughts, Settings }
 
 public partial class MainWindow : Window
 {
+    public static readonly DependencyProperty ShowNavigationKeyboardFocusProperty = DependencyProperty.RegisterAttached(
+        "ShowNavigationKeyboardFocus", typeof(bool), typeof(MainWindow),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
+
+    public static bool GetShowNavigationKeyboardFocus(DependencyObject element) =>
+        (bool)element.GetValue(ShowNavigationKeyboardFocusProperty);
+
+    public static void SetShowNavigationKeyboardFocus(DependencyObject element, bool value) =>
+        element.SetValue(ShowNavigationKeyboardFocusProperty, value);
+
     private readonly LibraryApplication _library;
     private readonly List<MediaWork> _works = [];
     private int _navigationVersion;
@@ -37,9 +46,7 @@ public partial class MainWindow : Window
     {
         _library = library;
         InitializeComponent();
-        DashboardPage.AddRequested += AddWork;
         DashboardPage.WorkRequested += OpenWork;
-        LibraryPage.AddRequested += AddWork;
         LibraryPage.WorkRequested += OpenWork;
         DetailPage.CompletionRequested += AddCompletion;
         DetailPage.ExperienceRequested += EditExperience;
@@ -49,15 +56,16 @@ public partial class MainWindow : Window
         DetailPage.BackRequested += GoBack;
         DetailPage.ThoughtsRequested += () => { if (DetailPage.Work is { } work) OpenThoughts(work.Id); };
         ThoughtsPage.WorkRequested += OpenThoughts;
-        ThoughtsPage.AddWorkRequested += AddWork;
         WorkThoughtsPage.BackRequested += GoBack;
         WorkThoughtsPage.WorkRequested += () => { if (WorkThoughtsPage.Work is { } work) OpenWork(work.Id); };
         WorkThoughtsPage.OriginRequested += EditOrigin;
         WorkThoughtsPage.AddNoteRequested += () => EditThoughtNote(null);
         WorkThoughtsPage.EditNoteRequested += note => EditThoughtNote(note);
         WorkThoughtsPage.ExportRequested += ExportThoughts;
+        PreviewMouseDown += (_, _) => SetShowNavigationKeyboardFocus(this, false);
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key == Key.Tab) SetShowNavigationKeyboardFocus(this, true);
             if (!_busy && (CurrentPage is LibraryPageKind.Detail or LibraryPageKind.WorkThoughts) &&
                 (e.Key == Key.BrowserBack || (e.SystemKey == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt)))
             { GoBack(); e.Handled = true; }
@@ -78,18 +86,13 @@ public partial class MainWindow : Window
         _initialized = true;
     }
     public void ShowHome() => Navigate(LibraryPageKind.Home);
-    public void ShowLibrary()
-    {
-        Navigate(LibraryPageKind.Library);
-        GlobalSearchBox.Focus();
-    }
+    public void ShowLibrary() => Navigate(LibraryPageKind.Library);
     public async Task ShowThoughtsAsync()
     {
         Navigate(LibraryPageKind.Thoughts);
         var version = _navigationVersion;
-        var summaries = await _library.Thoughts.GetSummariesAsync();
+        var summaries = await _library.Thoughts.GetSummariesAsync(_works);
         if (version != _navigationVersion) return;
-        ThoughtsPage.SetWorks(_works);
         ThoughtsPage.Render(summaries);
         ThoughtsPage.UpdateLayout();
         ThoughtsPage.RestoreScroll(_thoughtsScrollOffset);
@@ -118,7 +121,7 @@ public partial class MainWindow : Window
         if (version != _navigationVersion || _selectedWorkId != workId) return;
         if (thoughts is null) { await ShowThoughtsAsync(); return; }
         WorkThoughtsPage.Render(thoughts);
-        WorkThoughtsPage.SetReturnPath(_thoughtOrigin == LibraryPageKind.Detail ? "返回作品" : "返回思绪");
+        WorkThoughtsPage.SetReturnPath(_thoughtOrigin == LibraryPageKind.Detail);
         WorkThoughtsPage.UpdateLayout();
         WorkThoughtsPage.RestoreScroll(offset);
     }
@@ -141,24 +144,15 @@ public partial class MainWindow : Window
         DetailPage.Visibility = page == LibraryPageKind.Detail ? Visibility.Visible : Visibility.Collapsed;
         ThoughtsPage.Visibility = page == LibraryPageKind.Thoughts ? Visibility.Visible : Visibility.Collapsed;
         WorkThoughtsPage.Visibility = page == LibraryPageKind.WorkThoughts ? Visibility.Visible : Visibility.Collapsed;
+        SettingsPage.Visibility = page == LibraryPageKind.Settings ? Visibility.Visible : Visibility.Collapsed;
         var section = page == LibraryPageKind.Detail ? _detailOrigin : page;
         if (section == LibraryPageKind.WorkThoughts) section = LibraryPageKind.Thoughts;
         System.Windows.Controls.Primitives.Selector.SetIsSelected(HomeButton, section == LibraryPageKind.Home);
         System.Windows.Controls.Primitives.Selector.SetIsSelected(LibraryButton, section == LibraryPageKind.Library);
         System.Windows.Controls.Primitives.Selector.SetIsSelected(ThoughtsButton, section == LibraryPageKind.Thoughts);
-        if (IsLoaded && SystemParameters.ClientAreaAnimation)
-        {
-            FrameworkElement view = page switch
-            {
-                LibraryPageKind.Home => DashboardPage, LibraryPageKind.Library => LibraryPage,
-                LibraryPageKind.Thoughts => ThoughtsPage, LibraryPageKind.WorkThoughts => WorkThoughtsPage,
-                _ => DetailPage
-            };
-            view.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(140))
-            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
-        }
+        System.Windows.Controls.Primitives.Selector.SetIsSelected(SettingsButton, section == LibraryPageKind.Settings);
     }
-    public async Task OpenWorkAsync(string workId)
+    public async Task OpenWorkAsync(string workId, MediaWork? updatedWork = null)
     {
         _coverMotion.Cancel();
         if (CurrentPage == LibraryPageKind.WorkThoughts && WorkThoughtsPage.Work is { } thoughtWork)
@@ -172,14 +166,16 @@ public partial class MainWindow : Window
         FrameworkElement origin = _detailOrigin == LibraryPageKind.Library ? LibraryPage : DashboardPage;
         var image = opening && (_detailOrigin is LibraryPageKind.Home or LibraryPageKind.Library) ? CoverMotion.Find(origin, workId) : null;
         var from = CoverMotion.Bounds(image, CoverTransitionLayer);
-        if (opening && _detailOrigin == LibraryPageKind.Library) LibraryPage.RememberPosition(workId);
+        if (opening && _detailOrigin == LibraryPageKind.Library) LibraryPage.RememberPosition();
         if (opening && _detailOrigin == LibraryPageKind.Home) DashboardPage.RememberPosition();
         var version = ++_navigationVersion;
         _selectedWorkId = workId;
         CurrentPage = LibraryPageKind.Detail;
-        DetailPage.Clear();
+        DetailPage.Clear(preserveDisclosures: !opening || _detailReturnPosition?.WorkId == workId);
         SetPageVisibility(CurrentPage);
-        var detail = await _library.LoadWorkAsync(workId);
+        var detail = updatedWork?.Id == workId
+            ? await _library.LoadWorkAsync(updatedWork)
+            : await _library.LoadWorkAsync(workId);
         if (version != _navigationVersion || _selectedWorkId != workId) return;
         if (detail is null) { ShowLibrary(); return; }
         DetailPage.SetReturnPath(_detailOrigin switch
@@ -187,9 +183,8 @@ public partial class MainWindow : Window
             LibraryPageKind.Library => LibraryPage.ReturnLabel,
             LibraryPageKind.WorkThoughts => "返回思绪",
             _ => "返回首页"
-        });
+        }, _detailOrigin != LibraryPageKind.WorkThoughts);
         DetailPage.Render(detail);
-        DetailPage.UpdateLayout();
         DetailPage.RestoreScroll(detailOffset);
         DetailPage.UpdateLayout();
         _coverMotion.Play(CoverTransitionLayer, from, DetailPage.CoverAnchor, image?.Source);
@@ -222,17 +217,21 @@ public partial class MainWindow : Window
     }
     public async Task ApplyChangeAsync(WorkChange change)
     {
-        var index = _works.FindIndex(work => work.Id == change.WorkId);
-        if (change.Work is null) { if (index >= 0) _works.RemoveAt(index); }
-        else if (index >= 0) _works[index] = change.Work;
-        else _works.Add(change.Work);
-        LibraryPage.SetWorks(_works);
-        ThoughtsPage.SetWorks(_works);
-        DashboardPage.Render(_works, await _library.LoadDashboardAsync());
-        if (CurrentPage == LibraryPageKind.Detail && _selectedWorkId == change.WorkId)
+        var changesWork = change.Kind != WorkChangeKind.Thoughts;
+        if (changesWork)
+        {
+            var index = _works.FindIndex(work => work.Id == change.WorkId);
+            if (change.Work is null) { if (index >= 0) _works.RemoveAt(index); }
+            else if (index >= 0) _works[index] = change.Work;
+            else _works.Add(change.Work);
+            LibraryPage.SetWorks(_works);
+            ThoughtsPage.SetWorks(_works);
+            DashboardPage.Render(_works, await _library.LoadDashboardAsync());
+        }
+        if (changesWork && CurrentPage == LibraryPageKind.Detail && _selectedWorkId == change.WorkId)
         {
             if (change.Kind == WorkChangeKind.Removed) ShowHome();
-            else await OpenWorkAsync(change.WorkId);
+            else await OpenWorkAsync(change.WorkId, change.Work);
         }
         else if (CurrentPage == LibraryPageKind.WorkThoughts && _selectedWorkId == change.WorkId)
         {
@@ -242,9 +241,14 @@ public partial class MainWindow : Window
         else if (CurrentPage == LibraryPageKind.Thoughts)
         {
             var version = _navigationVersion;
-            var summaries = await _library.Thoughts.GetSummariesAsync();
+            var summaries = await _library.Thoughts.GetSummariesAsync(_works);
             if (version == _navigationVersion) ThoughtsPage.Render(summaries);
         }
+    }
+    private void Settings_Click(object sender, RoutedEventArgs e)
+    {
+        Navigate(LibraryPageKind.Settings);
+        SettingsPage.ShowLibrarySettings(_library.DatabasePath);
     }
     private void Home_Click(object sender, RoutedEventArgs e) => ShowHome();
     private void Library_Click(object sender, RoutedEventArgs e) => ShowLibrary();
@@ -274,16 +278,17 @@ public partial class MainWindow : Window
         var existing = _works.FirstOrDefault(value => value.Kind == work.Kind && string.Equals(value.Title, work.Title, StringComparison.CurrentCultureIgnoreCase));
         if (existing is not null)
         {
-            var choice = MessageBox.Show(this, $"《{existing.Title}》已经存在。\n\n选择“是”打开已有作品；选择“否”仍创建一个同名作品。",
+            var choice = MessageBox.Show(this, $"打开已有的《{existing.Title}》？\n\n选「否」会另建同名作品。",
                 "已有同名作品", MessageBoxButton.YesNoCancel, MessageBoxImage.Information);
             if (choice == MessageBoxResult.Yes) { await RunAsync(() => fromThoughts ? OpenThoughtsAsync(existing.Id) : OpenWorkAsync(existing.Id), "无法打开作品"); return; }
             if (choice != MessageBoxResult.No) return;
         }
         await MutateAsync(async () =>
         {
-            await ApplyChangeAsync(await _library.AddWorkAsync(work));
+            var change = await _library.AddWorkAsync(work);
+            await ApplyChangeAsync(change);
             if (fromThoughts) await OpenThoughtsAsync(work.Id);
-            else await OpenWorkAsync(work.Id);
+            else await OpenWorkAsync(work.Id, change.Work);
         }, "无法添加作品");
     }
     private async void AddCompletion()
@@ -315,7 +320,7 @@ public partial class MainWindow : Window
     private async void DeleteWork()
     {
         if (_busy || DetailPage.Work is not { } work) return;
-        if (MessageBox.Show(this, $"删除《{work.Title}》？\n\n作品资料、全部阅读或观看记录、思绪、历史进度和封面都会一起删除。此操作无法撤销。",
+        if (MessageBox.Show(this, $"删除《{work.Title}》及其阅读或观看记录、进度、思绪和封面？\n\n删除后无法恢复。",
             "删除作品", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         await MutateAsync(async () => await ApplyChangeAsync(await _library.DeleteWorkAsync(work.Id)), "无法删除作品");
     }
@@ -346,7 +351,7 @@ public partial class MainWindow : Window
                 try { change = await _library.SaveOriginAsync(work.Id, draft); }
                 catch (Exception exception)
                 {
-                    MessageBox.Show(this, $"{exception.Message}\n\n已保留填写的内容，可以修改后再次保存。", "无法保存缘起", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(this, $"{exception.Message}\n\n草稿已保留，可以重试。", "无法保存缘起", MessageBoxButton.OK, MessageBoxImage.Error);
                     continue;
                 }
                 finally { IsEnabled = true; }
@@ -381,7 +386,7 @@ public partial class MainWindow : Window
                 }
                 catch (Exception exception)
                 {
-                    MessageBox.Show(this, $"{exception.Message}\n\n已保留填写的内容，可以修改后再次保存。", "无法保存随记", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(this, $"{exception.Message}\n\n草稿已保留，可以重试。", "无法保存随记", MessageBoxButton.OK, MessageBoxImage.Error);
                     continue;
                 }
                 finally { IsEnabled = true; }

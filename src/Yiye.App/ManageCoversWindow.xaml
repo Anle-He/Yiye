@@ -11,20 +11,16 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,24,0">
-                    <TextBlock Text="管理封面" Style="{StaticResource DialogTitleStyle}" />
-                    <TextBlock x:Name="CoverCountText" Style="{StaticResource DialogDescriptionStyle}" />
-                </StackPanel>
+                <TextBlock x:Name="CoverLoadError" Margin="0,0,24,0" Foreground="#A33A32"
+                           TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                 <Button Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource PrimaryButton}"
-                        Content="添加图片" Click="AddCovers_Click" />
+                        Content="添加图片" ToolTip="可一次选择多张图片" Click="AddCovers_Click" />
             </Grid>
             <Grid Grid.Row="1" Margin="0,28,0,0">
                 <Border x:Name="EmptyState" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="32">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <md:PackIcon Kind="ImageMultipleOutline" Width="36" Height="36" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
                         <TextBlock Text="还没有封面" Margin="0,20,0,0" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                        <TextBlock Text="选择本地图片，可一次添加多张。" Margin="0,8,0,22" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
-                        <Button Content="选择图片" HorizontalAlignment="Center" Style="{StaticResource PrimaryButton}" Click="AddCovers_Click" />
                     </StackPanel>
                 </Border>
                 <ScrollViewer x:Name="CoverScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,8">
@@ -54,8 +50,8 @@
                                                 <Image Source="{Binding FilePath, Converter={StaticResource CoverImageConverter}, ConverterParameter=360}" Stretch="Uniform" />
                                             </Button>
                                             <Grid Grid.Row="1" Margin="2,12,2,10">
-                                                <TextBlock Text="{Binding PositionLabel}" FontSize="13" Foreground="{StaticResource MutedStrongBrush}" VerticalAlignment="Center" />
-                                                <Border x:Name="PrimaryBadge" HorizontalAlignment="Right" Padding="6,2" CornerRadius="3"
+                                                <TextBlock x:Name="CoverPosition" Text="{Binding PositionLabel}" FontSize="13" Foreground="{StaticResource MutedStrongBrush}" VerticalAlignment="Center" />
+                                                <Border x:Name="PrimaryBadge" HorizontalAlignment="Left" Padding="6,2" CornerRadius="3"
                                                         Background="{StaticResource AccentSoftBrush}" Visibility="Collapsed">
                                                     <TextBlock Text="主封面" Foreground="{StaticResource AccentStrongBrush}" FontSize="13" />
                                                 </Border>
@@ -101,6 +97,7 @@
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsPrimary}" Value="True">
                                         <Setter TargetName="CoverFrame" Property="BorderBrush" Value="{StaticResource AccentLineBrush}" />
+                                        <Setter TargetName="CoverPosition" Property="Visibility" Value="Collapsed" />
                                         <Setter TargetName="PrimaryBadge" Property="Visibility" Value="Visible" />
                                     </DataTrigger>
                                 </DataTemplate.Triggers>
@@ -110,17 +107,15 @@
                 </ScrollViewer>
             </Grid>
         </Grid>
-        <Grid x:Name="PreviewOverlay" Background="#B8151A17" Visibility="Collapsed" MouseLeftButtonUp="ClosePreview_Click" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid x:Name="PreviewOverlay" Background="#B826211D" Visibility="Collapsed" MouseLeftButtonUp="ClosePreview_Click" KeyboardNavigation.TabNavigation="Cycle">
             <Border Width="500" MaxHeight="590" Padding="24" Background="{StaticResource SurfaceBrush}" CornerRadius="8"
                     HorizontalAlignment="Center" VerticalAlignment="Center" Effect="{StaticResource FloatShadow}" MouseLeftButtonUp="PreviewPanel_Click">
                 <Grid>
                     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock Text="封面预览" FontSize="19" FontWeight="SemiBold" />
-                            <TextBlock x:Name="PreviewCaptionText" Margin="0,5,0,0" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" />
-                        </StackPanel>
+                        <TextBlock x:Name="PreviewCaptionText" Margin="0,0,16,0" VerticalAlignment="Center"
+                                   FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <Button x:Name="ClosePreviewButton" Grid.Column="1" VerticalAlignment="Top" Width="36" Height="36" MinWidth="0" MinHeight="0" Padding="0"
                                 ToolTip="关闭预览（Esc）" AutomationProperties.Name="关闭预览" Style="{StaticResource TextButton}" Click="ClosePreview_Click">
                             <md:PackIcon Kind="Close" Width="20" Height="20"/>

@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Windows.Media;
 using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
@@ -16,7 +15,6 @@ public partial class LibraryView : UserControl
     private const double MonthTileWidth = 220;
     private const double MonthRowHeight = 232;
     private IReadOnlyList<MediaWork> _works = [];
-    private CancellationTokenSource? _search;
     private bool _refreshing;
     private int _rememberedPageIndex;
     private int _monthOverviewPageIndex;
@@ -36,7 +34,6 @@ public partial class LibraryView : UserControl
     public ObservableCollection<WorkCard> ExpandedMonthWorks { get; } = [];
     public ObservableCollection<WorkCard> PageWorks { get; } = [];
     public ObservableCollection<LibraryMonth> PageMonths { get; } = [];
-    public event Action? AddRequested;
     public event Action<string>? WorkRequested;
 
     private bool IsMonthOverview => IsMonthView && Selection.ExpandedMonthKey is null;
@@ -53,7 +50,7 @@ public partial class LibraryView : UserControl
         _pageWorksView.GroupDescriptions.Add(grouping);
         WorkList.ItemsSource = _pageWorksView;
         DataContext = this;
-        Unloaded += (_, _) => { CancelSearch(); _coverMotion.Cancel(); };
+        Unloaded += (_, _) => _coverMotion.Cancel();
         SizeChanged += (_, _) => _coverMotion.Cancel();
     }
 
@@ -62,8 +59,6 @@ public partial class LibraryView : UserControl
         _works = works;
         ApplyFilters();
     }
-
-    public void FocusSearch() => SearchBox.Focus();
 
     public void SetMonthView(bool monthView)
     {
@@ -77,25 +72,23 @@ public partial class LibraryView : UserControl
 
     public void SetFilter(string kind, string query)
     {
-        CancelSearch();
         Selection.SetFilter(kind, query);
-        SearchBox.Text = query;
-        CancelSearch();
         PageIndex = 0;
         _monthOverviewPageIndex = 0;
         ApplyFilters();
     }
 
-    public void ApplyFilters()
+    private void ApplyFilters()
     {
         _coverMotion.Cancel();
-        Selection.SetFilter(Selection.Kind, SearchBox.Text);
         VisibleWorks.Clear();
         foreach (var work in Selection.Filter(_works)) VisibleWorks.Add(work);
         RefreshMonths();
-        LibraryCountText.Text = $"{_works.Count} 部作品";
-        EmptyTitle.Text = _works.Count == 0 ? "还没有作品" : "没有找到作品";
-        EmptyDescription.Text = _works.Count == 0 ? "添加一本书或一部影视。" : "试试其他关键词，或切换到全部类别。";
+        LibraryCountText.Text = VisibleWorks.Count == 0 ? string.Empty : $"{VisibleWorks.Count} 部作品";
+        var kind = Selection.Kind;
+        EmptyTitle.Text = _works.Count == 0 ? "还没有作品"
+            : kind != "all" && Selection.Query.Length == 0 ? (kind == "book" ? "还没有书籍" : "还没有影视")
+            : "没有找到匹配的作品";
         foreach (var button in new[] { AllFilterButton, BookFilterButton, ScreenFilterButton })
             System.Windows.Controls.Primitives.Selector.SetIsSelected(button, Equals(button.Tag, Selection.Kind));
     }
@@ -180,25 +173,25 @@ public partial class LibraryView : UserControl
         _refreshing = true;
         try
         {
-            PageWorks.Clear();
-            if (!IsMonthOverview && _workPages.Count > 0)
-                foreach (var work in _workPages[PageIndex]) PageWorks.Add(work);
-            PageMonths.Clear();
-            if (IsMonthOverview)
-                foreach (var month in LibraryMonths.Skip(PageIndex * _monthPageSize).Take(_monthPageSize)) PageMonths.Add(month);
+            ReplacePageItems(PageWorks, !IsMonthOverview && _workPages.Count > 0 ? _workPages[PageIndex] : []);
+            ReplacePageItems(PageMonths, IsMonthOverview ? LibraryMonths.Skip(PageIndex * _monthPageSize).Take(_monthPageSize) : []);
             WorkList.SelectedItem = null;
             MonthOverview.Visibility = IsMonthOverview && PageMonths.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             WorkList.Visibility = !IsMonthOverview && PageWorks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             EmptyState.Visibility = VisibleWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            LibraryPager.Visibility = VisibleWorks.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            LibraryPager.Visibility = PageCount > 1 ? Visibility.Visible : Visibility.Hidden;
             PreviousPageButton.IsEnabled = PageIndex > 0;
             NextPageButton.IsEnabled = PageIndex + 1 < PageCount;
             PageIndicatorText.Text = $"{PageIndex + 1} / {PageCount}";
-            PageSummaryText.Text = IsMonthOverview
-                ? $"本页 {PageMonths.Count} 组，共 {LibraryMonths.Count} 组"
-                : $"本页 {PageWorks.Count} 部，共 {CurrentWorks.Count} 部";
         }
         finally { _refreshing = false; }
+    }
+
+    private static void ReplacePageItems<T>(ObservableCollection<T> current, IEnumerable<T> items)
+    {
+        if (current.SequenceEqual(items)) return;
+        current.Clear();
+        foreach (var item in items) current.Add(item);
     }
 
     private void PageViewport_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -227,7 +220,7 @@ public partial class LibraryView : UserControl
             _coverMotion.Play(MonthTransitionLayer, from, CoverMotion.Find(WorkList, first.Id), image?.Source);
     }
 
-    public void RememberPosition(string workId)
+    public void RememberPosition()
     {
         _coverMotion.Cancel();
         _rememberedPageIndex = PageIndex;
@@ -235,24 +228,15 @@ public partial class LibraryView : UserControl
 
     public void RestorePosition(string workId)
     {
-        RebuildPages();
         var containingPage = _workPages.FindIndex(page => page.Any(work => work.Id == workId));
         SetPage(containingPage >= 0 ? containingPage : _rememberedPageIndex);
         WorkList.UpdateLayout();
-        if (FindWorkContainer(WorkList, workId) is { } container)
+        if (VisualTreeSearch.Find<ListBoxItem>(WorkList, item => item.DataContext is WorkCard work && work.Id == workId) is { } container)
         {
             _refreshing = true;
             try { container.Focus(); WorkList.SelectedItem = null; }
             finally { _refreshing = false; }
         }
-    }
-
-    private static ListBoxItem? FindWorkContainer(DependencyObject root, string workId)
-    {
-        if (root is ListBoxItem { DataContext: WorkCard work } container && work.Id == workId) return container;
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
-            if (FindWorkContainer(VisualTreeHelper.GetChild(root, index), workId) is { } found) return found;
-        return null;
     }
 
     private void OpenLibraryMonth_Click(object sender, RoutedEventArgs e)
@@ -268,7 +252,6 @@ public partial class LibraryView : UserControl
         Selection.Expand(null);
         PageIndex = _monthOverviewPageIndex;
         RefreshMonths();
-        MonthOverview.UpdateLayout();
         var monthIndex = LibraryMonths.ToList().FindIndex(month => month.Key == key);
         if (monthIndex >= 0) SetPage(monthIndex / _monthPageSize);
         MonthOverview.UpdateLayout();
@@ -284,7 +267,6 @@ public partial class LibraryView : UserControl
 
     private void PreviousPage_Click(object sender, RoutedEventArgs e) => PreviousPage();
     private void NextPage_Click(object sender, RoutedEventArgs e) => NextPage();
-    private void AddWork_Click(object sender, RoutedEventArgs e) => AddRequested?.Invoke();
     private void WorkList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_refreshing && WorkList.SelectedItem is WorkCard work)
@@ -296,19 +278,7 @@ public partial class LibraryView : UserControl
         }
     }
     private void Filter_Click(object sender, RoutedEventArgs e)
-    { if (sender is Button { Tag: string kind }) SetFilter(kind, SearchBox.Text); }
+    { if (sender is Button { Tag: string kind }) SetFilter(kind, Selection.Query); }
     private void ViewMode_Click(object sender, RoutedEventArgs e)
     { if (sender is Button { Tag: string mode }) SetMonthView(mode == "months"); }
-    private async void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        CancelSearch();
-        var cancellation = _search = new CancellationTokenSource();
-        try
-        {
-            await Task.Delay(200, cancellation.Token);
-            if (_search == cancellation) { PageIndex = 0; ApplyFilters(); }
-        }
-        catch (OperationCanceledException) { }
-    }
-    private void CancelSearch() { _search?.Cancel(); _search?.Dispose(); _search = null; }
 }

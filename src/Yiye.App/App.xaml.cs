@@ -15,6 +15,7 @@ public partial class App : Application
     private Mutex? _instanceMutex;
     private EventWaitHandle? _activationEvent;
     private RegisteredWaitHandle? _activationWait;
+    private IDisposable? _mcpDesktop;
     private bool _ownsInstanceMutex;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -55,12 +56,16 @@ public partial class App : Application
             Timeout.Infinite,
             executeOnlyOnce: false);
 
-        MainWindow = new MainWindow(new Yiye.Operations.LibraryApplication(new Yiye.Data.Database()));
+        Presentation.WindowPalette.Register();
+        var database = new Yiye.Data.Database();
+        MainWindow = new MainWindow(new Yiye.Operations.LibraryApplication(database));
+        _mcpDesktop = new Yiye.Data.McpAccess(database.DatabasePath).RegisterDesktop();
         MainWindow.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _mcpDesktop?.Dispose();
         _activationWait?.Unregister(null);
         if (_ownsInstanceMutex)
         {

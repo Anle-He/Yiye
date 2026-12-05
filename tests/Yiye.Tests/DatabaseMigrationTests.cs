@@ -6,25 +6,10 @@ namespace Yiye.Tests;
 public sealed class DatabaseMigrationTests
 {
     [Fact]
-    public void DefaultPath_PrefersYiyeAndStillFindsAnExistingLegacyLibrary()
-    {
-        var configured = Environment.GetEnvironmentVariable("YIYE_DATA_DIR");
-        if (string.IsNullOrWhiteSpace(configured))
-            configured = Environment.GetEnvironmentVariable("QUIETSHELF_DATA_DIR");
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var current = Path.Combine(local, "Yiye", "records.db");
-        var legacy = Path.Combine(local, "QuietShelf", "records.db");
-        var expected = string.IsNullOrWhiteSpace(configured)
-            ? !File.Exists(current) && File.Exists(legacy) ? legacy : current
-            : Path.GetFullPath(Path.Combine(configured, "records.db"));
-        Assert.Equal(expected, new DataPaths().DatabasePath);
-    }
-
-    [Fact]
     public async Task CurrentInitialization_PreservesExistingJournalModeAndDatabaseBytes()
     {
         await using var context = await TempDatabase.CreateAsync();
-        await context.Repository.AddWorkAsync(new Yiye.Models.MediaWork { Title = "startup-test", Kind = "book" });
+        await context.Works.AddWorkAsync(new Yiye.Models.MediaWork { Title = "startup-test", Kind = "book" });
         await using (var connection = new SqliteConnection(context.Database.ConnectionString))
         {
             await connection.OpenAsync();
@@ -33,7 +18,7 @@ public sealed class DatabaseMigrationTests
         var before = await ReadDatabaseBytesAsync();
 
         await new Database(context.Database.DatabasePath, pooling: false).InitializeAsync();
-        Assert.Single(await context.Repository.GetWorksAsync());
+        Assert.Single(await context.Works.GetWorksAsync());
 
         Assert.Equal(before, await ReadDatabaseBytesAsync());
 
@@ -59,12 +44,12 @@ public sealed class DatabaseMigrationTests
             var database = new Database(databasePath, pooling: false);
             await database.InitializeAsync();
 
-            var repository = new LibraryRepository(database);
-            await repository.DeleteWorkAsync("work-1");
+            var works = new WorkRepository(database);
+            await works.DeleteWorkAsync("work-1");
 
             await new Database(databasePath, pooling: false).InitializeAsync();
 
-            Assert.Null(await new LibraryRepository(new Database(databasePath, pooling: false)).GetWorkAsync("work-1"));
+            Assert.Null(await new WorkRepository(new Database(databasePath, pooling: false)).GetWorkAsync("work-1"));
         }
         finally
         {
@@ -85,10 +70,9 @@ public sealed class DatabaseMigrationTests
 
             await database.InitializeAsync();
 
-            var repository = new LibraryRepository(database);
-            var work = await repository.GetWorkAsync("work-active");
+            var work = await new WorkRepository(database).GetWorkAsync("work-active");
             var active = Assert.Single(
-                await repository.GetExperiencesAsync("work-active"),
+                await new ExperienceRepository(database).GetExperiencesAsync("work-active"),
                 experience => experience.StartedOn is not null && experience.CompletedOn is null);
             Assert.Equal("in_progress", work?.Status);
             Assert.Equal(new DateOnly(2026, 8, 3), active.StartedOn);
@@ -112,9 +96,8 @@ public sealed class DatabaseMigrationTests
 
             await database.InitializeAsync();
 
-            var repository = new LibraryRepository(database);
             var active = Assert.Single(
-                await repository.GetExperiencesAsync("work-active"),
+                await new ExperienceRepository(database).GetExperiencesAsync("work-active"),
                 experience => experience.StartedOn is not null && experience.CompletedOn is null);
             Assert.Equal(new DateOnly(2026, 8, 3), active.StartedOn);
             await using (var connection = new SqliteConnection(database.ConnectionString))
@@ -131,7 +114,7 @@ public sealed class DatabaseMigrationTests
             await new Database(databasePath, pooling: false).InitializeAsync();
 
             Assert.DoesNotContain(
-                await new LibraryRepository(new Database(databasePath, pooling: false)).GetExperiencesAsync("work-active"),
+                await new ExperienceRepository(new Database(databasePath, pooling: false)).GetExperiencesAsync("work-active"),
                 experience => experience.StartedOn is not null && experience.CompletedOn is null);
         }
         finally

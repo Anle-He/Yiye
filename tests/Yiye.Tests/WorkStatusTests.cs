@@ -9,7 +9,7 @@ public sealed class WorkStatusTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "status-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
 
         var historical = new MediaExperience
         {
@@ -21,16 +21,16 @@ public sealed class WorkStatusTests
             Rationality = 4,
             Illumination = 3
         };
-        await context.Repository.AddExperienceAsync(historical);
+        await context.Experiences.AddExperienceAsync(historical);
 
         var active = new MediaExperience
         {
             WorkId = work.Id,
             StartedOn = new DateOnly(2026, 8, 3)
         };
-        await context.Repository.AddExperienceAsync(active);
+        await context.Experiences.AddExperienceAsync(active);
 
-        await context.Repository.UpdateExperienceAsync(new MediaExperience
+        await context.Experiences.UpdateExperienceAsync(new MediaExperience
         {
             Id = historical.Id,
             WorkId = historical.WorkId,
@@ -44,9 +44,9 @@ public sealed class WorkStatusTests
             CreatedAt = historical.CreatedAt
         });
 
-        Assert.Equal("in_progress", (await context.Repository.GetWorkAsync(work.Id))?.Status);
+        Assert.Equal("in_progress", (await context.Works.GetWorkAsync(work.Id))?.Status);
 
-        await context.Repository.DeleteExperienceAsync(active.Id, work.Id);
-        Assert.Equal("completed", (await context.Repository.GetWorkAsync(work.Id))?.Status);
+        await context.Experiences.DeleteExperienceAsync(active.Id, work.Id);
+        Assert.Equal("completed", (await context.Works.GetWorkAsync(work.Id))?.Status);
     }
 }

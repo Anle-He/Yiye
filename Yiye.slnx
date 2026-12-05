@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="src/Yiye.App/Yiye.App.csproj" />
+  <Project Path="src/Yiye.Core/Yiye.Core.csproj" />
+  <Project Path="src/Yiye.Mcp/Yiye.Mcp.csproj" />
   <Project Path="tests/Yiye.Tests/Yiye.Tests.csproj" />
 </Solution>

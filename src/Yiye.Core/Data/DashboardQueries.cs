@@ -12,17 +12,14 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
         await using var connection = await OpenAsync();
 
         var worksCommand = connection.CreateCommand();
-        worksCommand.CommandText = """
+        worksCommand.CommandText = $$"""
             SELECT w.id, w.title, w.kind, w.author,
                    COUNT(e.id) AS completion_count,
-                   SUM(CASE WHEN e.allure IS NOT NULL AND e.immersion IS NOT NULL
-                                 AND e.rationality IS NOT NULL AND e.illumination IS NOT NULL
-                            THEN 1 ELSE 0 END) AS rating_count,
-                   AVG(calculate_rank(e.allure, e.immersion, e.rationality, e.illumination)) AS aggregate_rank,
+                   {{WorkSummarySql.RatedCount}} AS rating_count,
+                   {{WorkSummarySql.DisplayedRank}} AS aggregate_rank,
                    MIN(e.completed_on) AS first_completed_on,
                    MAX(e.completed_on) AS latest_completed_on,
-                   (SELECT c.file_name FROM work_covers c WHERE c.work_id = w.id
-                    ORDER BY c.sort_order, c.created_at LIMIT 1) AS primary_cover_file
+                   {{WorkSummarySql.PrimaryCover}} AS primary_cover_file
             FROM works w
             JOIN experiences e ON e.work_id = w.id AND e.completed_on IS NOT NULL
             GROUP BY w.id
@@ -41,7 +38,7 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
                     Author = reader.IsDBNull(3) ? null : reader.GetString(3),
                     CompletionCount = reader.GetInt32(4),
                     RatingCount = reader.GetInt32(5),
-                    AggregateRank = reader.IsDBNull(6) ? null : Math.Round(reader.GetDouble(6), 1, MidpointRounding.AwayFromZero),
+                    AggregateRank = reader.IsDBNull(6) ? null : reader.GetDouble(6),
                     FirstCompletedOn = DateOnly.Parse(reader.GetString(7), CultureInfo.InvariantCulture),
                     LatestCompletedOn = DateOnly.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
                     PrimaryCoverPath = primaryCoverPath
@@ -50,17 +47,15 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
         }
 
         var authorsCommand = connection.CreateCommand();
-        authorsCommand.CommandText = """
+        authorsCommand.CommandText = $$"""
             WITH rated_works AS (
                 SELECT w.id AS work_id, TRIM(w.author) AS author,
                        COUNT(*) AS rating_count,
-                       AVG(calculate_rank(e.allure, e.immersion, e.rationality, e.illumination)) AS work_rank
+                       {{WorkSummarySql.AverageRank}} AS work_rank
                 FROM experiences e
                 JOIN works w ON w.id = e.work_id
-                WHERE w.kind = 'book' AND e.completed_on IS NOT NULL
-                  AND TRIM(COALESCE(w.author, '')) <> ''
-                  AND e.allure IS NOT NULL AND e.immersion IS NOT NULL
-                  AND e.rationality IS NOT NULL AND e.illumination IS NOT NULL
+                WHERE w.kind = 'book' AND TRIM(COALESCE(w.author, '')) <> ''
+                  AND {{WorkSummarySql.HasCompletedRating}}
                 GROUP BY w.id, TRIM(w.author)
             )
             SELECT author, COUNT(*) AS work_count, SUM(rating_count) AS rating_count,

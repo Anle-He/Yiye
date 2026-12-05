@@ -10,14 +10,15 @@
 ## Workspace and installed application
 
 - Treat the repository root as the source workspace.
+- Set the working directory explicitly to the active Yiye checkout for local commands. If the desktop inspection tool cannot start from the configured workspace, run the WPF smoke test from the active checkout and report desktop verification separately.
 - Resolve the installed application directory from the current environment or user instruction.
 - Keep machine-specific absolute paths out of tracked files; use repository-relative paths, environment variables, or local-only notes.
 - Treat source, installed program files, and user data as three separate concerns.
-- Before replacing installed program files, confirm that neither `Yiye.App` nor the legacy `QuietShelf.App` is running.
+- Before replacing installed program files, confirm that all running instances of the application are closed.
 
 ## User data
 
-- The default data root is `%LOCALAPPDATA%\Yiye`. An existing `%LOCALAPPDATA%\QuietShelf\records.db` is used when the new root has no database.
+- The default data root is `%LOCALAPPDATA%\Yiye`. Resolve the active library through the application's data-path configuration.
 - The SQLite library is `records.db`. Covers live below the resolved data root.
 - Builds, installer runs, and local updates must preserve that directory.
 - Never move the live database or covers into the repository, publish output, or installation directory.

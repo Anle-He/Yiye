@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
 using Microsoft.Data.Sqlite;
@@ -8,13 +7,9 @@ namespace Yiye.Data;
 
 public sealed class CoverRepository(Database database) : SqliteStore(database)
 {
-    // The application is single-instance. Share gates across repository instances
-    // so each cover directory stays consistent through file and database changes.
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> CoverOperationGates = new(StringComparer.OrdinalIgnoreCase);
-
     public async Task<IReadOnlyList<WorkCover>> GetCoversAsync(string workId)
     {
-        using var coverLock = await AcquireCoverLockAsync(workId);
+        using var coverLock = await CoverDirectoryLock.AcquireAsync(Database.GetCoverDirectory(workId));
         return await ReadAndReconcileCoversAsync(workId);
     }
 
@@ -56,7 +51,7 @@ public sealed class CoverRepository(Database database) : SqliteStore(database)
             return;
         }
 
-        using var coverLock = await AcquireCoverLockAsync(workId);
+        using var coverLock = await CoverDirectoryLock.AcquireAsync(Database.GetCoverDirectory(workId));
         var allowedExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".bmp" };
         var existing = await ReadAndReconcileCoversAsync(workId);
         if (existing.Count + sourcePaths.Count > 20)
@@ -135,7 +130,7 @@ public sealed class CoverRepository(Database database) : SqliteStore(database)
 
     public async Task DeleteCoverAsync(string workId, string coverId)
     {
-        using var coverLock = await AcquireCoverLockAsync(workId);
+        using var coverLock = await CoverDirectoryLock.AcquireAsync(Database.GetCoverDirectory(workId));
         var covers = await ReadAndReconcileCoversAsync(workId);
         var cover = covers.FirstOrDefault(item => item.Id == coverId);
         if (cover is null)
@@ -178,7 +173,7 @@ public sealed class CoverRepository(Database database) : SqliteStore(database)
 
     private async Task ReorderCoverAsync(string workId, string coverId, int position, bool absolute)
     {
-        using var coverLock = await AcquireCoverLockAsync(workId);
+        using var coverLock = await CoverDirectoryLock.AcquireAsync(Database.GetCoverDirectory(workId));
         var covers = await ReadAndReconcileCoversAsync(workId);
         var ids = covers.Select(cover => cover.Id).ToList();
         var currentIndex = ids.IndexOf(coverId);
@@ -218,18 +213,6 @@ public sealed class CoverRepository(Database database) : SqliteStore(database)
             update.Parameters.AddWithValue("$workId", workId);
             await update.ExecuteNonQueryAsync();
         }
-    }
-
-    private async Task<IDisposable> AcquireCoverLockAsync(string workId)
-    {
-        var gate = CoverOperationGates.GetOrAdd(Database.GetCoverDirectory(workId), _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync();
-        return new CoverOperationLock(gate);
-    }
-
-    private sealed class CoverOperationLock(SemaphoreSlim gate) : IDisposable
-    {
-        public void Dispose() => gate.Release();
     }
 
     private static void TryDeleteFile(string path)
@@ -291,42 +274,4 @@ public sealed class CoverRepository(Database database) : SqliteStore(database)
             }
         }
     }
-    public async Task DeleteWorkCoversAsync(string workId, Func<Task> deleteWork)
-    {
-        using var coverLock = await AcquireCoverLockAsync(workId);
-        var coverDirectory = Database.GetCoverDirectory(workId);
-        var temporaryDirectory = coverDirectory + ".deleting-" + Guid.NewGuid().ToString("N");
-        if (Directory.Exists(coverDirectory))
-        {
-            Directory.Move(coverDirectory, temporaryDirectory);
-        }
-        try
-        {
-            await deleteWork();
-        }
-        catch
-        {
-            if (Directory.Exists(temporaryDirectory))
-            {
-                Directory.Move(temporaryDirectory, coverDirectory);
-            }
-            throw;
-        }
-        try
-        {
-            if (Directory.Exists(temporaryDirectory))
-            {
-                Directory.Delete(temporaryDirectory, recursive: true);
-            }
-        }
-        catch (IOException)
-        {
-            // The database deletion has committed; leftover covers must not prevent the UI refresh.
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // The database deletion has committed; leftover covers must not prevent the UI refresh.
-        }
-    }
-
 }

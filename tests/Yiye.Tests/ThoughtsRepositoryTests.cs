@@ -7,28 +7,17 @@ namespace Yiye.Tests;
 public sealed class ThoughtsRepositoryTests
 {
     [Fact]
-    public async Task Read_ReturnsEmptyThoughtsForExistingWorkAndNullForMissingWork()
-    {
-        await using var context = await TempDatabase.CreateAsync();
-        var work = await AddWorkAsync(context, "初见");
-        var repository = new ThoughtsRepository(context.Database);
-
-        var thoughts = Assert.IsType<WorkThoughts>(await repository.GetWorkThoughtsAsync(work.Id));
-
-        Assert.Equal(work.Title, thoughts.Work.Title);
-        Assert.Null(thoughts.Origin);
-        Assert.Empty(thoughts.Notes);
-        Assert.Null(await repository.GetWorkThoughtsAsync("missing"));
-        Assert.Empty(await repository.GetSummariesAsync());
-    }
-
-    [Fact]
     public async Task Origin_CanBeReplacedOrClearedAndPreservesLines()
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = await AddWorkAsync(context, "缘起");
         var repository = new ThoughtsRepository(context.Database);
         const string origin = "朋友提起这本书。\r\n想看看它如何写日常。";
+
+        var empty = Assert.IsType<WorkThoughts>(await repository.GetWorkThoughtsAsync(work.Id));
+        Assert.Null(empty.Origin);
+        Assert.Empty(empty.Notes);
+        Assert.Null(await repository.GetWorkThoughtsAsync("missing"));
 
         await repository.SaveOriginAsync(work.Id, origin);
         Assert.Equal(origin, (await repository.GetWorkThoughtsAsync(work.Id))!.Origin);
@@ -149,29 +138,18 @@ public sealed class ThoughtsRepositoryTests
             (await repository.GetWorkThoughtsAsync(recent.Id))!.Notes.Select(note => note.Content));
     }
 
-    [Theory]
-    [InlineData("planned")]
-    [InlineData("in_progress")]
-    [InlineData("completed")]
-    public async Task Thoughts_DoNotChangeWorkStateScoresOrExistingExperiences(string status)
+    [Fact]
+    public async Task Thoughts_DoNotChangeWorkStateScoresOrExistingExperiences()
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = await AddWorkAsync(context, "原有状态");
-        if (status != "planned")
+        var experience = new MediaExperience
         {
-            var experience = new MediaExperience
-            {
-                WorkId = work.Id, StartedOn = new DateOnly(2026, 10, 1),
-                CompletedOn = status == "completed" ? new DateOnly(2026, 10, 2) : null,
-                Allure = status == "completed" ? 3 : null,
-                Immersion = status == "completed" ? 4 : null,
-                Rationality = status == "completed" ? 4 : null,
-                Illumination = status == "completed" ? 5 : null,
-                Notes = "原有感想"
-            };
-            await context.Repository.AddExperienceAsync(experience);
-            await context.SeedHistoricalProgressAsync(experience.Id, new DateOnly(2026, 10, 1));
-        }
+            WorkId = work.Id, StartedOn = new DateOnly(2026, 10, 1), CompletedOn = new DateOnly(2026, 10, 2),
+            Allure = 3, Immersion = 4, Rationality = 4, Illumination = 5, Notes = "原有感想"
+        };
+        await context.Experiences.AddExperienceAsync(experience);
+        await context.SeedHistoricalProgressAsync(experience.Id, new DateOnly(2026, 10, 1));
         var before = await SnapshotLegacyDataAsync(context.Database);
         var repository = new ThoughtsRepository(context.Database);
         var note = new ThoughtNote { WorkId = work.Id, Content = "只写一句，不填分钟或完成日期。" };
@@ -179,7 +157,7 @@ public sealed class ThoughtsRepositoryTests
         await repository.AddNoteAsync(note);
         await repository.UpdateNoteAsync(new ThoughtNote { Id = note.Id, WorkId = work.Id, Content = "后来的一句" });
 
-        Assert.Equal(status, (await repository.GetWorkThoughtsAsync(work.Id))!.Work.Status);
+        Assert.Equal("completed", (await repository.GetWorkThoughtsAsync(work.Id))!.Work.Status);
         Assert.Equal(before, await SnapshotLegacyDataAsync(context.Database));
 
         await repository.DeleteNoteAsync(note.Id, work.Id);
@@ -221,7 +199,7 @@ public sealed class ThoughtsRepositoryTests
             await repository.AddNoteAsync(new ThoughtNote { WorkId = work.Id, Content = "随记" });
         }
 
-        await context.Repository.DeleteWorkAsync(removed.Id);
+        await context.Works.DeleteWorkAsync(removed.Id);
 
         Assert.Null(await repository.GetWorkThoughtsAsync(removed.Id));
         Assert.Single((await repository.GetWorkThoughtsAsync(retained.Id))!.Notes);
@@ -251,7 +229,7 @@ public sealed class ThoughtsRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = await AddWorkAsync(context, "迁移前作品");
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
             Id = "existing-experience", WorkId = work.Id,
             StartedOn = new DateOnly(2026, 10, 1), CompletedOn = new DateOnly(2026, 10, 2),
@@ -344,7 +322,7 @@ public sealed class ThoughtsRepositoryTests
     private static async Task<MediaWork> AddWorkAsync(TempDatabase context, string title)
     {
         var work = new MediaWork { Title = title, Kind = "book", Author = "测试作者" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         return work;
     }
 

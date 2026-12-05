@@ -25,7 +25,7 @@ public partial class ThoughtNoteWindow : Window
         LoggedOnPicker.SelectedDate = (existing?.LoggedOn ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(TimeOnly.MinValue);
         if (existing is not null)
         {
-            if (_canDelete) { Title = "编辑随记"; HeadingText.Text = "编辑随记"; }
+            if (_canDelete) Title = "编辑随记";
             ContentBox.Text = existing.Content;
             LocationBox.Text = existing.Location ?? string.Empty;
             DeleteButton.Visibility = _canDelete ? Visibility.Visible : Visibility.Collapsed;
@@ -64,7 +64,7 @@ public partial class ThoughtNoteWindow : Window
         var content = ContentBox.Text;
         if (string.IsNullOrWhiteSpace(content))
         {
-            ShowValidation("写下一点想法，再保存。");
+            ShowValidation("请输入随记内容。");
             ContentBox.Focus();
             return;
         }

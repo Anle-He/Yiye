@@ -1,0 +1,20 @@
+<UserControl x:Class="Yiye.Views.SettingsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28,12,28,24" MaxWidth="560" HorizontalAlignment="Left">
+            <TextBlock Text="设置" FontSize="23" FontWeight="SemiBold" Margin="0,0,0,14" />
+            <Border Style="{StaticResource ReadingPanel}">
+                <StackPanel>
+                    <TextBlock Text="资料库访问" FontSize="18" FontWeight="SemiBold" />
+                    <CheckBox x:Name="McpEnabledCheckBox" Content="允许其他工具查询" Click="McpSettings_Click" Margin="0,12,0,0" />
+                    <TextBlock Text="已连接的工具可查看作品、阅读记录、观看记录及随记。"
+                               Foreground="{StaticResource MutedStrongBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                    <CheckBox x:Name="McpBackgroundCheckBox" Content="关闭一页后仍允许查询" Click="McpSettings_Click" Margin="0,12,0,0" />
+                    <TextBlock x:Name="SettingsStatus" Visibility="Collapsed" Margin="0,10,0,0" TextWrapping="Wrap"
+                               Foreground="{StaticResource MutedStrongBrush}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

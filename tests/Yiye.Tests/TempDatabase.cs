@@ -9,12 +9,18 @@ internal sealed class TempDatabase : IAsyncDisposable
     {
         Root = root;
         Database = database;
-        Repository = new LibraryRepository(database);
+        Works = new(database);
+        Experiences = new(database);
+        Covers = new(database);
+        Dashboard = new(database);
     }
 
     public string Root { get; }
     public Database Database { get; }
-    public LibraryRepository Repository { get; }
+    public WorkRepository Works { get; }
+    public ExperienceRepository Experiences { get; }
+    public CoverRepository Covers { get; }
+    public DashboardQueries Dashboard { get; }
 
     public static async Task<TempDatabase> CreateAsync()
     {

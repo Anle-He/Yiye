@@ -17,7 +17,7 @@ public sealed class ThoughtCard(ThoughtSummary value)
         ? Value.LatestNote
         : Value.Origin ?? string.Empty;
     public string PreviewLabel => !string.IsNullOrWhiteSpace(Value.LatestNote) ? "最近随记" : "缘起";
-    public string NoteCountLabel => Value.NoteCount == 0 ? "缘起" : $"{Value.NoteCount} 则随记";
-    public string UpdatedLabel => $"最近记录于 {Value.UpdatedAt.ToLocalTime():yyyy.MM.dd}";
+    public string NoteCountLabel => Value.NoteCount == 0 ? string.Empty : $"{Value.NoteCount} 则随记";
+    public string UpdatedLabel => $"更新于 {Value.UpdatedAt.ToLocalTime():yyyy.MM.dd}";
     public string OpenLabel => $"打开《{Title}》的思绪";
 }

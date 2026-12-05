@@ -15,7 +15,7 @@ public sealed class LibraryApplication
     {
         _database = database;
         Covers = new(database);
-        Works = new(database, Covers);
+        Works = new(database);
         Experiences = new(database);
         Dashboard = new(database);
         Thoughts = new(database);
@@ -23,15 +23,20 @@ public sealed class LibraryApplication
     public WorkRepository Works { get; }
     public ExperienceRepository Experiences { get; }
     public CoverRepository Covers { get; }
+    public string DatabasePath => _database.DatabasePath;
     public DashboardQueries Dashboard { get; }
     public ThoughtsRepository Thoughts { get; }
     public Task InitializeAsync() => _database.InitializeAsync();
     public async Task<WorkDetail?> LoadWorkAsync(string workId)
     {
         var work = await Works.GetWorkAsync(workId);
-        if (work is null) return null;
-        var covers = await Covers.GetCoversAsync(workId);
-        var experiences = await Experiences.GetExperiencesAsync(workId);
+        return work is null ? null : await LoadWorkAsync(work);
+    }
+
+    public async Task<WorkDetail> LoadWorkAsync(MediaWork work)
+    {
+        var covers = await Covers.GetCoversAsync(work.Id);
+        var experiences = await Experiences.GetExperiencesAsync(work.Id);
         return new(work, covers, experiences);
     }
     public Task<DashboardShowcase> LoadDashboardAsync() => Dashboard.GetDashboardShowcaseAsync();
@@ -59,7 +64,8 @@ public sealed class LibraryApplication
         try
         {
             await action();
-            return new(workId, kind, kind == WorkChangeKind.Removed ? null : await Works.GetWorkAsync(workId));
+            var work = kind is WorkChangeKind.Removed or WorkChangeKind.Thoughts ? null : await Works.GetWorkAsync(workId);
+            return new(workId, kind, work);
         }
         finally { _writes.Release(); }
     }

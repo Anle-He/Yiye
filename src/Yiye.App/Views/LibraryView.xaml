@@ -54,23 +54,20 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Grid Margin="0,0,0,12" MinHeight="38">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="作品库" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <TextBlock x:Name="LibraryCountText" Grid.Column="1" Text="0 部作品" Foreground="{StaticResource MutedBrush}"
-                           FontSize="13" Margin="12,0,0,0" VerticalAlignment="Center" />
-                <Border Grid.Column="2" Width="1" Height="18" Margin="20,0" Background="{StaticResource DividerBrush}" />
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="AllFilterButton" Content="全部" Tag="all" Click="Filter_Click" Selector.IsSelected="True" Style="{StaticResource FilterButton}" />
                     <Button x:Name="BookFilterButton" Content="书籍" Tag="book" Click="Filter_Click" Margin="4,0" Style="{StaticResource FilterButton}" />
                     <Button x:Name="ScreenFilterButton" Content="影视" Tag="screen" Click="Filter_Click" Style="{StaticResource FilterButton}" />
                 </StackPanel>
-                <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="LibraryCountText" Grid.Column="1" Foreground="{StaticResource MutedBrush}"
+                           FontSize="13" Margin="12,0" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="CoverViewButton" Content="封面" Tag="covers" Click="ViewMode_Click" Selector.IsSelected="True"
-                            Style="{StaticResource FilterButton}" ToolTip="按类别展示作品封面" AutomationProperties.Name="封面视图" />
+                            Style="{StaticResource FilterButton}" AutomationProperties.Name="封面视图" />
                     <Button x:Name="MonthViewButton" Content="月份" Tag="months" Click="ViewMode_Click" Margin="4,0,0,0"
-                            Style="{StaticResource FilterButton}" ToolTip="按最近记录月份分组" AutomationProperties.Name="月份视图" />
+                            Style="{StaticResource FilterButton}" ToolTip="按最近一次记录的月份查看作品" AutomationProperties.Name="月份视图" />
                 </StackPanel>
             </Grid>
             <Grid x:Name="RegularWorksHeader" Grid.Row="1" Margin="0,0,0,8" Visibility="Collapsed">
@@ -84,9 +81,6 @@
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <md:PackIcon Kind="BookOutline" Width="40" Height="40" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,20" />
                         <TextBlock x:Name="EmptyTitle" Text="还没有作品" FontSize="20" HorizontalAlignment="Center" />
-                        <TextBlock x:Name="EmptyDescription" Text="添加一本书或一部影视。" Foreground="{StaticResource MutedBrush}"
-                                   Margin="0,12,0,24" TextWrapping="Wrap" TextAlignment="Center" />
-                        <Button Content="添加作品" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Center" Click="AddWork_Click" />
                     </StackPanel>
                 </Border>
                 <ScrollViewer x:Name="MonthOverview" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled"
@@ -96,7 +90,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Button x:Name="MonthDeckButton" Margin="0,0,12,12" Tag="{Binding}" Click="OpenLibraryMonth_Click"
-                                        Style="{StaticResource MonthButtonStyle}" ToolTip="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}">
+                                        Style="{StaticResource MonthButtonStyle}" AutomationProperties.Name="{Binding OpenLabel}">
                                     <StackPanel>
                                         <Grid Height="46" Margin="0,0,0,4">
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -167,11 +161,8 @@
                                                 <Border x:Name="ShelfGroupPanel" Background="{StaticResource SurfaceBrush}" CornerRadius="20" Padding="12,10">
                                                     <Grid>
                                                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                                        <StackPanel Orientation="Horizontal" Height="24" Margin="3,0,0,8">
-                                                            <TextBlock x:Name="ShelfGroupHeading" Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{Binding ItemCount, StringFormat='本页 {0} 部'}" FontSize="13"
-                                                                       Foreground="{StaticResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
-                                                        </StackPanel>
+                                                        <TextBlock x:Name="ShelfGroupHeading" Text="{Binding Name}" FontSize="18" FontWeight="SemiBold"
+                                                                   Height="24" Margin="3,0,0,8" />
                                                         <ItemsPresenter Grid.Row="1" />
                                                     </Grid>
                                                 </Border>
@@ -185,17 +176,13 @@
                     <ListBox.ItemTemplate><StaticResource ResourceKey="ShelfWorkTemplate" /></ListBox.ItemTemplate>
                 </ListBox>
             </Grid>
-            <Grid x:Name="LibraryPager" Grid.Row="3" Margin="0,8,0,0" Height="34" Visibility="Collapsed">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <TextBlock x:Name="PageSummaryText" FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
+            <Grid x:Name="LibraryPager" Grid.Row="3" Margin="0,8,0,0" Height="34" Visibility="Hidden">
+                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <Button x:Name="PreviousPageButton" Content="上一页" Click="PreviousPage_Click" Style="{StaticResource TextButton}" />
                     <TextBlock x:Name="PageIndicatorText" MinWidth="56" TextAlignment="Center" VerticalAlignment="Center" FontSize="13" />
                     <Button x:Name="NextPageButton" Content="下一页" Click="NextPage_Click" Style="{StaticResource TextButton}" />
                 </StackPanel>
             </Grid>
-            <TextBox x:Name="SearchBox" Visibility="Collapsed" TextChanged="SearchBox_TextChanged" />
-            <Button x:Name="LibraryAddWorkButton" Visibility="Collapsed" Content="添加作品" Click="AddWork_Click" Style="{StaticResource HeaderAddWorkButton}" />
         </Grid>
         <Canvas x:Name="MonthTransitionLayer" IsHitTestVisible="False" Panel.ZIndex="10" ClipToBounds="True" />
     </Grid>

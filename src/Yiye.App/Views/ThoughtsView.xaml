@@ -29,59 +29,44 @@
     </UserControl.Resources>
     <Grid Background="{StaticResource PageBrush}" Margin="28,16,28,24">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,18">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                <TextBlock Text="思绪" Style="{StaticResource SectionTitle}" />
-            </StackPanel>
-            <Button x:Name="ChooseWorkButton" Grid.Column="1" Content="选择作品" Style="{StaticResource PrimaryButton}"
-                    Click="ChooseWork_Click" VerticalAlignment="Center" AutomationProperties.Name="选择作品，开始记录思绪" />
-        </Grid>
+        <Button x:Name="ChooseWorkButton" Content="选择作品" Style="{StaticResource PrimaryButton}"
+                Click="ChooseWork_Click" HorizontalAlignment="Right" Margin="0,0,0,18" Visibility="Collapsed" />
         <ScrollViewer x:Name="ThoughtsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel MaxWidth="1040" Margin="0,0,8,0" HorizontalAlignment="Stretch">
                 <Border x:Name="WorkPickerPanel" Style="{StaticResource ReadingPanel}" Margin="0,0,0,18" Visibility="Collapsed">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,14">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="选择作品" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Content="收起" Style="{StaticResource TextButton}" Click="ClosePicker_Click" />
-                        </Grid>
-                        <Grid x:Name="ExistingWorkPicker">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <ComboBox x:Name="WorkPicker" MinWidth="120" TextSearch.TextPath="Title" IsTextSearchEnabled="True"
-                                      IsEditable="True" StaysOpenOnEdit="True" MaxDropDownHeight="300"
-                                      md:HintAssist.Hint="选择或输入作品名称" SelectionChanged="WorkPicker_SelectionChanged"
-                                      AutomationProperties.Name="选择已有作品" VerticalContentAlignment="Center">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="0,2">
-                                            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Author}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <Button x:Name="OpenPickedWorkButton" Grid.Column="1" Content="打开思绪" IsEnabled="False" Margin="12,0,0,0"
-                                    Style="{StaticResource SecondaryButton}" Click="OpenPickedWork_Click" />
-                        </Grid>
-                        <TextBlock x:Name="PickerEmptyText" Text="添加作品后即可记录思绪。" TextWrapping="Wrap"
-                                   Foreground="{StaticResource MutedBrush}" Visibility="Collapsed" />
-                        <Button Content="添加新作品" Style="{StaticResource TextButton}" HorizontalAlignment="Left" Margin="-12,10,0,0" Click="AddWork_Click" />
-                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="WorkPicker" MinWidth="120" TextSearch.TextPath="Title" IsTextSearchEnabled="True"
+                                  IsEditable="True" StaysOpenOnEdit="True" MaxDropDownHeight="300"
+                                  md:HintAssist.Hint="选择或输入作品名称" SelectionChanged="WorkPicker_SelectionChanged"
+                                  AutomationProperties.Name="选择已有作品" VerticalContentAlignment="Center">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="0,2">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Author}" FontSize="12" Foreground="{StaticResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button x:Name="OpenPickedWorkButton" Grid.Column="1" Content="打开思绪" IsEnabled="False" Margin="12,0,0,0"
+                                Style="{StaticResource SecondaryButton}" Click="OpenPickedWork_Click" />
+                        <Button Grid.Column="2" Content="收起" Style="{StaticResource TextButton}"
+                                Margin="8,0,0,0" Click="ClosePicker_Click" />
+                    </Grid>
                 </Border>
                 <Grid x:Name="SearchPanel" Margin="0,0,0,16">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <TextBox x:Name="SearchBox" md:HintAssist.Hint="搜索作品或作者" TextChanged="SearchBox_TextChanged"
-                             AutomationProperties.Name="搜索思绪中的作品或作者" />
+                    <TextBox x:Name="SearchBox" md:HintAssist.Hint="搜索思绪" TextChanged="SearchBox_TextChanged"
+                             AutomationProperties.Name="搜索思绪中的作品、作者或正文" />
                     <TextBlock x:Name="CountText" Grid.Column="1" Margin="18,0,0,0" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
                 </Grid>
                 <Border x:Name="EmptyState" Style="{StaticResource ReadingPanel}" Padding="32,44" Visibility="Collapsed">
-                    <StackPanel HorizontalAlignment="Center" MaxWidth="410">
-                        <TextBlock x:Name="EmptyTitle" Text="暂无思绪" FontSize="20" TextAlignment="Center" />
-                        <TextBlock x:Name="EmptyDescription" Text="选择作品，记录缘起或随记。"
-                                   Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,12,0,20" LineHeight="24" />
-                        <Button x:Name="EmptyStartButton" Content="选择作品" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Center" Click="EmptyStart_Click" />
-                    </StackPanel>
+                    <TextBlock x:Name="EmptyTitle" Text="暂无思绪" FontSize="20" TextAlignment="Center" />
                 </Border>
                 <ItemsControl x:Name="ThoughtList">
                     <ItemsControl.ItemTemplate>
@@ -103,7 +88,17 @@
                                         <TextBlock Text="{Binding Preview}" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                    LineHeight="26" LineStackingStrategy="BlockLineHeight" MaxHeight="78" />
                                         <WrapPanel Margin="0,16,0,0">
-                                            <TextBlock Text="{Binding NoteCountLabel}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4" />
+                                            <TextBlock Text="{Binding NoteCountLabel}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,16,4">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding NoteCountLabel}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <TextBlock Text="{Binding UpdatedLabel}" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,4" />
                                         </WrapPanel>
                                     </StackPanel>

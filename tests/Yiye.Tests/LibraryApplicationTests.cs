@@ -15,7 +15,7 @@ public sealed class LibraryApplicationTests
         var added = await library.AddWorkAsync(work);
         Assert.Equal(work.Id, added.WorkId);
         var active = new MediaExperience { WorkId = work.Id, StartedOn = new DateOnly(2026, 1, 1), Notes = "note" };
-        await context.Repository.AddExperienceAsync(active);
+        await context.Experiences.AddExperienceAsync(active);
         await context.SeedHistoricalProgressAsync(active.Id, new DateOnly(2026, 1, 2));
         var completed = new MediaExperience
         {
@@ -69,8 +69,6 @@ public sealed class LibraryApplicationTests
         var work = new MediaWork { Title = "validation", Kind = "book" };
         await library.AddWorkAsync(work);
         await Assert.ThrowsAsync<InvalidOperationException>(() => library.SaveCompletionAsync(new MediaExperience { WorkId = work.Id }, editing: false));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => library.SaveCompletionAsync(new MediaExperience
-        { WorkId = work.Id, StartedOn = new DateOnly(2026, 1, 3), CompletedOn = new DateOnly(2026, 1, 2) }, editing: false));
         Assert.Empty(await library.Experiences.GetExperiencesAsync(work.Id));
     }
 

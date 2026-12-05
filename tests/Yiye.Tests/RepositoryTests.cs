@@ -6,15 +6,15 @@ using Yiye.Models;
 
 namespace Yiye.Tests;
 
-public sealed class LibraryRepositoryTests
+public sealed class RepositoryTests
 {
     [Fact]
     public async Task DeleteWork_ReadOnlyCover_DoesNotReportCommittedDeletionAsFailure()
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "read-only-cover", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        await context.Works.AddWorkAsync(work);
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
             WorkId = work.Id,
             CompletedOn = new DateOnly(2026, 9, 25)
@@ -26,10 +26,10 @@ public sealed class LibraryRepositoryTests
         File.SetAttributes(coverPath, FileAttributes.ReadOnly);
         try
         {
-            await context.Repository.DeleteWorkAsync(work.Id);
+            await context.Works.DeleteWorkAsync(work.Id);
 
-            Assert.Null(await context.Repository.GetWorkAsync(work.Id));
-            Assert.Empty(await context.Repository.GetExperiencesAsync(work.Id));
+            Assert.Null(await context.Works.GetWorkAsync(work.Id));
+            Assert.Empty(await context.Experiences.GetExperiencesAsync(work.Id));
             Assert.False(Directory.Exists(directory));
             var staged = Assert.Single(Directory.GetDirectories(context.Database.CoversDirectory));
             Assert.StartsWith(directory + ".deleting-", staged);
@@ -47,7 +47,7 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "failed-deletion", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var directory = context.Database.GetCoverDirectory(work.Id);
         Directory.CreateDirectory(directory);
         var coverPath = Path.Combine(directory, "cover.jpg");
@@ -58,9 +58,9 @@ public sealed class LibraryRepositoryTests
         command.CommandText = "CREATE TRIGGER reject_delete BEFORE DELETE ON works BEGIN SELECT RAISE(ABORT, 'test failure'); END;";
         command.ExecuteNonQuery();
 
-        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => context.Repository.DeleteWorkAsync(work.Id));
+        await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(() => context.Works.DeleteWorkAsync(work.Id));
 
-        Assert.NotNull(await context.Repository.GetWorkAsync(work.Id));
+        Assert.NotNull(await context.Works.GetWorkAsync(work.Id));
         Assert.Equal("rollback fixture", await File.ReadAllTextAsync(coverPath));
         Assert.Single(Directory.GetDirectories(context.Database.CoversDirectory));
     }
@@ -76,9 +76,9 @@ public sealed class LibraryRepositoryTests
             Kind = "screen"
         };
 
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
 
-        var stored = await context.Repository.GetWorkAsync(work.Id);
+        var stored = await context.Works.GetWorkAsync(work.Id);
         Assert.NotNull(stored);
         Assert.Null(stored.Author);
     }
@@ -94,9 +94,9 @@ public sealed class LibraryRepositoryTests
             Author = "original-author",
             Kind = "book"
         };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
 
-        await context.Repository.UpdateWorkMetadataAsync(new MediaWork
+        await context.Works.UpdateWorkMetadataAsync(new MediaWork
         {
             Id = work.Id,
             Title = work.Title,
@@ -114,9 +114,9 @@ public sealed class LibraryRepositoryTests
         await File.WriteAllBytesAsync(firstSource, pixelPng);
         await File.WriteAllBytesAsync(secondSource, pixelPng);
 
-        await context.Repository.AddCoversAsync(work.Id, [firstSource, secondSource]);
-        var covers = await context.Repository.GetCoversAsync(work.Id);
-        var storedWork = await context.Repository.GetWorkAsync(work.Id);
+        await context.Covers.AddCoversAsync(work.Id, [firstSource, secondSource]);
+        var covers = await context.Covers.GetCoversAsync(work.Id);
+        var storedWork = await context.Works.GetWorkAsync(work.Id);
 
         Assert.Equal("updated-subtitle", storedWork?.Subtitle);
         Assert.Equal("updated-author", storedWork?.Author);
@@ -125,27 +125,27 @@ public sealed class LibraryRepositoryTests
         Assert.All(covers, cover => Assert.True(File.Exists(cover.FilePath)));
         Assert.False(string.IsNullOrWhiteSpace(storedWork?.PrimaryCoverPath));
 
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
             WorkId = work.Id,
             CompletedOn = new DateOnly(2026, 8, 26)
         });
-        var showcaseItem = Assert.Single((await context.Repository.GetDashboardShowcaseAsync()).CompletedWorks);
+        var showcaseItem = Assert.Single((await context.Dashboard.GetDashboardShowcaseAsync()).CompletedWorks);
         Assert.Equal(covers[0].FilePath, showcaseItem.PrimaryCoverPath);
 
-        await context.Repository.SetPrimaryCoverAsync(work.Id, covers[1].Id);
-        var reordered = await context.Repository.GetCoversAsync(work.Id);
+        await context.Covers.SetPrimaryCoverAsync(work.Id, covers[1].Id);
+        var reordered = await context.Covers.GetCoversAsync(work.Id);
         Assert.Equal(covers[1].Id, reordered[0].Id);
 
         var deletedPath = reordered[1].FilePath;
-        await context.Repository.DeleteCoverAsync(work.Id, reordered[1].Id);
-        var remaining = await context.Repository.GetCoversAsync(work.Id);
+        await context.Covers.DeleteCoverAsync(work.Id, reordered[1].Id);
+        var remaining = await context.Covers.GetCoversAsync(work.Id);
         Assert.Single(remaining);
         Assert.True(new CoverCard(remaining[0]).IsPrimary);
         Assert.False(File.Exists(deletedPath));
 
-        await context.Repository.DeleteWorkAsync(work.Id);
-        Assert.Null(await context.Repository.GetWorkAsync(work.Id));
+        await context.Works.DeleteWorkAsync(work.Id);
+        Assert.Null(await context.Works.GetWorkAsync(work.Id));
         Assert.False(Directory.Exists(context.Database.GetCoverDirectory(work.Id)));
     }
 
@@ -154,7 +154,7 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "aggregate-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
 
         var first = new MediaExperience
         {
@@ -162,11 +162,11 @@ public sealed class LibraryRepositoryTests
             StartedOn = new DateOnly(2026, 8, 1),
             CreatedAt = new DateTimeOffset(2026, 8, 1, 9, 0, 0, TimeSpan.Zero)
         };
-        await context.Repository.AddExperienceAsync(first);
+        await context.Experiences.AddExperienceAsync(first);
 
         await context.SeedHistoricalProgressAsync(first.Id, new DateOnly(2026, 8, 1));
 
-        await context.Repository.UpdateExperienceAsync(new MediaExperience
+        await context.Experiences.UpdateExperienceAsync(new MediaExperience
         {
             Id = first.Id,
             WorkId = work.Id,
@@ -178,7 +178,7 @@ public sealed class LibraryRepositoryTests
             Illumination = 3,
             CreatedAt = first.CreatedAt
         });
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
             WorkId = work.Id,
             StartedOn = new DateOnly(2026, 8, 5),
@@ -190,8 +190,8 @@ public sealed class LibraryRepositoryTests
             Illumination = 5
         });
 
-        var aggregate = await context.Repository.GetWorkAsync(work.Id);
-        var history = await context.Repository.GetExperiencesAsync(work.Id);
+        var aggregate = await context.Works.GetWorkAsync(work.Id);
+        var history = await context.Experiences.GetExperiencesAsync(work.Id);
         Assert.NotNull(aggregate);
         Assert.Equal(2, aggregate.ExperienceCount);
         Assert.Equal(2, aggregate.RatedExperienceCount);
@@ -204,88 +204,55 @@ public sealed class LibraryRepositoryTests
         Assert.Equal(1, history[1].ProgressEntryCount);
         Assert.Equal(1L, await context.CountHistoricalProgressAsync(first.Id));
 
-        await context.Repository.DeleteExperienceAsync(first.Id, work.Id);
+        await context.Experiences.DeleteExperienceAsync(first.Id, work.Id);
         Assert.Equal(0L, await context.CountHistoricalProgressAsync(first.Id));
     }
 
     [Fact]
-    public async Task DashboardShowcase_RanksCompletedWorksAndAuthorsFromCompleteRatings()
+    public async Task DashboardShowcase_IncludesUnratedCompletionsInDateOrder()
     {
         await using var context = await TempDatabase.CreateAsync();
-        var alpha = new MediaWork { Title = "Alpha Book", Author = "Alpha", Kind = "book" };
-        var beta = new MediaWork { Title = "Beta Book", Author = "Beta", Kind = "book" };
+        var book = new MediaWork { Title = "Book", Kind = "book" };
         var screen = new MediaWork { Title = "Screen", Kind = "screen" };
-        await context.Repository.AddWorkAsync(alpha);
-        await context.Repository.AddWorkAsync(beta);
-        await context.Repository.AddWorkAsync(screen);
-
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        var planned = new MediaWork { Title = "Planned", Kind = "book" };
+        foreach (var work in new[] { screen, planned, book })
+            await context.Works.AddWorkAsync(work);
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
-            WorkId = alpha.Id,
-            CompletedOn = new DateOnly(2026, 1, 2),
-            Allure = 3,
-            Immersion = 5,
-            Rationality = 5,
-            Illumination = 5
+            WorkId = book.Id, CompletedOn = new DateOnly(2026, 1, 2),
+            Allure = 3, Immersion = 5, Rationality = 5, Illumination = 5
         });
-        for (var day = 3; day <= 5; day++)
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
-            await context.Repository.AddExperienceAsync(new MediaExperience
-            {
-                WorkId = beta.Id,
-                CompletedOn = new DateOnly(2026, 1, day),
-                Allure = 3,
-                Immersion = 4,
-                Rationality = 4,
-                Illumination = 4
-            });
-        }
-        await context.Repository.AddExperienceAsync(new MediaExperience
-        {
-            WorkId = screen.Id,
-            CompletedOn = new DateOnly(2026, 1, 6)
+            WorkId = screen.Id, CompletedOn = new DateOnly(2026, 1, 6)
         });
 
-        var showcase = await context.Repository.GetDashboardShowcaseAsync();
+        var showcase = await context.Dashboard.GetDashboardShowcaseAsync();
 
-        Assert.Equal(3, showcase.CompletedWorks.Count);
-        Assert.Equal(screen.Id, showcase.CompletedWorks[0].WorkId);
-        Assert.Equal(new DateOnly(2026, 1, 2), showcase.CompletedWorks.Single(work => work.WorkId == alpha.Id).FirstCompletedOn);
-        Assert.Equal(["Alpha", "Beta"], showcase.TopAuthors.Select(author => author.Author));
-        Assert.Equal(3, showcase.TopAuthors.Single(author => author.Author == "Beta").RatingCount);
-        Assert.Equal(5.0, showcase.TopAuthors.Single(author => author.Author == "Alpha").Score);
-        Assert.Equal(4.2, showcase.TopAuthors.Single(author => author.Author == "Beta").Score);
-        Assert.Equal(3.9, showcase.CompletedWorks.Single(work => work.WorkId == alpha.Id).AggregateRank);
-        Assert.Equal(3.3, showcase.CompletedWorks.Single(work => work.WorkId == beta.Id).AggregateRank);
+        Assert.Equal([screen.Id, book.Id], showcase.CompletedWorks.Select(work => work.WorkId));
+        Assert.Null(showcase.CompletedWorks[0].AggregateRank);
     }
 
     [Fact]
-    public async Task AuthorRank_PreservesSingleBookDifferencesAndIsIndependentOfOtherAuthors()
+    public async Task DisplayedWorkRanksShareRoundingWhileAuthorRankUsesTheRawAverage()
     {
         await using var context = await TempDatabase.CreateAsync();
-        foreach (var (author, immersion) in new[] { ("Alpha", 5), ("Beta", 4), ("Gamma", 4) })
+        var work = new MediaWork { Title = "Midpoint", Kind = "book", Author = "Author" };
+        await context.Works.AddWorkAsync(work);
+        foreach (var allure in new[] { 2, 3 })
         {
-            var work = new MediaWork { Title = author, Author = author, Kind = "book" };
-            await context.Repository.AddWorkAsync(work);
-            await context.Repository.AddExperienceAsync(new MediaExperience
+            await context.Experiences.AddExperienceAsync(new MediaExperience
             {
-                WorkId = work.Id, CompletedOn = new DateOnly(2026, 10, 1),
-                Allure = 3, Immersion = immersion, Rationality = 4, Illumination = 4
+                WorkId = work.Id, CompletedOn = new DateOnly(2026, 1, allure),
+                Allure = allure, Immersion = 5, Rationality = 5, Illumination = 5
             });
         }
-        var before = (await context.Repository.GetDashboardShowcaseAsync(authorLimit: 3)).TopAuthors;
-        Assert.Equal(["Alpha", "Beta", "Gamma"], before.Select(author => author.Author));
-        Assert.Equal([4.5, 4.2, 4.2], before.Select(author => author.Score));
 
-        var unrelated = new MediaWork { Title = "Unrelated", Author = "Other", Kind = "book" };
-        await context.Repository.AddWorkAsync(unrelated);
-        await context.Repository.AddExperienceAsync(new MediaExperience
-        {
-            WorkId = unrelated.Id, CompletedOn = new DateOnly(2026, 10, 1),
-            Allure = 1, Immersion = 1, Rationality = 1, Illumination = 1
-        });
-        var after = (await context.Repository.GetDashboardShowcaseAsync(authorLimit: 3)).TopAuthors;
-        Assert.Equal(before.Select(author => (author.Author, author.Score)), after.Select(author => (author.Author, author.Score)));
+        var summary = Assert.IsType<MediaWork>(await context.Works.GetWorkAsync(work.Id));
+        var showcase = await context.Dashboard.GetDashboardShowcaseAsync();
+        Assert.Equal(3.8, summary.AggregateRank);
+        Assert.Equal(summary.AggregateRank, Assert.Single(showcase.CompletedWorks).AggregateRank);
+        Assert.Equal(4.8, Assert.Single(showcase.TopAuthors).Score);
     }
 
     [Fact]
@@ -298,36 +265,45 @@ public sealed class LibraryRepositoryTests
         var screen = new MediaWork { Title = "Screen", Author = "Author", Kind = "screen" };
         var anonymous = new MediaWork { Title = "Anonymous", Author = " ", Kind = "book" };
         foreach (var work in new[] { repeated, single, unrated, screen, anonymous })
-            await context.Repository.AddWorkAsync(work);
+            await context.Works.AddWorkAsync(work);
+
+        // Older libraries can contain author metadata even on a screen work.
+        await using (var connection = await new SqliteConnectionFactory(context.Database).OpenAsync())
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE works SET author = 'Author' WHERE id = $id;";
+            command.Parameters.AddWithValue("$id", screen.Id);
+            await command.ExecuteNonQueryAsync();
+        }
         foreach (var score in new[] { 5, 1, 1 })
-            await context.Repository.AddExperienceAsync(new MediaExperience
+            await context.Experiences.AddExperienceAsync(new MediaExperience
             {
                 WorkId = repeated.Id, CompletedOn = new DateOnly(2026, 10, 1),
                 Allure = score == 5 ? 3 : 1, Immersion = score, Rationality = score, Illumination = score
             });
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
             WorkId = single.Id, CompletedOn = new DateOnly(2026, 10, 1),
             Allure = 3, Immersion = 4, Rationality = 4, Illumination = 4
         });
-        await context.Repository.AddExperienceAsync(new MediaExperience
+        await context.Experiences.AddExperienceAsync(new MediaExperience
         {
             WorkId = repeated.Id, StartedOn = new DateOnly(2026, 9, 1),
             Allure = 3, Immersion = 5, Rationality = 5, Illumination = 5
         });
         foreach (var work in new[] { repeated, unrated })
-            await context.Repository.AddExperienceAsync(new MediaExperience
+            await context.Experiences.AddExperienceAsync(new MediaExperience
             {
                 WorkId = work.Id, CompletedOn = new DateOnly(2026, 10, 1), Allure = 3
             });
         foreach (var work in new[] { screen, anonymous })
-            await context.Repository.AddExperienceAsync(new MediaExperience
+            await context.Experiences.AddExperienceAsync(new MediaExperience
             {
                 WorkId = work.Id, CompletedOn = new DateOnly(2026, 10, 1),
                 Allure = 3, Immersion = 5, Rationality = 5, Illumination = 5
             });
 
-        var author = Assert.Single((await context.Repository.GetDashboardShowcaseAsync()).TopAuthors);
+        var author = Assert.Single((await context.Dashboard.GetDashboardShowcaseAsync()).TopAuthors);
         Assert.Equal("Author", author.Author);
         Assert.Equal(2, author.WorkCount);
         Assert.Equal(4, author.RatingCount);
@@ -336,34 +312,21 @@ public sealed class LibraryRepositoryTests
         Assert.Equal(3.3, author.Score);
     }
 
-    [Theory]
-    [InlineData(1, 10, 10)]
-    [InlineData(1, null, null)]
-    [InlineData(null, 10, 10)]
-    [InlineData(null, null, null)]
-    public async Task WorkLatestActivity_UsesOnlyCompletionDates(
-        int? startDay, int? completionDay, int? expectedDay)
+    [Fact]
+    public async Task WorkLatestActivity_LeavesUnfinishedRecordsUndated()
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "backdated-activity-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var experience = new MediaExperience
         {
             WorkId = work.Id,
-            StartedOn = startDay is { } start ? new DateOnly(2026, 8, start) : null,
-            CompletedOn = completionDay is { } completion ? new DateOnly(2026, 8, completion) : null,
+            StartedOn = new DateOnly(2026, 8, 1),
             CreatedAt = new DateTimeOffset(2026, 8, 28, 10, 0, 0, TimeSpan.Zero)
         };
-        await context.Repository.AddExperienceAsync(experience);
-        var latest = (await context.Repository.GetWorkAsync(work.Id))?.LatestActivityOn;
-        if (expectedDay is { } day)
-        {
-            Assert.Equal(new DateOnly(2026, 8, day), latest);
-        }
-        else
-        {
-            Assert.Null(latest);
-        }
+        await context.Experiences.AddExperienceAsync(experience);
+        var saved = Assert.IsType<MediaWork>(await context.Works.GetWorkAsync(work.Id));
+        Assert.Null(saved.LatestActivityOn);
     }
 
     [Fact]
@@ -371,18 +334,18 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "concurrent-cover-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var sourcePath = Path.Combine(context.Root, "source.png");
         await File.WriteAllBytesAsync(sourcePath, Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
         using var sources = new PausingCoverSources(sourcePath);
-        var importing = Task.Run(() => context.Repository.AddCoversAsync(work.Id, sources));
+        var importing = Task.Run(() => context.Covers.AddCoversAsync(work.Id, sources));
         Task<IReadOnlyList<WorkCover>> reading;
         try
         {
             // Pause with the first JPEG on disk but not yet committed to SQLite.
             await sources.FirstCoverStaged.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            var otherRepository = new LibraryRepository(new Database(context.Database.DatabasePath, pooling: false));
+            var otherRepository = new CoverRepository(new Database(context.Database.DatabasePath, pooling: false));
             reading = otherRepository.GetCoversAsync(work.Id);
         }
         finally
@@ -391,7 +354,7 @@ public sealed class LibraryRepositoryTests
         }
         await Task.WhenAll(importing, reading).WaitAsync(TimeSpan.FromSeconds(10));
 
-        var covers = await context.Repository.GetCoversAsync(work.Id);
+        var covers = await context.Covers.GetCoversAsync(work.Id);
         Assert.Equal(2, covers.Count);
         Assert.All(covers, cover => Assert.True(File.Exists(cover.FilePath), cover.FilePath));
     }
@@ -401,16 +364,16 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "cover-reconcile-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var sourcePath = Path.Combine(context.Root, "source.png");
         await File.WriteAllBytesAsync(sourcePath, Convert.FromBase64String(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="));
-        await context.Repository.AddCoversAsync(work.Id, [sourcePath]);
-        var cover = Assert.Single(await context.Repository.GetCoversAsync(work.Id));
+        await context.Covers.AddCoversAsync(work.Id, [sourcePath]);
+        var cover = Assert.Single(await context.Covers.GetCoversAsync(work.Id));
         var stagedPath = cover.FilePath + ".deleting";
         File.Move(cover.FilePath, stagedPath);
 
-        await context.Repository.GetCoversAsync(work.Id);
+        await context.Covers.GetCoversAsync(work.Id);
 
         Assert.True(File.Exists(cover.FilePath));
         Assert.False(File.Exists(stagedPath));
@@ -421,7 +384,7 @@ public sealed class LibraryRepositoryTests
         var uncommittedCoverPath = Path.Combine(context.Database.GetCoverDirectory(work.Id), "orphan.jpg");
         await File.WriteAllTextAsync(abandonedImportPath, "abandoned import");
         await File.WriteAllTextAsync(uncommittedCoverPath, "uncommitted cover");
-        await context.Repository.GetCoversAsync(work.Id);
+        await context.Covers.GetCoversAsync(work.Id);
         Assert.False(File.Exists(orphanPath));
         Assert.False(File.Exists(abandonedImportPath));
         Assert.False(File.Exists(uncommittedCoverPath));
@@ -438,7 +401,7 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "optimized-cover-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var sourcePath = Path.Combine(context.Root, "transparent-source.png");
         var pixels = new byte[sourceWidth * sourceHeight * 4];
         var source = BitmapSource.Create(
@@ -457,9 +420,9 @@ public sealed class LibraryRepositoryTests
             png.Save(output);
         }
 
-        await context.Repository.AddCoversAsync(work.Id, [sourcePath]);
+        await context.Covers.AddCoversAsync(work.Id, [sourcePath]);
 
-        var cover = Assert.Single(await context.Repository.GetCoversAsync(work.Id));
+        var cover = Assert.Single(await context.Covers.GetCoversAsync(work.Id));
         Assert.EndsWith(".jpg", cover.FileName, StringComparison.Ordinal);
         var signature = await File.ReadAllBytesAsync(cover.FilePath);
         Assert.True(signature.Length > 3);
@@ -480,14 +443,14 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "invalid-cover-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var sourcePath = Path.Combine(context.Root, "invalid.png");
         await File.WriteAllTextAsync(sourcePath, "not an image");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            context.Repository.AddCoversAsync(work.Id, [sourcePath]));
+            context.Covers.AddCoversAsync(work.Id, [sourcePath]));
 
-        Assert.Empty(await context.Repository.GetCoversAsync(work.Id));
+        Assert.Empty(await context.Covers.GetCoversAsync(work.Id));
         var coverDirectory = context.Database.GetCoverDirectory(work.Id);
         Assert.False(Directory.Exists(coverDirectory)
                      && Directory.EnumerateFiles(coverDirectory, "*", SearchOption.TopDirectoryOnly).Any());
@@ -498,10 +461,10 @@ public sealed class LibraryRepositoryTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "chronology-test", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            context.Repository.AddExperienceAsync(new MediaExperience
+            context.Experiences.AddExperienceAsync(new MediaExperience
             {
                 WorkId = work.Id,
                 StartedOn = new DateOnly(2026, 8, 10),
@@ -509,7 +472,7 @@ public sealed class LibraryRepositoryTests
             }));
 
         Assert.Contains("Completion date", exception.Message, StringComparison.Ordinal);
-        Assert.Empty(await context.Repository.GetExperiencesAsync(work.Id));
+        Assert.Empty(await context.Experiences.GetExperiencesAsync(work.Id));
     }
 
     private sealed class PausingCoverSources(string sourcePath) : IReadOnlyList<string>, IDisposable

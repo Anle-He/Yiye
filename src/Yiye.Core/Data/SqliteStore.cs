@@ -1,7 +1,4 @@
-using System.Globalization;
-using System.IO;
 using Microsoft.Data.Sqlite;
-using Yiye.Models;
 
 namespace Yiye.Data;
 
@@ -9,6 +6,12 @@ public abstract class SqliteStore(Database database)
 {
     protected Database Database { get; } = database;
     protected Task<SqliteConnection> OpenAsync() => new SqliteConnectionFactory(Database).OpenAsync();
+
+    protected static void BindPage(SqliteCommand command, int? limit, int offset)
+    {
+        command.Parameters.AddWithValue("$limit", limit ?? -1);
+        command.Parameters.AddWithValue("$offset", offset);
+    }
 
     protected string? ReadCoverPath(SqliteDataReader reader, int workIdColumn, int fileNameColumn)
     {

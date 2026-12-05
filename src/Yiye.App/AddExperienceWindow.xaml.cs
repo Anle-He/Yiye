@@ -1,8 +1,9 @@
-using Yiye.Presentation;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Yiye.Models;
+using Yiye.Presentation;
 
 namespace Yiye;
 
@@ -27,13 +28,9 @@ public partial class AddExperienceWindow : Window
             MaxHeight = Math.Max(MinHeight, area.Height);
         };
         var editingCompleted = existing?.CompletedOn is not null;
-        HeadingText.Text = editingCompleted
+        Title = editingCompleted
             ? (kind == "book" ? "编辑本次阅读" : "编辑本次观看")
             : (kind == "book" ? "记一次阅读" : "记一次观看");
-        Title = HeadingText.Text;
-        IntroText.Text = editingCompleted
-            ? "修改完成日期、评分或感想。"
-            : "记下完成日期，评分和感想可以稍后补充。";
         EndDateLabel.Text = kind == "book" ? "读完日期" : "看完日期";
         PopulateRatingBox(AllureBox, RatingScale.AllureMaximum);
         foreach (var box in new[] { ImmersionBox, RationalityBox, IlluminationBox })
@@ -46,14 +43,10 @@ public partial class AddExperienceWindow : Window
         SetRating(ImmersionBox, existing?.Immersion);
         SetRating(RationalityBox, existing?.Rationality);
         SetRating(IlluminationBox, existing?.Illumination);
-        CompletionPanel.Visibility = Visibility.Visible;
-        SaveButton.Content = editingCompleted ? "保存修改" : "保存记录";
         DeleteButton.Visibility = existing is not null ? Visibility.Visible : Visibility.Collapsed;
         if (existing is not null && !editingCompleted)
         {
-            HeadingText.Text = kind == "book" ? "完成这次阅读" : "完成这次观看";
-            Title = HeadingText.Text;
-            IntroText.Text = "查看已有笔记和进度，填写完成日期后保存。";
+            Title = kind == "book" ? "完成这次阅读" : "完成这次观看";
         }
         HistoricalProgressPanel.Visibility = progress?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         HistoricalProgressText.Text = string.Join("\n\n", (progress ?? []).Select(entry => new ProgressCard(entry).DisplayText));
@@ -83,14 +76,14 @@ public partial class AddExperienceWindow : Window
             : DateOnly.FromDateTime(CompletedOnPicker.SelectedDate.Value);
         if (completedOn is null)
         {
-            DateError.Text = "请选择完成日期";
+            DateError.Text = $"请选择{EndDateLabel.Text}";
             DateError.Visibility = Visibility.Visible;
             CompletedOnPicker.Focus();
             return;
         }
         if (startedOn is not null && completedOn is not null && completedOn < startedOn)
         {
-            DateError.Text = "完成日期不能早于原有开始日期";
+            DateError.Text = $"{EndDateLabel.Text}不能早于开始日期";
             DateError.Visibility = Visibility.Visible;
             CompletedOnPicker.Focus();
             return;
@@ -122,10 +115,10 @@ public partial class AddExperienceWindow : Window
         }
 
         var progressCount = _existing.ProgressEntryCount;
-        var detail = progressCount == 0 ? string.Empty : $"\n其中的 {progressCount} 条历史记录也会一起删除。";
+        var detail = progressCount == 0 ? string.Empty : $"\n这次的 {progressCount} 条进度记录也会一并删除。";
         var choice = MessageBox.Show(
             this,
-            $"删除这次{(_kind == "book" ? "阅读" : "观看")}记录？{detail}\n\n完成次数和综合评分会自动重新计算。此操作无法撤销。",
+            $"删除这次{(_kind == "book" ? "阅读" : "观看")}记录？{detail}\n\n删除后无法恢复。",
             "删除记录",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -144,14 +137,8 @@ public partial class AddExperienceWindow : Window
         {
             return;
         }
-        var values = new[] { GetRating(AllureBox), GetRating(ImmersionBox), GetRating(RationalityBox), GetRating(IlluminationBox) };
-        if (values.Any(value => value is null))
-        {
-            RankPreview.Text = values.All(value => value is null) ? "未评分" : $"已评 {values.Count(value => value is not null)}/4 项";
-            return;
-        }
-        var rank = RatingScale.Calculate(values[0], values[1], values[2], values[3]);
-        RankPreview.Text = $"{rank:0.0} / {RatingScale.RankMaximum:0.0}";
+        var rank = RatingScale.Calculate(GetRating(AllureBox), GetRating(ImmersionBox), GetRating(RationalityBox), GetRating(IlluminationBox));
+        RankPreview.Text = rank is null ? string.Empty : $"{rank:0.0} / {RatingScale.RankMaximum:0.0}";
     }
 
     private static void RatingBox_Loaded(object sender, RoutedEventArgs e)
@@ -168,7 +155,9 @@ public partial class AddExperienceWindow : Window
     private static void PopulateRatingBox(ComboBox box, int maximum)
     {
         box.Loaded += RatingBox_Loaded;
-        box.Items.Add(new ComboBoxItem { Content = "未评分", Tag = string.Empty });
+        var emptyOption = new ComboBoxItem { Content = "—" };
+        AutomationProperties.SetName(emptyOption, "未评分");
+        box.Items.Add(emptyOption);
         for (var score = RatingScale.Minimum; score <= maximum; score++)
         {
             box.Items.Add(new ComboBoxItem { Content = score.ToString(), Tag = score.ToString() });

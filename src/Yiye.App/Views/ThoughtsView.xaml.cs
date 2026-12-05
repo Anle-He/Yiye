@@ -11,7 +11,6 @@ public partial class ThoughtsView : UserControl
     private IReadOnlyList<ThoughtSummary> _summaries = [];
 
     public event Action<string>? WorkRequested;
-    public event Action? AddWorkRequested;
     public double ScrollOffset => ThoughtsScroll.VerticalOffset;
 
     public ThoughtsView() => InitializeComponent();
@@ -24,8 +23,9 @@ public partial class ThoughtsView : UserControl
         _works = works.OrderBy(work => work.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
         WorkPicker.ItemsSource = _works;
         WorkPicker.SelectedItem = _works.FirstOrDefault(work => work.Id == selectedId);
-        ExistingWorkPicker.Visibility = _works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        PickerEmptyText.Visibility = _works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_works.Count == 0) WorkPickerPanel.Visibility = Visibility.Collapsed;
+        ChooseWorkButton.Visibility = _works.Count > 0 && WorkPickerPanel.Visibility != Visibility.Visible
+            ? Visibility.Visible : Visibility.Collapsed;
         ApplyFilter();
     }
 
@@ -48,12 +48,8 @@ public partial class ThoughtsView : UserControl
         ThoughtList.Visibility = filtered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         EmptyState.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchPanel.Visibility = _summaries.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        CountText.Text = $"{filtered.Count} 部作品";
-        var searching = search.Length > 0;
-        EmptyTitle.Text = searching ? "没有找到相关作品" : "暂无思绪";
-        EmptyDescription.Text = searching ? "试试其他作品名或作者。" : "选择作品，记录缘起或随记。";
-        EmptyStartButton.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
-        EmptyStartButton.Content = _works.Count == 0 ? "添加作品" : "选择作品";
+        CountText.Text = filtered.Count == 0 ? string.Empty : $"{filtered.Count} 部作品";
+        EmptyTitle.Text = search.Length > 0 ? "没有找到匹配的思绪" : "暂无思绪";
     }
 
     private static bool Contains(string? text, string search) => text?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true;
@@ -68,13 +64,15 @@ public partial class ThoughtsView : UserControl
     private void ChooseWork_Click(object sender, RoutedEventArgs e)
     {
         WorkPickerPanel.Visibility = Visibility.Visible;
+        ChooseWorkButton.Visibility = Visibility.Collapsed;
         ThoughtsScroll.ScrollToTop();
-        if (_works.Count > 0) WorkPicker.Focus();
+        WorkPicker.Focus();
     }
 
     private void ClosePicker_Click(object sender, RoutedEventArgs e)
     {
         WorkPickerPanel.Visibility = Visibility.Collapsed;
+        ChooseWorkButton.Visibility = Visibility.Visible;
         ChooseWorkButton.Focus();
     }
 
@@ -92,12 +90,4 @@ public partial class ThoughtsView : UserControl
     {
         if ((sender as FrameworkElement)?.Tag is string id) WorkRequested?.Invoke(id);
     }
-
-    private void EmptyStart_Click(object sender, RoutedEventArgs e)
-    {
-        if (_works.Count == 0) AddWorkRequested?.Invoke();
-        else ChooseWork_Click(sender, e);
-    }
-
-    private void AddWork_Click(object sender, RoutedEventArgs e) => AddWorkRequested?.Invoke();
 }

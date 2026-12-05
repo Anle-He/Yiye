@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.IO;
 using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
@@ -16,6 +14,9 @@ public sealed class SqliteConnectionFactory(Database database)
             connection.CreateFunction<int?, int?, int?, int?, double?>(
                 "calculate_rank",
                 RatingScale.Calculate);
+            connection.CreateFunction<string?, string?, bool>("contains_ordinal_ignore_case",
+                static (text, term) => text is not null && term is not null && text.Contains(term, StringComparison.OrdinalIgnoreCase),
+                isDeterministic: true);
             var pragma = connection.CreateCommand();
             pragma.CommandText = "PRAGMA foreign_keys = ON;";
             await pragma.ExecuteNonQueryAsync();

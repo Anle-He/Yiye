@@ -24,23 +24,27 @@
     <StackPanel Orientation="Horizontal"><md:PackIcon Kind="Plus" Width="18" Height="18" VerticalAlignment="Center"/><TextBlock Text="添加作品" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel>
    </Button>
   </Grid>
-  <Border x:Name="NavigationRail" Grid.Row="1" Background="{StaticResource LibraryPaneBrush}" CornerRadius="24" Margin="12,0,0,18" Padding="8,12,8,18">
-   <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel>
-     <Button x:Name="HomeButton" Click="Home_Click" Selector.IsSelected="True" Style="{StaticResource NavigationButton}" Margin="0,0,0,8" AutomationProperties.Name="首页">
-      <StackPanel><md:PackIcon Kind="HomeOutline" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="首页" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
+  <Border x:Name="NavigationRail" Grid.Row="1" Background="{StaticResource LibraryPaneBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="24" Margin="12,0,0,18" Padding="8,12,8,18">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <StackPanel>
+      <Button x:Name="HomeButton" Click="Home_Click" Selector.IsSelected="True" Style="{StaticResource NavigationButton}" Margin="0,0,0,8" AutomationProperties.Name="首页">
+       <StackPanel><md:PackIcon Kind="HomeOutline" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="首页" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
+      </Button>
+      <Button x:Name="LibraryButton" Click="Library_Click" Style="{StaticResource NavigationButton}" AutomationProperties.Name="作品库">
+       <StackPanel><md:PackIcon Kind="Bookshelf" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="作品库" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
+      </Button>
+      <Button x:Name="ThoughtsButton" Click="Thoughts_Click" Style="{StaticResource NavigationButton}" Margin="0,8,0,0" AutomationProperties.Name="思绪">
+       <StackPanel><md:PackIcon Kind="PencilOutline" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="思绪" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
+      </Button>
+     </StackPanel>
+     <Button x:Name="SettingsButton" Grid.Row="1" Click="Settings_Click" Style="{StaticResource NavigationButton}"
+             Margin="0,8,0,0" AutomationProperties.Name="设置">
+      <StackPanel><md:PackIcon Kind="CogOutline" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="设置" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
      </Button>
-     <Button x:Name="LibraryButton" Click="Library_Click" Style="{StaticResource NavigationButton}" AutomationProperties.Name="作品库">
-      <StackPanel><md:PackIcon Kind="Bookshelf" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="作品库" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
-     </Button>
-     <Button x:Name="ThoughtsButton" Click="Thoughts_Click" Style="{StaticResource NavigationButton}" Margin="0,8,0,0" AutomationProperties.Name="思绪">
-      <StackPanel><md:PackIcon Kind="PencilOutline" Width="23" Height="23" HorizontalAlignment="Center"/><TextBlock Text="思绪" Margin="0,7,0,0" HorizontalAlignment="Center"/></StackPanel>
-     </Button>
-    </StackPanel>
-    <TextBlock Grid.Row="1" Text="书影" HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource MutedBrush}"/>
-   </Grid>
+    </Grid>
   </Border>
-  <Grid Grid.Row="1" Grid.Column="1"><views:DashboardView x:Name="DashboardPage"/><views:LibraryView x:Name="LibraryPage" Visibility="Collapsed"/><views:WorkDetailView x:Name="DetailPage" Visibility="Collapsed"/><views:ThoughtsView x:Name="ThoughtsPage" Visibility="Collapsed"/><views:WorkThoughtsView x:Name="WorkThoughtsPage" Visibility="Collapsed"/></Grid>
+  <Grid Grid.Row="1" Grid.Column="1"><views:DashboardView x:Name="DashboardPage"/><views:LibraryView x:Name="LibraryPage" Visibility="Collapsed"/><views:WorkDetailView x:Name="DetailPage" Visibility="Collapsed"/><views:ThoughtsView x:Name="ThoughtsPage" Visibility="Collapsed"/><views:WorkThoughtsView x:Name="WorkThoughtsPage" Visibility="Collapsed"/><views:SettingsView x:Name="SettingsPage" Visibility="Collapsed"/></Grid>
   <Canvas x:Name="CoverTransitionLayer" Grid.RowSpan="2" Grid.ColumnSpan="2" IsHitTestVisible="False" Panel.ZIndex="10" ClipToBounds="True"/>
  </Grid>
 </Window>

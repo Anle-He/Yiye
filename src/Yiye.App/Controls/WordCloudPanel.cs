@@ -7,14 +7,6 @@ public sealed class WordCloudPanel : Panel
 {
     private const double Gap = 5;
     private const double Step = 4;
-    public int VisibleCount { get; private set; }
-    public static readonly RoutedEvent VisibleCountChangedEvent = EventManager.RegisterRoutedEvent(
-        nameof(VisibleCountChanged), RoutingStrategy.Bubble, typeof(RoutedEventHandler), typeof(WordCloudPanel));
-    public event RoutedEventHandler VisibleCountChanged
-    {
-        add => AddHandler(VisibleCountChangedEvent, value);
-        remove => RemoveHandler(VisibleCountChangedEvent, value);
-    }
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -62,8 +54,6 @@ public sealed class WordCloudPanel : Panel
             }
             else child.Arrange(new Rect(0, 0, 0, 0));
         }
-        VisibleCount = placements.Count;
-        RaiseEvent(new RoutedEventArgs(VisibleCountChangedEvent));
         return finalSize;
     }
 

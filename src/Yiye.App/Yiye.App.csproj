@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <PackageReference Include="MaterialDesignThemes" Version="5.4.0" />
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.11" />
+    <ProjectReference Include="..\Yiye.Core\Yiye.Core.csproj" />
     <PackageReference Include="Microsoft.NET.ILLink.Tasks" Version="10.0.11" PrivateAssets="all" />
   </ItemGroup>
 

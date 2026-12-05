@@ -23,25 +23,20 @@ public partial class DashboardView : UserControl
     public ObservableCollection<ShowcaseCard> DashboardTopScreens { get; } = [];
     public ObservableCollection<ShowcaseCard> DashboardRecentWorks { get; } = [];
     public ObservableCollection<AuthorCard> DashboardTopAuthors { get; } = [];
-    public event Action? AddRequested;
     public event Action<string>? WorkRequested;
     public DashboardView() { InitializeComponent(); DataContext = this; }
     public void Render(IReadOnlyList<MediaWork> works, DashboardShowcase showcase)
     {
         DashboardHero.Visibility = works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        DashboardCollectionHeader.Visibility = works.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var overview = DashboardOverview.FromCompletedWorks(showcase.CompletedWorks);
+        DashboardCollectionHeader.Visibility = overview.CompletedWorkCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         DashboardBookCountText.Text = overview.BookCount.ToString();
         DashboardScreenCountText.Text = overview.ScreenCount.ToString();
-        DashboardBookShareText.Text = $"书籍 {overview.BookShare:P0}";
-        DashboardScreenShareText.Text = $"影视 {overview.ScreenShare:P0}";
+        DashboardRatioLabel.Text = $"书籍 {overview.BookShare:P0}  影视 {overview.ScreenShare:P0}";
         BookRatioColumn.Width = new GridLength(overview.BookCount, GridUnitType.Star);
         ScreenRatioColumn.Width = new GridLength(overview.ScreenCount, GridUnitType.Star);
-        DashboardCompletionRatio.Visibility = overview.CompletedWorkCount == 0 ? Visibility.Collapsed : Visibility.Visible;
         DashboardBookRatio.CornerRadius = overview.ScreenCount == 0 ? new CornerRadius(4) : new CornerRadius(4, 0, 0, 4);
         DashboardScreenRatio.CornerRadius = overview.BookCount == 0 ? new CornerRadius(4) : new CornerRadius(0, 4, 4, 0);
-        DashboardCollectionHeader.ToolTip = $"收藏 {works.Count} 部作品，{works.Sum(work => work.RatedExperienceCount)} 次评分，{works.Sum(work => work.ExperienceCount)} 次完成";
-        DashboardStats.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         static IEnumerable<DashboardShowcaseItem> Ranked(IEnumerable<DashboardShowcaseItem> items) => items.Where(item => item.AggregateRank is not null)
             .OrderByDescending(item => item.AggregateRank).ThenByDescending(item => item.RatingCount).ThenByDescending(item => item.LatestCompletedOn).Take(3);
         DashboardTopBooks.Clear();
@@ -51,23 +46,28 @@ public partial class DashboardView : UserControl
         DashboardRecentWorks.Clear();
         foreach (var item in showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
             .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6)) DashboardRecentWorks.Add(new(item));
-        DashboardRecentEmptyState.Visibility = DashboardRecentWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var hasRecentWorks = DashboardRecentWorks.Count > 0;
+        RecentWorkPicker.Visibility = hasRecentWorks ? Visibility.Visible : Visibility.Collapsed;
+        DashboardRecentEmptyState.Visibility = hasRecentWorks ? Visibility.Collapsed : Visibility.Visible;
         _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
         UpdateAuthorScore();
         DashboardTopAuthors.Clear();
         foreach (var item in AuthorCard.CreateCloud(showcase.TopAuthors)) DashboardTopAuthors.Add(item);
-        if (DashboardTopAuthors.Count == 0) AuthorCloudCount.Text = string.Empty;
+        DashboardBookRanking.Visibility = DashboardTopBooks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardScreenRanking.Visibility = DashboardTopScreens.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardAuthorRanking.Visibility = DashboardTopAuthors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateRankingColumns();
         DashboardShowcasePanel.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
-    private void AddWork_Click(object sender, RoutedEventArgs e) => AddRequested?.Invoke();
-    private void AuthorCloud_VisibleCountChanged(object sender, RoutedEventArgs e)
+    private void DashboardColumns_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRankingColumns();
+
+    private void UpdateRankingColumns()
     {
-        if (e.OriginalSource is WordCloudPanel cloud)
-        {
-            var label = cloud.VisibleCount > 0 ? $"前 {cloud.VisibleCount} 位" : string.Empty;
-            if (AuthorCloudCount.Text != label) AuthorCloudCount.Text = label;
-        }
+        var count = DashboardColumns.Children.OfType<UIElement>().Count(panel => panel.Visibility == Visibility.Visible);
+        DashboardColumns.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        DashboardColumns.Columns = count > 1 && DashboardColumns.ActualWidth >= count * 260 ? count : 1;
     }
+
     private void AuthorWord_StateChanged(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement word) return;
@@ -94,7 +94,6 @@ public partial class DashboardView : UserControl
         var card = word != _dismissedAuthor && word is { IsVisible: true, DataContext: AuthorCard author } ? author : null;
         AuthorCloudScore.Text = card?.ScoreSummary ?? string.Empty;
         AuthorCloudScore.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
-        AuthorCloudCount.Visibility = card is null ? Visibility.Visible : Visibility.Collapsed;
     }
     private void AuthorWord_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
@@ -118,20 +117,9 @@ public partial class DashboardView : UserControl
     {
         DashboardScroll.ScrollToVerticalOffset(_returnOffset);
         if (_returnAction is { IsVisible: true } && MatchesWork(_returnAction.Tag, workId)) _returnAction.Focus();
-        else FindReturnAction(this, workId)?.Focus();
+        else VisualTreeSearch.Find<Button>(this, button => button.IsVisible && MatchesWork(button.Tag, workId))?.Focus();
     }
-    private static Button? FindReturnAction(DependencyObject root, string workId)
-    {
-        if (root is Button button && MatchesWork(button.Tag, workId)) return button;
-        for (var index = 0; index < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); index++)
-            if (FindReturnAction(System.Windows.Media.VisualTreeHelper.GetChild(root, index), workId) is { } found) return found;
-        return null;
-    }
-    private static bool MatchesWork(object? value, string workId) => value switch
-        {
-            ShowcaseCard card => card.WorkId == workId,
-            _ => false
-        };
+    private static bool MatchesWork(object? value, string workId) => value is ShowcaseCard card && card.WorkId == workId;
     private void DashboardWork_Open(object sender, RoutedEventArgs e)
     {
         _returnAction = sender as Button;
@@ -153,11 +141,6 @@ public partial class DashboardView : UserControl
         var compact = ActualHeight is > 0 and < 600 || availableWidth is > 0 and < 996;
         Tag = compact ? "Compact" : "Regular";
         DashboardContent.Margin = compact ? new Thickness(24, 4, 24, 12) : new Thickness(28, 12, 28, 20);
-        DashboardCollectionHeader.Margin = new Thickness(0, 0, 0, compact ? 16 : 24);
-        DashboardBookCountText.FontSize = DashboardScreenCountText.FontSize = compact ? 40 : 48;
-        DashboardBookCountText.LineHeight = DashboardScreenCountText.LineHeight = compact ? 46 : 56;
-        RecentHeading.Margin = new Thickness(0, 0, 0, compact ? 8 : 10);
-        DashboardColumns.Margin = new Thickness(0, compact ? 12 : 24, 0, 0);
-        BookHeadingPanel.Margin = ScreenHeadingPanel.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 10);
+        BookHeading.Margin = ScreenHeading.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 10);
     }
 }

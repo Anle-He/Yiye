@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 using Yiye.Models;
 using Yiye.Presentation;
 
@@ -24,7 +23,11 @@ public partial class WorkThoughtsView : UserControl
     }
 
     public void RestoreScroll(double offset) => DetailScroll.ScrollToVerticalOffset(offset);
-    public void SetReturnPath(string label) => BackButton.Content = label;
+    public void SetReturnPath(bool returnToWork)
+    {
+        BackButton.Content = returnToWork ? "返回作品" : "返回思绪";
+        WorkDetailButton.Visibility = returnToWork ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     public void Clear()
     {
@@ -45,15 +48,15 @@ public partial class WorkThoughtsView : UserControl
         WorkAuthor.Text = thoughts.Work.Author ?? string.Empty;
         WorkAuthor.Visibility = string.IsNullOrWhiteSpace(thoughts.Work.Author) ? Visibility.Collapsed : Visibility.Visible;
         var hasOrigin = !string.IsNullOrWhiteSpace(thoughts.Origin);
-        OriginText.Text = hasOrigin ? thoughts.Origin : "尚未记录缘起。";
-        OriginText.Foreground = (Brush)FindResource(hasOrigin ? "TextBrush" : "MutedBrush");
+        OriginText.Text = thoughts.Origin;
+        OriginHeading.Visibility = OriginText.Visibility = hasOrigin ? Visibility.Visible : Visibility.Collapsed;
         EditOriginButton.Content = hasOrigin ? "编辑缘起" : "写下缘起";
         var notes = thoughts.Notes.OrderByDescending(note => note.LoggedOn).ThenByDescending(note => note.CreatedAt)
             .Select(note => new ThoughtNoteCard(note)).ToList();
         NoteList.ItemsSource = notes;
-        NoteList.Visibility = notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        NotesHeader.Visibility = NoteList.Visibility = notes.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         NotesEmpty.Visibility = notes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        NoteCountText.Text = notes.Count == 0 ? string.Empty : $"{notes.Count} 则，最近在前";
+        NoteCountText.Text = notes.Count == 0 ? string.Empty : $"{notes.Count} 则";
         WorkActions.Visibility = Visibility.Visible;
         DetailEmpty.Visibility = Visibility.Collapsed;
         DetailScroll.Visibility = Visibility.Visible;

@@ -10,22 +10,22 @@ public sealed class ExperienceRepository(Database database) : SqliteStore(databa
     private const string ExperienceSelect = """
         SELECT e.id, e.work_id, e.started_on, e.completed_on, e.allure, e.immersion, e.rationality, e.illumination,
                e.notes, e.created_at, e.updated_at,
-               COUNT(p.id)
+               (SELECT COUNT(*) FROM progress_entries p WHERE p.experience_id = e.id)
         FROM experiences e
-        LEFT JOIN progress_entries p ON p.experience_id = e.id
         """;
 
-    public async Task<IReadOnlyList<MediaExperience>> GetExperiencesAsync(string workId)
+    public async Task<IReadOnlyList<MediaExperience>> GetExperiencesAsync(string workId, int? limit = null, int offset = 0)
     {
         var experiences = new List<MediaExperience>();
         await using var connection = await OpenAsync();
         var command = connection.CreateCommand();
         command.CommandText = ExperienceSelect + "\n" + """
             WHERE e.work_id = $workId
-            GROUP BY e.id
-            ORDER BY COALESCE(e.completed_on, e.started_on, substr(e.created_at, 1, 10)) DESC, e.created_at DESC;
+            ORDER BY COALESCE(e.completed_on, e.started_on, substr(e.created_at, 1, 10)) DESC, e.created_at DESC, e.id
+            LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$workId", workId);
+        BindPage(command, limit, offset);
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -34,16 +34,19 @@ public sealed class ExperienceRepository(Database database) : SqliteStore(databa
         return experiences;
     }
 
-    public async Task<IReadOnlyList<HistoricalProgressEntry>> GetHistoricalProgressAsync(string experienceId)
+    public async Task<IReadOnlyList<HistoricalProgressEntry>> GetHistoricalProgressAsync(string experienceId, int? limit = null, int offset = 0)
     {
         var entries = new List<HistoricalProgressEntry>();
         await using var connection = await OpenAsync();
         var command = connection.CreateCommand();
         command.CommandText = """
             SELECT logged_on, metric, amount, notes FROM progress_entries
-            WHERE experience_id = $experienceId ORDER BY logged_on, created_at, id;
+            WHERE experience_id = $experienceId
+            ORDER BY logged_on, created_at, id
+            LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$experienceId", experienceId);
+        BindPage(command, limit, offset);
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
             entries.Add(new HistoricalProgressEntry(

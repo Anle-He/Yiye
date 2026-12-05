@@ -14,13 +14,10 @@ public sealed class ExperienceCard(MediaExperience value)
     public int? Rationality => Value.Rationality;
     public int? Illumination => Value.Illumination;
     public string? Notes => Value.Notes;
+    public bool HasNotes => !string.IsNullOrWhiteSpace(Notes);
     public DateTimeOffset CreatedAt => Value.CreatedAt;
     public DateTimeOffset UpdatedAt => Value.UpdatedAt;
     public int ProgressEntryCount => Value.ProgressEntryCount;
-    public bool HasCompleteRating => Value.HasCompleteRating;
-    public double? Rank => Value.Rank;
-
-    public string RankLabel => Rank is null ? "评分未完成" : $"{Rank:0.0} / {RatingScale.RankMaximum:0.0}";
     public string DateRangeLabel => (StartedOn, CompletedOn) switch
     {
         ({ } started, { } completed) when started == completed => started.ToString("yyyy-MM-dd"),
@@ -29,8 +26,4 @@ public sealed class ExperienceCard(MediaExperience value)
         (null, { } completed) => $"结束于 {completed:yyyy-MM-dd}",
         _ => $"记录于 {CreatedAt.LocalDateTime:yyyy-MM-dd}"
     };
-    public string ScoresLabel => HasCompleteRating
-        ? $"{Allure} / {Immersion} / {Rationality} / {Illumination}"
-        : "四维评分未完成";
-    public string NotesLabel => string.IsNullOrWhiteSpace(Notes) ? "没有留下想法" : Notes;
 }

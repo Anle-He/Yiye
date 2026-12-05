@@ -6,11 +6,15 @@ public sealed class Database
 {
     private readonly DataPaths _paths;
     public Database(string? databasePath = null, bool pooling = true)
+        : this(databasePath, SqliteOpenMode.ReadWriteCreate, pooling) { }
+
+    private Database(string? databasePath, SqliteOpenMode mode, bool pooling)
     {
         _paths = new(databasePath);
         ConnectionString = new SqliteConnectionStringBuilder
-        { DataSource = DatabasePath, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = pooling }.ToString();
+        { DataSource = DatabasePath, Mode = mode, Pooling = pooling }.ToString();
     }
+    public static Database OpenReadOnly(string? databasePath = null) => new(databasePath, SqliteOpenMode.ReadOnly, pooling: false);
     public string ConnectionString { get; }
     public string DatabasePath => _paths.DatabasePath;
     public string DataDirectory => _paths.DataDirectory;

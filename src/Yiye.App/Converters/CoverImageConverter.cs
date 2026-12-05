@@ -10,23 +10,45 @@ namespace Yiye.Converters;
 public sealed class CoverImageConverter : IValueConverter
 {
     public const int DefaultDecodePixelWidth = 1024;
+    public const int ShelfDecodePixelWidth = 400;
     private static readonly ConcurrentDictionary<ImageCacheKey, WeakReference<ImageSource>> Cache = new();
+    private static readonly SemaphoreSlim ShelfDecoders = new(2);
 
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        if (value is not string path || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        if (value is not string path || string.IsNullOrWhiteSpace(path))
         {
             return null;
         }
 
+        var decodePixelWidth = parameter switch
+        {
+            int width when width > 0 => width,
+            string text when int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var width) && width > 0 => width,
+            _ => DefaultDecodePixelWidth
+        };
+        return Load(path, decodePixelWidth);
+    }
+
+    internal static async Task<ImageSource?> LoadShelfAsync(string path, CancellationToken cancellationToken)
+    {
+        await ShelfDecoders.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var decodePixelWidth = parameter switch
-            {
-                int width when width > 0 => width,
-                string text when int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var width) && width > 0 => width,
-                _ => DefaultDecodePixelWidth
-            };
+            return await Task.Run(() => Load(path, ShelfDecodePixelWidth), cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ShelfDecoders.Release();
+        }
+    }
+
+    private static ImageSource? Load(string path, int decodePixelWidth)
+    {
+        if (!File.Exists(path)) return null;
+
+        try
+        {
             var key = new ImageCacheKey(Path.GetFullPath(path), decodePixelWidth);
             if (Cache.TryGetValue(key, out var reference) && reference.TryGetTarget(out var cached))
             {
@@ -36,10 +58,7 @@ public sealed class CoverImageConverter : IValueConverter
             var image = new BitmapImage();
             image.BeginInit();
             image.CacheOption = BitmapCacheOption.OnLoad;
-            if (decodePixelWidth > 0)
-            {
-                image.DecodePixelWidth = decodePixelWidth;
-            }
+            image.DecodePixelWidth = decodePixelWidth;
             image.UriSource = new Uri(key.Path, UriKind.Absolute);
             image.EndInit();
             image.Freeze();

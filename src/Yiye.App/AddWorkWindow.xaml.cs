@@ -15,8 +15,6 @@ public partial class AddWorkWindow : Window
         if (existingWork is not null)
         {
             Title = "编辑作品";
-            HeadingText.Text = "编辑作品";
-            DescriptionText.Text = "更新作品资料。";
             AddButton.Content = "保存";
             TitleBox.Text = existingWork.Title;
             SubtitleBox.Text = existingWork.Subtitle ?? string.Empty;

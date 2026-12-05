@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Yiye.App\Yiye.App.csproj" />
+    <ProjectReference Include="..\..\src\Yiye.Mcp\Yiye.Mcp.csproj" />
   </ItemGroup>
 
   <ItemGroup>

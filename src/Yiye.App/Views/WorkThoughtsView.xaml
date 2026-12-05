@@ -8,12 +8,12 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
             <Button x:Name="BackButton" Content="返回思绪" Style="{StaticResource TextButton}" Margin="-12,0,12,0" Click="Back_Click" />
             <WrapPanel x:Name="WorkActions" Grid.Column="1" HorizontalAlignment="Right">
-                <Button Content="作品详情" Style="{StaticResource TextButton}" Margin="0,0,6,4" Click="Work_Click" />
+                <Button x:Name="WorkDetailButton" Content="作品详情" Style="{StaticResource TextButton}" Margin="0,0,6,4" Click="Work_Click" />
                 <Button Content="导出思绪" Style="{StaticResource TextButton}" Margin="0,0,12,4" Click="Export_Click" />
-                <Button Content="记一笔" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4" Click="AddNote_Click" />
+                <Button Content="写随记" Style="{StaticResource PrimaryButton}" Margin="0,0,0,4" Click="AddNote_Click" />
             </WrapPanel>
         </Grid>
-        <TextBlock x:Name="DetailEmpty" Grid.Row="1" Text="选择一部作品" Foreground="{StaticResource MutedBrush}"
+        <TextBlock x:Name="DetailEmpty" Grid.Row="1" Text="正在加载思绪…" Foreground="{StaticResource MutedBrush}"
                    HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
         <ScrollViewer x:Name="DetailScroll" Grid.Row="1" Visibility="Collapsed"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -33,24 +33,21 @@
                 </Grid>
                 <Border Style="{StaticResource ReadingPanel}" Padding="18" Margin="0,0,0,18">
                     <StackPanel>
-                        <Grid Margin="0,0,0,8">
+                        <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock Text="缘起" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OriginHeading" Text="缘起" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <Button x:Name="EditOriginButton" Grid.Column="1" Content="写下缘起" Style="{StaticResource TextButton}" Click="Origin_Click" />
                         </Grid>
-                        <TextBlock x:Name="OriginText" TextWrapping="Wrap" FontSize="15" LineHeight="27" />
+                        <TextBlock x:Name="OriginText" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="15" LineHeight="27" />
                     </StackPanel>
                 </Border>
-                <Grid Margin="0,0,0,10">
+                <Grid x:Name="NotesHeader" Margin="0,0,0,10">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <TextBlock Text="随记" FontSize="18" FontWeight="SemiBold" />
                     <TextBlock x:Name="NoteCountText" Grid.Column="1" Foreground="{StaticResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
                 </Grid>
                 <Border x:Name="NotesEmpty" Style="{StaticResource ReadingPanel}" Padding="24,30">
-                    <StackPanel>
-                        <TextBlock Text="暂无随记" FontSize="17" />
-                        <Button Content="记一笔" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left" Margin="0,16,0,0" Click="AddNote_Click" />
-                    </StackPanel>
+                    <TextBlock Text="暂无随记" FontSize="17" />
                 </Border>
                 <ItemsControl x:Name="NoteList">
                     <ItemsControl.ItemTemplate>

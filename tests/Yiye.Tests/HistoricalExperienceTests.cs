@@ -14,15 +14,15 @@ public sealed class HistoricalExperienceTests
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "history", Kind = "book" };
-        await context.Repository.AddWorkAsync(work);
+        await context.Works.AddWorkAsync(work);
         var active = new MediaExperience { WorkId = work.Id, StartedOn = new DateOnly(2026, 1, 1), Notes = "original note" };
         var undated = new MediaExperience { WorkId = work.Id, Notes = "undated note" };
-        await context.Repository.AddExperienceAsync(active);
-        await context.Repository.AddExperienceAsync(undated);
+        await context.Experiences.AddExperienceAsync(active);
+        await context.Experiences.AddExperienceAsync(undated);
         await context.SeedHistoricalProgressAsync(active.Id, new DateOnly(2026, 1, 2));
-        var progress = await context.Repository.GetHistoricalProgressAsync(active.Id);
+        var progress = await context.Experiences.GetHistoricalProgressAsync(active.Id);
         Assert.Equal("2026-01-02　1 分钟", new ProgressCard(Assert.Single(progress)).DisplayText);
-        Assert.Empty(await context.Repository.GetHistoricalProgressAsync(undated.Id));
+        Assert.Empty(await context.Experiences.GetHistoricalProgressAsync(undated.Id));
 
         Exception? failure = null;
         var thread = new Thread(() =>
@@ -56,7 +56,7 @@ public sealed class HistoricalExperienceTests
                 Assert.Equal(active.Id, completed.Id);
                 Assert.Equal(active.StartedOn, completed.StartedOn);
                 Assert.Equal(active.Notes, completed.Notes);
-                context.Repository.UpdateExperienceAsync(completed).GetAwaiter().GetResult();
+                context.Experiences.UpdateExperienceAsync(completed).GetAwaiter().GetResult();
                 window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
                 Assert.Equal(undated.Id, Assert.Single(window.DetailView.UnfinishedExperiences).Id);
                 Assert.Equal(active.Id, Assert.Single(window.DetailView.CompletedExperiences).Experience.Id);
@@ -69,11 +69,11 @@ public sealed class HistoricalExperienceTests
         thread.Start();
         thread.Join();
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
-        Assert.Equal(2, (await context.Repository.GetExperiencesAsync(work.Id)).Count);
+        Assert.Equal(2, (await context.Experiences.GetExperiencesAsync(work.Id)).Count);
         Assert.Equal(1L, await context.CountHistoricalProgressAsync(active.Id));
-        await context.Repository.DeleteExperienceAsync(active.Id, work.Id);
-        Assert.Empty(await context.Repository.GetHistoricalProgressAsync(active.Id));
-        Assert.Equal(undated.Id, Assert.Single(await context.Repository.GetExperiencesAsync(work.Id)).Id);
+        await context.Experiences.DeleteExperienceAsync(active.Id, work.Id);
+        Assert.Empty(await context.Experiences.GetHistoricalProgressAsync(active.Id));
+        Assert.Equal(undated.Id, Assert.Single(await context.Experiences.GetExperiencesAsync(work.Id)).Id);
     }
 
     private static void AssertNewCompletionMovesWorkBetweenMonths(LibraryApplication library, MainWindow window)
