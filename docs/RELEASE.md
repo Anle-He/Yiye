@@ -2,6 +2,19 @@
 
 正式发布只从版本标签对应的提交构建。项目版本统一定义在根目录的 `Directory.Build.props`，应用项目、安装脚本和安装程序不得各自维护默认版本。
 
+## 本地构建
+
+在装有 .NET 10 SDK 的 Windows 上，从仓库根目录运行：
+
+```powershell
+dotnet restore .\Yiye.slnx --locked-mode
+dotnet build .\Yiye.slnx --no-restore -c Release
+```
+
+需要生成安装包时，安装 Inno Setup 6.7.3，再运行 `.\scripts\build-installer.ps1`。安装包在 `artifacts\installer`。
+
+项目结构及资料库存放位置见[技术架构](ARCHITECTURE.md)。
+
 ## 发布前
 
 在原始电脑上完成以下检查：
