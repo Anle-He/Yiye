@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
@@ -19,6 +20,7 @@ public partial class LibraryView : UserControl
     private int _rememberedPageIndex;
     private int _monthOverviewPageIndex;
     private int _monthPageSize = 1;
+    private long _lastWheelPageTick;
     private readonly CoverMotion _coverMotion = new();
     private readonly ListCollectionView _pageWorksView;
     private readonly List<IReadOnlyList<WorkCard>> _workPages = [];
@@ -35,6 +37,8 @@ public partial class LibraryView : UserControl
     public ObservableCollection<WorkCard> PageWorks { get; } = [];
     public ObservableCollection<LibraryMonth> PageMonths { get; } = [];
     public event Action<string>? WorkRequested;
+    public event Action? AddWorkRequested;
+    public event Action? ClearFilterRequested;
 
     private bool IsMonthOverview => IsMonthView && Selection.ExpandedMonthKey is null;
     private IReadOnlyList<WorkCard> CurrentWorks => IsMonthView && Selection.ExpandedMonthKey is not null
@@ -89,8 +93,12 @@ public partial class LibraryView : UserControl
         EmptyTitle.Text = _works.Count == 0 ? "还没有作品"
             : kind != "all" && Selection.Query.Length == 0 ? (kind == "book" ? "还没有书籍" : "还没有影视")
             : "没有找到匹配的作品";
+        EmptyAddWorkButton.Visibility = _works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyClearFilterButton.Visibility = _works.Count > 0 && VisibleWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var button in new[] { AllFilterButton, BookFilterButton, ScreenFilterButton })
             System.Windows.Controls.Primitives.Selector.SetIsSelected(button, Equals(button.Tag, Selection.Kind));
+        foreach (var button in new[] { RecentSortButton, RatingSortButton })
+            System.Windows.Controls.Primitives.Selector.SetIsSelected(button, Equals(button.Tag, Selection.SortOrder));
     }
 
     public void RefreshMonths()
@@ -109,6 +117,7 @@ public partial class LibraryView : UserControl
             LibraryMonthHeading.Text = expanded is null ? string.Empty : $"{expanded.Label}（{expanded.CountLabel}）";
             System.Windows.Controls.Primitives.Selector.SetIsSelected(CoverViewButton, !IsMonthView);
             System.Windows.Controls.Primitives.Selector.SetIsSelected(MonthViewButton, IsMonthView);
+            SortPanel.Visibility = IsMonthView ? Visibility.Collapsed : Visibility.Visible;
         }
         finally { _refreshing = false; }
         RebuildPages();
@@ -279,6 +288,35 @@ public partial class LibraryView : UserControl
     }
     private void Filter_Click(object sender, RoutedEventArgs e)
     { if (sender is Button { Tag: string kind }) SetFilter(kind, Selection.Query); }
+    private void Sort_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string sortOrder } || Selection.SortOrder == sortOrder) return;
+        Selection.SetSortOrder(sortOrder);
+        PageIndex = 0;
+        ApplyFilters();
+    }
     private void ViewMode_Click(object sender, RoutedEventArgs e)
     { if (sender is Button { Tag: string mode }) SetMonthView(mode == "months"); }
+    private void PageViewport_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (PageCount <= 1 || e.Delta == 0) return;
+        var now = Environment.TickCount64;
+        if (now - _lastWheelPageTick < 180)
+        {
+            e.Handled = true;
+            return;
+        }
+        _lastWheelPageTick = now;
+        if (e.Delta < 0 && PageIndex + 1 < PageCount) NextPage();
+        else if (e.Delta > 0 && PageIndex > 0) PreviousPage();
+        e.Handled = true;
+    }
+    private void LibraryPane_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (PageCount <= 1) return;
+        if (e.Key == Key.PageDown && PageIndex + 1 < PageCount) { NextPage(); e.Handled = true; }
+        else if (e.Key == Key.PageUp && PageIndex > 0) { PreviousPage(); e.Handled = true; }
+    }
+    private void EmptyAddWork_Click(object sender, RoutedEventArgs e) => AddWorkRequested?.Invoke();
+    private void EmptyClearFilter_Click(object sender, RoutedEventArgs e) => ClearFilterRequested?.Invoke();
 }

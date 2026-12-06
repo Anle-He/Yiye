@@ -1,6 +1,7 @@
 <UserControl x:Class="Yiye.Views.WorkThoughtsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:Yiye.Behaviors"
              Foreground="{StaticResource TextBrush}">
     <Grid Background="{StaticResource PageBrush}" Margin="28,16,28,24">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -15,7 +16,7 @@
         </Grid>
         <TextBlock x:Name="DetailEmpty" Grid.Row="1" Text="正在加载思绪…" Foreground="{StaticResource MutedBrush}"
                    HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
-        <ScrollViewer x:Name="DetailScroll" Grid.Row="1" Visibility="Collapsed"
+        <ScrollViewer x:Name="DetailScroll" Grid.Row="1" behaviors:SmoothScroll.IsEnabled="True" Visibility="Collapsed"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel MaxWidth="960" Margin="0,0,8,0" HorizontalAlignment="Stretch">
                 <Grid Margin="0,0,0,16">

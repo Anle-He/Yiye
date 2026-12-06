@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Yiye.Models;
 using Yiye.Presentation;
 
@@ -16,6 +17,14 @@ public partial class ThoughtsView : UserControl
     public ThoughtsView() => InitializeComponent();
 
     public void RestoreScroll(double offset) => ThoughtsScroll.ScrollToVerticalOffset(offset);
+
+    public bool FocusSearch()
+    {
+        if (SearchPanel.Visibility != Visibility.Visible) return false;
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+        return true;
+    }
 
     public void SetWorks(IEnumerable<MediaWork> works)
     {
@@ -57,8 +66,22 @@ public partial class ThoughtsView : UserControl
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (ThoughtList is null) return;
+        SearchClearButton.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Collapsed : Visibility.Visible;
         ApplyFilter();
         ThoughtsScroll.ScrollToTop();
+    }
+
+    private void SearchBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || string.IsNullOrEmpty(SearchBox.Text)) return;
+        SearchBox.Clear();
+        e.Handled = true;
+    }
+
+    private void SearchClear_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
     }
 
     private void ChooseWork_Click(object sender, RoutedEventArgs e)

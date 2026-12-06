@@ -1,77 +1,54 @@
-# 技术方案
+# 技术架构
 
-## 基础
+## 项目职责
 
-桌面项目 `Yiye.App` 使用 .NET 10 与 WPF。`Yiye.Core` 提供数据模型及 SQLite 仓储，本地 MCP 进程 `Yiye.Mcp` 直接使用这些仓储。桌面发布使用依赖 .NET Desktop Runtime 的 win-x64 多文件目录。
-
-## 职责与目录
-
-| 位置 | 职责 |
+| 项目 | 职责 |
 | --- | --- |
-| `Models` | 作品、体验、封面、缘起、随记和查询结果中的事实数据；四维评分与日期约束 |
-| `Presentation` | 卡片文案、评分档位、日期显示、月份分组和作品库筛选状态 |
-| `Views` | 首页、作品库、作品详情、思绪列表与作品思绪；各页面的绑定、布局、焦点和交互事件 |
-| `Controls` | 封面堆和封面网格布局 |
-| `Operations/LibraryApplication.cs` | 作品、完成记录、缘起与随记的保存、删除，操作结果及详情和首页数据加载 |
-| `Data` | 显式 SQL、文件与数据库一致性、连接配置、初始化与迁移 |
-| `Export` | 将单部作品的思绪生成并保存为 OKF 0.2 Markdown 文件 |
-| `Themes/ApplicationTheme.xaml` | 颜色、字号、间距、表单样式、评分展示和作品卡片模板 |
+| `Yiye.App` | .NET 10 WPF 应用，负责页面、操作编排、本地封面文件管理和思绪导出 |
+| `Yiye.Core` | 数据模型、评分与日期规则、SQLite 查询、迁移和备份 |
+| `Yiye.Mcp` | 本机查询服务器，负责查询权限、会话生命周期和 MCP 请求结果 |
+| `Yiye.Tests` | 使用合成数据库验证业务行为，单独运行 WPF 窗口冒烟测试 |
 
-`App` 负责单实例激活、主题和依赖创建。`MainWindow` 是导航外壳，负责首页、作品库、详情与思绪切换，协调编辑窗口与操作结果。页面通过事件请求打开作品或编辑记录。
+## 页面与视觉约定
 
-## 页面与刷新
+`App` 负责单实例激活和依赖初始化，`MainWindow` 负责公共顶栏及页面导航。各页面通过事件请求打开作品或编辑记录。`LibraryApplication` 串行执行作品、完成记录和思绪写入，并用 `WorkChange` 把受影响的作品摘要交还给页面。异步详情刷新使用导航版本，离开页面后丢弃旧结果。
 
-`LibraryView` 保存类别、搜索词和展开月份；筛选改变时回到月份概览。`DashboardView` 展示书影统计、评分榜与最近完成的作品。`WorkDetailView` 展示作品、待完成体验、完成记录与封面。
+公共色彩、表单和作品卡片模板在 `Themes/ApplicationTheme.xaml`，图标及刻度轮样式有独立资源。用陶土色突显主要操作，暖灰背景和浅色面板给封面和作品标题留出对比度。焦点样式须支持键盘定位，鼠标操作后的页面应保持清楚。
 
-`ThoughtsView` 展示实际有缘起或随记的作品，按思绪更新时间排列，并提供选择已有作品的入口。顶栏负责添加作品。`WorkThoughtsView` 展示单部作品的缘起和随记，发出编辑、导出及打开作品详情的请求。两类详情页记录进入路径，支持相互打开与返回。
+首页书架固定封面占位，封面由 `ShelfCoverLoading` 在后台加载，作品库复用同一行为。替换封面后按最新路径更新，不应改变封面槽位尺寸。首页的三列榜单标题和首行起点保持对齐。`AuthorShelfPanel` 在空间不足时优先保留靠前的书脊，悬停和焦点位移动画需预留顶部空间。`CoverMotion` 衔接月份、列表与详情之间的封面过渡，遵循系统动画设置。
 
-启动时读取作品列表。作品、完成记录及封面的改动返回 `WorkChange`，包含作品 ID、变更类型及可用的最新作品摘要。主窗口以该摘要更新作品列表及当前详情。思绪变更只刷新当前显示的思绪页面。导航使用递增版本，已离开的详情加载结果不会覆盖当前页面。
+`WorkDetailView` 把资料与记录放在同一面板，评分环按 `RatingScale.RankMaximum` 归一化。`ReadingCompletionPopover` 处理新阅读的日期和评分。观看、编辑与历史补记沿用独立窗口，显示相关历史进度和已有笔记。
 
-主窗口记录详情来源，返回时由首页恢复滚动位置及焦点，由作品库根据作品定位页码及卡片。`CoverMotion` 在临时 Canvas 中移动封面图像，切换导航时清理过渡，遵循系统动画设置。`ScorePresentation` 将分数映射为显示档位。
+## 存储与查询
 
-## 保存与查询
+默认数据目录为 `%LOCALAPPDATA%\Yiye`，数据库为 `records.db`，封面位于 `covers/`。可用 `YIYE_DATA_DIR` 指定数据目录。旧安装仍可通过 `QUIETSHELF_DATA_DIR` 或旧默认资料库读取原数据。源码、发布目录与用户资料分开存放。
 
-`LibraryApplication` 串行执行作品、完成记录和思绪写入。完成记录要求填写完成日期。`ExperienceRules` 验证日期顺序和评分范围；`RatingScale` 统一计算单次 Rank；`ScorePresentation` 统一展示档位。
+- `WorkRepository` 负责作品元数据和摘要，`ExperienceRepository` 负责体验和历史进度。体验写入与状态刷新在同一事务，状态派生共用 `WorkStatusSql`。
+- `ThoughtsRepository` 负责缘起与随记，随记及思绪更新时间在同一事务提交。桌面读全量思绪，MCP 分页由 `McpLibraryQueries` 处理。
+- `DashboardQueries` 计算首页作品和作者评分，分值遵守[产品口径](PRODUCT.md#阅读与观看)。
+- `CoverRepository` 负责导入、重排、文件暂存和失败恢复。删除作品与封面写入使用相同的目录锁。封面处理规则见[封面导入说明](INTERACTION.md#封面)。
 
-- `WorkRepository` 保存作品信息并读取作品摘要。
-- `ExperienceRepository` 保存体验，在事务内更新派生状态，并提供历史进度读取。
-- `ThoughtsRepository` 保存每部作品的可选缘起与多条随记，正文不能为空；随记写入与思绪更新时间更新在同一事务内完成，不改变体验或评分。
-- `CoverRepository` 协调封面文件暂存、写入、重排、清理与失败恢复。删除作品时，`WorkRepository` 使用同一个目录锁，暂存封面目录，删除数据库记录后清理文件。
-- `DashboardQueries` 汇总已完成作品、作品综合分和作者评分。
-
-作品状态通过 `WorkStatusSql` 的同一规则派生：已开始且未完成的体验优先，其次是已完成体验，其余为计划状态。查询与写入刷新共用该规则。综合评分仅纳入已完成且四项评分完整的体验。
+`DatabaseMigrator` 按 `PRAGMA user_version` 执行迁移。`DatabaseBackup` 校验迁移前副本。当前 schema 为 4，作品、体验、封面索引、历史进度、缘起和随记分别持久化。历史 `media_entries` 是支持旧资料库升级的输入。升级启用 WAL，同版本重新打开时保留现有 journal mode。
 
 ## MCP 启动
 
-桌面程序位于安装目录根部。MCP 从 `mcp/launch-mcp.cmd` 读取 `mcp/current.txt`，启动对应版本目录中的服务器。安装程序先写入完整的 MCP 版本，再更新入口指向。进行中的会话继续使用原目录，新会话使用当前版本。每次安装完成后回收空闲的旧版本目录。运行中的旧版本在后续安装时回收。MCP 查询由 SQLite 筛选及分页，每次多读一条以判断是否还有下一页。
+安装目录中的 `mcp/launch-mcp.cmd` 根据 `mcp/current.txt` 启动对应版本。安装程序先放完整新版本再更新指向，运行中的查询会话保留原目录，后续安装可回收已闲置的旧版本。
+
+MCP 使用独立的只读数据库连接，SQL 负责筛选和分页，查询会多取一条以判断是否还有下一页。服务器的授权和运行时约束与桌面设置一致。 [配置与授权步骤](INTERACTION.md#在-codex-中查询)
 
 ## 思绪导出
 
-`ThoughtsOkfExporter.Render` 生成单作品、自包含的 OKF 0.2 Markdown 文档，`ExportAsync` 将其写入用户选择的路径。YAML 文件头使用安全引用的字符串，包含非空 `type: Reading`、标题、书名或名称、已填写的书籍作者以及 `yiye_work_id`。正文保留已有缘起与随记文字，按日期排列；每条随记在 HTML 注释中保存 `yiye_thought_id`。
+`ThoughtsOkfExporter` 生成单作品、自包含的 OKF 0.2 Markdown。YAML 文件头包含 `type: Reading`、标题、作品名、已填写的书籍作者及 `yiye_work_id`。正文保留缘起与随记内容，随记按日期排列，稳定的 `yiye_thought_id` 保存在 HTML 注释中。
 
-写入使用目标目录中的临时文件，完整写入后再移动替换目标；失败时清理临时文件。导出的文件只包含作品信息及思绪内容。
-
-## 数据目录与迁移
-
-`DataPaths` 解析数据目录并约束封面路径。构造数据库对象仅解析配置，初始化时才创建目录。`SqliteConnectionFactory` 注册评分函数并启用外键。`DatabaseMigrator` 按 `PRAGMA user_version` 执行现有迁移；`DatabaseBackup` 创建并检查迁移前副本。
-
-默认目录为 `%LOCALAPPDATA%\Yiye`，可用 `YIYE_DATA_DIR` 指定。未指定目录且默认目录没有数据库时，应用会沿用找到的已有作品库。`works` 保存作品，`experiences` 保存体验，`work_covers` 保存封面索引，`progress_entries` 保存历史进度。旧 `media_entries` 表保留迁移来源。当前 schema 版本为 4，新增 `work_thoughts` 保存作品缘起与思绪更新时间，`thought_notes` 保存随记正文、日期、位置及稳定标识。两张新表都通过作品 ID 关联，删除作品时一并删除；现有数据库升级前先生成并检查备份，再在事务中建立新表并更新版本。
-
-写入使用参数化 SQL，体验写入与状态刷新使用同一事务。封面采用暂存与恢复机制。当前版本数据库启动时保留原有 journal mode；升级时启用 WAL。应用数据与源码、发布目录、安装目录分别存放。
+导出先完整写入目标目录中的临时文件，再移动替换目标。失败时清理临时文件并保留此前的目标内容。
 
 ## 验证
 
-自动化覆盖仓储操作、评分、状态、历史记录、思绪保存与查询、OKF 导出和失败清理、文件恢复、迁移和操作结果。窗口检查覆盖首页多种宽度、月份展开与滚动、详情布局、评分下拉框及封面窗口。使用本机数据时验证副本；安装验收另行检查完整发布目录及实际安装程序启动。
-
-自动测试与窗口检查分别启动测试进程，避免 WPF 的单 `Application` 实例限制和窗口测试的连接池清理影响其他测试：
+常规测试覆盖主要仓储、评分与状态、封面文件恢复、兼容迁移、思绪导出和 MCP 权限及生命周期。
 
 ```powershell
 dotnet test .\Yiye.slnx -c Release --filter "Category!=Manual&Category!=LocalData"
 dotnet test .\Yiye.slnx -c Release --no-build --filter "Category=Manual"
 ```
 
-## 为什么暂不选其他方案
-
-- WinUI 3 的部署面更复杂，本项目暂时不需要它独有的能力。
-- Electron 会显著增加安装体积与运行开销。
-- Tauri 体积小，但引入 Rust 与 Web 前端双栈，对这个单平台小工具没有明显收益。
+常规测试保持无头。手动冒烟在独立进程中运行单一 WPF `Application`，检查常用操作、焦点恢复、不出界、不重叠和滚动可达。可用 `YIYE_UI_SNAPSHOT_DIR` 输出截图检查字号、留白、截断和其他样式。需要真实资料时使用临时库副本。

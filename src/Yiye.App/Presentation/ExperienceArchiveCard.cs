@@ -29,7 +29,10 @@ public sealed class ExperienceArchiveCard : INotifyPropertyChanged
     public string AccessibleHeading => $"{Heading} {EndDateLabel}";
     public string? RankLabel => Experience.Rank is { } rank ? $"本次评分 {rank:0.0}" : null;
     public bool HasCompleteRating => Experience.HasCompleteRating;
-    public bool HasAnyRating => Allure.HasValue || Immersion.HasValue || Rationality.HasValue || Illumination.HasValue;
+    public bool HasAnyRating => RatedDimensions > 0;
+    public string RatingSummary => RankLabel ?? (HasAnyRating ? $"已评 {RatedDimensions}/4 项" : "未评分");
+    private int RatedDimensions => (Allure.HasValue ? 1 : 0) + (Immersion.HasValue ? 1 : 0)
+        + (Rationality.HasValue ? 1 : 0) + (Illumination.HasValue ? 1 : 0);
     public bool HasNotes => !string.IsNullOrWhiteSpace(Experience.Notes);
     public string Notes => Experience.Notes?.Trim() ?? string.Empty;
     public string NotesPreview

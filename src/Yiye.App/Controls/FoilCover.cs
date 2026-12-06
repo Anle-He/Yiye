@@ -2,11 +2,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Yiye.Controls;
 
 public sealed class FoilCover : Image
 {
+    private static readonly Duration ReturnDuration = new(TimeSpan.FromMilliseconds(140));
+
     private static readonly Brush Finish = Frozen(new LinearGradientBrush(
         new GradientStopCollection
         {
@@ -56,7 +59,7 @@ public sealed class FoilCover : Image
             _glint.GradientStops[2].Color = Color.FromArgb(140, 255, 251, 232);
             _glint.GradientStops[3].Color = Color.FromArgb(47, 193, 215, 252);
         }
-        Unloaded += (_, _) => Rest();
+        Unloaded += (_, _) => Rest(animate: false);
     }
 
     internal void MoveWith(FrameworkElement surface)
@@ -86,6 +89,8 @@ public sealed class FoilCover : Image
             || !SystemParameters.ClientAreaAnimation
             || VisualTreeHelper.GetParent(_movingSurface) is not UIElement frame) return;
 
+        StopAnimations();
+
         // Measure against the untransformed frame so changing the tilt does not move its own reference point.
         var position = e.GetPosition(frame) - VisualTreeHelper.GetOffset(_movingSurface);
         var x = Math.Clamp(position.X / _movingSurface.ActualWidth, 0, 1) - 0.5;
@@ -94,23 +99,46 @@ public sealed class FoilCover : Image
         _glint.StartPoint = new Point(0, 0.25) + offset;
         _glint.EndPoint = new Point(1, 0.75) + offset;
         _glint.Opacity = 1;
-        _tilt.AngleX = x * (_prominent ? 7 : 4);
-        _tilt.AngleY = -y * (_prominent ? 5 : 3);
+        _tilt.AngleX = x * (_prominent ? 4.5 : 2.8);
+        _tilt.AngleY = -y * (_prominent ? 3.2 : 2.0);
         _lift.Y = _prominent ? -3 : -1.5;
     }
 
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         base.OnMouseLeave(e);
-        Rest();
+        Rest(animate: SystemParameters.ClientAreaAnimation);
     }
 
-    private void Rest()
+    private void StopAnimations()
     {
-        _glint.Opacity = 0;
-        _tilt.AngleX = 0;
-        _tilt.AngleY = 0;
-        _lift.Y = 0;
+        _glint.BeginAnimation(Brush.OpacityProperty, null);
+        _tilt.BeginAnimation(SkewTransform.AngleXProperty, null);
+        _tilt.BeginAnimation(SkewTransform.AngleYProperty, null);
+        _lift.BeginAnimation(TranslateTransform.YProperty, null);
+    }
+
+    private void Rest(bool animate)
+    {
+        if (!animate)
+        {
+            StopAnimations();
+            _glint.Opacity = 0;
+            _tilt.AngleX = 0;
+            _tilt.AngleY = 0;
+            _lift.Y = 0;
+            return;
+        }
+
+        static DoubleAnimation ToZero() => new(0, ReturnDuration)
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        _glint.BeginAnimation(Brush.OpacityProperty, ToZero());
+        _tilt.BeginAnimation(SkewTransform.AngleXProperty, ToZero());
+        _tilt.BeginAnimation(SkewTransform.AngleYProperty, ToZero());
+        _lift.BeginAnimation(TranslateTransform.YProperty, ToZero());
     }
 
     private static T Frozen<T>(T value) where T : Freezable

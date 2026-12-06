@@ -14,7 +14,7 @@ public sealed class Database
         ConnectionString = new SqliteConnectionStringBuilder
         { DataSource = DatabasePath, Mode = mode, Pooling = pooling }.ToString();
     }
-    public static Database OpenReadOnly(string? databasePath = null) => new(databasePath, SqliteOpenMode.ReadOnly, pooling: false);
+    public static Database OpenReadOnly(string? databasePath = null, bool pooling = false) => new(databasePath, SqliteOpenMode.ReadOnly, pooling);
     public string ConnectionString { get; }
     public string DatabasePath => _paths.DatabasePath;
     public string DataDirectory => _paths.DataDirectory;

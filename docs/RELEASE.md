@@ -11,7 +11,9 @@ dotnet restore .\Yiye.slnx --locked-mode
 dotnet build .\Yiye.slnx --no-restore -c Release
 ```
 
-需要生成安装包时，安装 Inno Setup 6.7.3，再运行 `.\scripts\build-installer.ps1`。安装包在 `artifacts\installer`。
+需要生成安装包时，安装 Inno Setup 6.7.3，再运行 `.\scripts\build-installer.ps1`。安装包在 `artifacts\installer`，完整的多文件发布目录是 `artifacts\win-x64`。
+
+本机覆盖安装前关闭一页，安装时选择现有安装目录。验收时逐项核对安装文件与发布目录，启动该目录中的一页并确认能读取现有作品和封面。直接验证数据库迁移时使用资料库副本。 [数据目录与迁移](ARCHITECTURE.md#存储与查询)
 
 项目结构及资料库存放位置见[技术架构](ARCHITECTURE.md)。
 

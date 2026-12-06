@@ -13,33 +13,41 @@ function Get-ThemeBrush([string] $key) {
 }
 
 $tile = Get-ThemeBrush 'AccentBrush'
-$paper = Get-ThemeBrush 'SurfaceBrush'
-$mark = [Windows.Media.GeometryGroup]::new()
-$mark.FillRule = [Windows.Media.FillRule]::EvenOdd
-$mark.Children.Add([Windows.Media.Geometry]::Parse(@'
-M32,49 C31,49 30.4,48.5 30.1,47.8 C27.5,44 19.1,42.5 12.2,46
-Q10.5,46.6 10.5,44.6 V20.8 Q10.5,18.8 12.6,18.8 H15 V16.2
-Q15,15.3 16.5,15.2 C23.4,14.7 31.2,18.1 31.2,22.4 V45.5
-C28.3,41.6 22.7,39.7 16.3,40.3 L15.1,42.4 C21.7,40.8 27.1,43.3 31.1,47
-Q32,48.1 32.9,47 C36.9,43.3 42.3,40.8 48.9,42.4 L47.7,40.3
-C41.3,39.7 35.7,41.6 32.8,45.5 V22.4 C32.8,18.1 40.6,14.7 47.5,15.2
-Q49,15.3 49,16.2 V18.8 H51.4 Q53.5,18.8 53.5,20.8 V44.6
-Q53.5,46.6 51.8,46 C44.9,42.5 36.5,44 33.9,47.8 C33.6,48.5 33,49 32,49 Z
-'@))
+$paper = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString('#FFF6EB'))
+$glow = $paper.Clone()
+$glow.Opacity = 0.18
+$pull = [Windows.Media.SolidColorBrush]::new([Windows.Media.ColorConverter]::ConvertFromString('#F4C9B3'))
+$shade = [Windows.Media.Geometry]::Parse('M23 15.5h18l5 12.5H18l5-12.5Z')
+$light = [Windows.Media.Geometry]::Parse('M21 28h22l4.5 14h-31L21 28Z')
+$stand = [Windows.Media.Geometry]::Parse('M32 28v17.5')
+$page = [Windows.Media.Geometry]::Parse('M18.5 46.5c4.5-2 9-2.2 13.5 0 4.5-2.2 9-2 13.5 0')
+$chain = [Windows.Media.Geometry]::Parse('M38 28v4.5')
 
-foreach ($x in 12.1, 49.1) {
-    foreach ($y in 20.4, 25.9, 31.4, 36.9) {
-        $rect = [Windows.Rect]::new($x, $y, 2.8, 3.3)
-        $mark.Children.Add([Windows.Media.RectangleGeometry]::new($rect, 0.7, 0.7))
-    }
+function New-IconPen([double] $width) {
+    $pen = [Windows.Media.Pen]::new($paper, $width)
+    $pen.StartLineCap = [Windows.Media.PenLineCap]::Round
+    $pen.EndLineCap = [Windows.Media.PenLineCap]::Round
+    $pen.LineJoin = [Windows.Media.PenLineJoin]::Round
+    return $pen
 }
+
+$shadePen = New-IconPen 2.2
+$standPen = New-IconPen 2.4
+$chainPen = New-IconPen 2.0
+$pagePen = New-IconPen 2.6
+$smallPagePen = New-IconPen 4.2
 
 function Render-Icon([int] $size) {
     $visual = [Windows.Media.DrawingVisual]::new()
     $drawing = $visual.RenderOpen()
     $drawing.PushTransform([Windows.Media.ScaleTransform]::new($size / 64.0, $size / 64.0))
-    $drawing.DrawRoundedRectangle($tile, $null, [Windows.Rect]::new(2.5, 2.5, 59, 59), 14, 14)
-    $drawing.DrawGeometry($paper, $null, $mark)
+    $drawing.DrawRoundedRectangle($tile, $null, [Windows.Rect]::new(3, 3, 58, 58), 15, 15)
+    $drawing.DrawGeometry($paper, $shadePen, $shade)
+    $drawing.DrawGeometry($glow, $null, $light)
+    $drawing.DrawGeometry($null, $standPen, $stand)
+    $drawing.DrawGeometry($null, $(if ($size -le 24) { $smallPagePen } else { $pagePen }), $page)
+    $drawing.DrawGeometry($null, $chainPen, $chain)
+    $drawing.DrawEllipse($pull, $null, [Windows.Point]::new(38, 34.5), 1.8, 1.8)
     $drawing.Pop()
     $drawing.Close()
 
@@ -55,7 +63,7 @@ function Render-Icon([int] $size) {
     finally { $memory.Dispose() }
 }
 
-$frames = foreach ($size in 16, 24, 32, 48, 64, 128, 256) {
+$frames = foreach ($size in 16, 20, 24, 28, 32, 48, 64, 128, 256) {
     [pscustomobject]@{ Size = $size; Png = (Render-Icon $size) }
 }
 

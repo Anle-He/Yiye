@@ -160,9 +160,11 @@ public sealed class RepositoryTests
         {
             WorkId = work.Id,
             StartedOn = new DateOnly(2026, 8, 1),
-            CreatedAt = new DateTimeOffset(2026, 8, 1, 9, 0, 0, TimeSpan.Zero)
+            CreatedAt = new DateTimeOffset(2026, 8, 28, 10, 0, 0, TimeSpan.Zero)
         };
         await context.Experiences.AddExperienceAsync(first);
+        var unfinished = Assert.IsType<MediaWork>(await context.Works.GetWorkAsync(work.Id));
+        Assert.Null(unfinished.LatestActivityOn);
 
         await context.SeedHistoricalProgressAsync(first.Id, new DateOnly(2026, 8, 1));
 
@@ -313,23 +315,6 @@ public sealed class RepositoryTests
     }
 
     [Fact]
-    public async Task WorkLatestActivity_LeavesUnfinishedRecordsUndated()
-    {
-        await using var context = await TempDatabase.CreateAsync();
-        var work = new MediaWork { Title = "backdated-activity-test", Kind = "book" };
-        await context.Works.AddWorkAsync(work);
-        var experience = new MediaExperience
-        {
-            WorkId = work.Id,
-            StartedOn = new DateOnly(2026, 8, 1),
-            CreatedAt = new DateTimeOffset(2026, 8, 28, 10, 0, 0, TimeSpan.Zero)
-        };
-        await context.Experiences.AddExperienceAsync(experience);
-        var saved = Assert.IsType<MediaWork>(await context.Works.GetWorkAsync(work.Id));
-        Assert.Null(saved.LatestActivityOn);
-    }
-
-    [Fact]
     public async Task CoverRead_DuringImport_PreservesFilesAcrossRepositoryInstances()
     {
         await using var context = await TempDatabase.CreateAsync();
@@ -391,33 +376,44 @@ public sealed class RepositoryTests
     }
 
     [Theory]
-    [InlineData(2400, 1200, 1600, 800)]
-    [InlineData(1200, 2400, 800, 1600)]
-    public async Task CoverImport_NormalizesDimensionsFormatAndTransparency(
+    [InlineData(2400, 1200, 1000, 500, true)]
+    [InlineData(1200, 2400, 500, 1000, true)]
+    [InlineData(2400, 1200, 1000, 500, false)]
+    public async Task CoverImport_NormalizesDimensionsAndPreservesOpaqueOrCompositedColors(
         int sourceWidth,
         int sourceHeight,
         int expectedWidth,
-        int expectedHeight)
+        int expectedHeight,
+        bool transparentPng)
     {
         await using var context = await TempDatabase.CreateAsync();
         var work = new MediaWork { Title = "optimized-cover-test", Kind = "book" };
         await context.Works.AddWorkAsync(work);
-        var sourcePath = Path.Combine(context.Root, "transparent-source.png");
-        var pixels = new byte[sourceWidth * sourceHeight * 4];
+        var sourcePath = Path.Combine(context.Root, transparentPng ? "source.png" : "source.jpg");
+        var channels = transparentPng ? 4 : 3;
+        var pixels = new byte[sourceWidth * sourceHeight * channels];
+        for (var index = 0; index < pixels.Length; index += channels)
+        {
+            pixels[index] = 40;
+            pixels[index + 1] = 80;
+            pixels[index + 2] = 200;
+            if (transparentPng && (index / channels) % sourceWidth >= sourceWidth / 2)
+                pixels[index + 3] = 128;
+        }
         var source = BitmapSource.Create(
             sourceWidth,
             sourceHeight,
             96,
             96,
-            PixelFormats.Bgra32,
+            transparentPng ? PixelFormats.Bgra32 : PixelFormats.Bgr24,
             null,
             pixels,
-            sourceWidth * 4);
-        var png = new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(source));
+            sourceWidth * channels);
+        BitmapEncoder encoder = transparentPng ? new PngBitmapEncoder() : new JpegBitmapEncoder { QualityLevel = 95 };
+        encoder.Frames.Add(BitmapFrame.Create(source));
         await using (var output = File.Create(sourcePath))
         {
-            png.Save(output);
+            encoder.Save(output);
         }
 
         await context.Covers.AddCoversAsync(work.Id, [sourcePath]);
@@ -433,9 +429,39 @@ public sealed class RepositoryTests
         Assert.Equal(expectedWidth, frame.PixelWidth);
         Assert.Equal(expectedHeight, frame.PixelHeight);
         var converted = new FormatConvertedBitmap(frame, PixelFormats.Bgr24, null, 0);
-        var firstPixel = new byte[3];
-        converted.CopyPixels(new System.Windows.Int32Rect(0, 0, 1, 1), firstPixel, 3, 0);
-        Assert.All(firstPixel, channel => Assert.InRange(channel, (byte)245, byte.MaxValue));
+        var pixel = new byte[3];
+        converted.CopyPixels(new System.Windows.Int32Rect(expectedWidth / 4, expectedHeight / 2, 1, 1), pixel, 3, 0);
+        if (transparentPng)
+            Assert.All(pixel, channel => Assert.InRange(channel, (byte)245, byte.MaxValue));
+
+        converted.CopyPixels(new System.Windows.Int32Rect(expectedWidth * 3 / 4, expectedHeight / 2, 1, 1), pixel, 3, 0);
+        var expected = transparentPng ? new[] { 147, 167, 227 } : new[] { 40, 80, 200 };
+        for (var channel = 0; channel < pixel.Length; channel++)
+            Assert.InRange(Math.Abs(pixel[channel] - expected[channel]), 0, 5);
+    }
+
+    [Theory]
+    [InlineData(760, 540)]
+    [InlineData(640, 1000)]
+    public async Task CoverImport_PreservesOriginalJpegBytesWithinSizeLimit(int width, int height)
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var work = new MediaWork { Title = "jpeg-cover-test", Kind = "book" };
+        await context.Works.AddWorkAsync(work);
+        var sourcePath = Path.Combine(context.Root, "source.jpeg");
+        var encoder = new JpegBitmapEncoder { QualityLevel = 95 };
+        encoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96,
+            PixelFormats.Bgr24, null, new byte[width * height * 3], width * 3)));
+        await using (var output = File.Create(sourcePath))
+        {
+            encoder.Save(output);
+        }
+
+        await context.Covers.AddCoversAsync(work.Id, [sourcePath]);
+
+        var cover = Assert.Single(await context.Covers.GetCoversAsync(work.Id));
+        Assert.EndsWith(".jpg", cover.FileName, StringComparison.Ordinal);
+        Assert.Equal(await File.ReadAllBytesAsync(sourcePath), await File.ReadAllBytesAsync(cover.FilePath));
     }
 
     [Fact]

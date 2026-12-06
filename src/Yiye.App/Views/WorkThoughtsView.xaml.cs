@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Yiye.Models;
 using Yiye.Presentation;
 
@@ -7,6 +8,7 @@ namespace Yiye.Views;
 
 public partial class WorkThoughtsView : UserControl
 {
+    private readonly DispatcherTimer _loadingTimer;
     public MediaWork? Work { get; private set; }
     public event Action? BackRequested;
     public event Action? WorkRequested;
@@ -19,6 +21,13 @@ public partial class WorkThoughtsView : UserControl
     public WorkThoughtsView()
     {
         InitializeComponent();
+        _loadingTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _loadingTimer.Tick += (_, _) =>
+        {
+            _loadingTimer.Stop();
+            if (DetailScroll.Visibility != Visibility.Visible)
+                DetailEmpty.Visibility = Visibility.Visible;
+        };
         Clear();
     }
 
@@ -31,16 +40,19 @@ public partial class WorkThoughtsView : UserControl
 
     public void Clear()
     {
+        _loadingTimer.Stop();
         Work = null;
         WorkCover.DataContext = null;
         NoteList.ItemsSource = null;
         WorkActions.Visibility = Visibility.Collapsed;
         DetailScroll.Visibility = Visibility.Collapsed;
-        DetailEmpty.Visibility = Visibility.Visible;
+        DetailEmpty.Visibility = Visibility.Collapsed;
+        _loadingTimer.Start();
     }
 
     public void Render(WorkThoughts thoughts)
     {
+        _loadingTimer.Stop();
         Work = thoughts.Work;
         WorkCover.DataContext = thoughts.Work;
         KindGlyph.Text = thoughts.Work.Kind == "book" ? "书" : "影";

@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
@@ -10,7 +13,6 @@ namespace Yiye.Views;
 public partial class DashboardView : UserControl
 {
     private double _returnOffset;
-    private double _shelfWidth;
     private Button? _returnAction;
     private FrameworkElement? _hoveredAuthor;
     private FrameworkElement? _focusedAuthor;
@@ -24,6 +26,8 @@ public partial class DashboardView : UserControl
     public ObservableCollection<ShowcaseCard> DashboardRecentWorks { get; } = [];
     public ObservableCollection<AuthorCard> DashboardTopAuthors { get; } = [];
     public event Action<string>? WorkRequested;
+    public event Action<string>? AuthorRequested;
+    public event Action? AddWorkRequested;
     public DashboardView() { InitializeComponent(); DataContext = this; }
     public void Render(IReadOnlyList<MediaWork> works, DashboardShowcase showcase)
     {
@@ -32,11 +36,10 @@ public partial class DashboardView : UserControl
         DashboardCollectionHeader.Visibility = overview.CompletedWorkCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         DashboardBookCountText.Text = overview.BookCount.ToString();
         DashboardScreenCountText.Text = overview.ScreenCount.ToString();
-        DashboardRatioLabel.Text = $"书籍 {overview.BookShare:P0}  影视 {overview.ScreenShare:P0}";
-        BookRatioColumn.Width = new GridLength(overview.BookCount, GridUnitType.Star);
-        ScreenRatioColumn.Width = new GridLength(overview.ScreenCount, GridUnitType.Star);
-        DashboardBookRatio.CornerRadius = overview.ScreenCount == 0 ? new CornerRadius(4) : new CornerRadius(4, 0, 0, 4);
-        DashboardScreenRatio.CornerRadius = overview.BookCount == 0 ? new CornerRadius(4) : new CornerRadius(0, 4, 4, 0);
+        var ratio = $"书籍 {overview.BookShare:P0}  影视 {overview.ScreenShare:P0}";
+        DashboardCollectionHeader.ToolTip = ratio;
+        AutomationProperties.SetName(DashboardCollectionHeader, $"读过 {overview.BookCount} 本书，看过 {overview.ScreenCount} 部影视");
+        AutomationProperties.SetHelpText(DashboardCollectionHeader, ratio);
         static IEnumerable<DashboardShowcaseItem> Ranked(IEnumerable<DashboardShowcaseItem> items) => items.Where(item => item.AggregateRank is not null)
             .OrderByDescending(item => item.AggregateRank).ThenByDescending(item => item.RatingCount).ThenByDescending(item => item.LatestCompletedOn).Take(3);
         DashboardTopBooks.Clear();
@@ -44,15 +47,17 @@ public partial class DashboardView : UserControl
         DashboardTopScreens.Clear();
         foreach (var item in Ranked(showcase.CompletedWorks.Where(item => item.Kind == "screen"))) DashboardTopScreens.Add(new(item, DashboardTopScreens.Count + 1));
         DashboardRecentWorks.Clear();
-        foreach (var item in showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
-            .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6)) DashboardRecentWorks.Add(new(item));
+        var recent = showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
+            .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6).ToArray();
+        for (var index = 0; index < recent.Length; index++)
+            DashboardRecentWorks.Add(new(recent[index], index + 1, isLast: index == recent.Length - 1));
         var hasRecentWorks = DashboardRecentWorks.Count > 0;
         RecentWorkPicker.Visibility = hasRecentWorks ? Visibility.Visible : Visibility.Collapsed;
         DashboardRecentEmptyState.Visibility = hasRecentWorks ? Visibility.Collapsed : Visibility.Visible;
         _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
         UpdateAuthorScore();
         DashboardTopAuthors.Clear();
-        foreach (var item in AuthorCard.CreateCloud(showcase.TopAuthors)) DashboardTopAuthors.Add(item);
+        foreach (var item in AuthorCard.CreateShelf(showcase.TopAuthors)) DashboardTopAuthors.Add(item);
         DashboardBookRanking.Visibility = DashboardTopBooks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DashboardScreenRanking.Visibility = DashboardTopScreens.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DashboardAuthorRanking.Visibility = DashboardTopAuthors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -63,55 +68,120 @@ public partial class DashboardView : UserControl
 
     private void UpdateRankingColumns()
     {
-        var count = DashboardColumns.Children.OfType<UIElement>().Count(panel => panel.Visibility == Visibility.Visible);
-        DashboardColumns.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        DashboardColumns.Columns = count > 1 && DashboardColumns.ActualWidth >= count * 260 ? count : 1;
+        var panels = DashboardColumns.Children.OfType<Border>().Where(panel => panel.Visibility == Visibility.Visible).ToArray();
+        var sideBySide = panels.Length > 1 && DashboardColumns.ActualWidth >= panels.Length * 260;
+        DashboardColumns.Visibility = panels.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        DashboardColumns.Columns = sideBySide ? panels.Length : 1;
+        for (var index = 0; index < panels.Length; index++)
+        {
+            var panel = panels[index];
+            var followedByPanel = index < panels.Length - 1;
+            panel.Margin = sideBySide
+                ? new Thickness(index == 0 ? 0 : 6, 0, followedByPanel ? 6 : 0, 0)
+                : new Thickness(0, 0, 0, followedByPanel ? 12 : 0);
+        }
     }
 
-    private void AuthorWord_StateChanged(object sender, RoutedEventArgs e)
+    private void AuthorSpine_StateChanged(object sender, RoutedEventArgs e)
     {
-        if (sender is not FrameworkElement word) return;
+        if (sender is not FrameworkElement spine) return;
         if (e.RoutedEvent == Mouse.MouseEnterEvent)
         {
-            _hoveredAuthor = word;
+            _hoveredAuthor = spine;
             _preferKeyboardAuthor = false;
         }
-        else if (e.RoutedEvent == Mouse.MouseLeaveEvent && _hoveredAuthor == word) _hoveredAuthor = null;
+        else if (e.RoutedEvent == Mouse.MouseLeaveEvent && _hoveredAuthor == spine) _hoveredAuthor = null;
         else if (e.RoutedEvent == Keyboard.GotKeyboardFocusEvent)
         {
-            _focusedAuthor = word;
+            _focusedAuthor = spine;
             _preferKeyboardAuthor = true;
         }
-        else if (e.RoutedEvent == Keyboard.LostKeyboardFocusEvent && _focusedAuthor == word) _focusedAuthor = null;
-        if (_dismissedAuthor == word && (e.RoutedEvent == Mouse.MouseEnterEvent || e.RoutedEvent == Keyboard.GotKeyboardFocusEvent))
+        else if (e.RoutedEvent == Keyboard.LostKeyboardFocusEvent && _focusedAuthor == spine) _focusedAuthor = null;
+        if (_dismissedAuthor == spine && (e.RoutedEvent == Mouse.MouseEnterEvent || e.RoutedEvent == Keyboard.GotKeyboardFocusEvent))
             _dismissedAuthor = null;
         UpdateAuthorScore();
     }
 
     private void UpdateAuthorScore()
     {
-        var word = ActiveAuthor;
-        var card = word != _dismissedAuthor && word is { IsVisible: true, DataContext: AuthorCard author } ? author : null;
-        AuthorCloudScore.Text = card?.ScoreSummary ?? string.Empty;
-        AuthorCloudScore.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
+        var spine = ActiveAuthor;
+        var active = spine != _dismissedAuthor && spine is { IsVisible: true, DataContext: AuthorCard } ? spine : null;
+        var card = active?.DataContext as AuthorCard;
+        AuthorSpotlightScore.Text = card?.SpotlightSummary ?? string.Empty;
+        AuthorSpotlightScore.Visibility = card is null ? Visibility.Collapsed : Visibility.Visible;
+        UpdateAuthorSpotlight(active);
     }
-    private void AuthorWord_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+
+    private void UpdateAuthorSpotlight(FrameworkElement? activeSpine)
     {
-        if (e.NewValue is not false || sender is not FrameworkElement word) return;
-        if (_hoveredAuthor == word) _hoveredAuthor = null;
-        if (_focusedAuthor == word) _focusedAuthor = null;
-        if (_dismissedAuthor == word) _dismissedAuthor = null;
+        var animate = SystemParameters.ClientAreaAnimation;
+        var duration = new Duration(TimeSpan.FromMilliseconds(140));
+        for (var index = 0; index < AuthorShelf.Items.Count; index++)
+        {
+            if (AuthorShelf.ItemContainerGenerator.ContainerFromIndex(index) is not DependencyObject container)
+                continue;
+            var spine = VisualTreeSearch.Find<Border>(container, border => border.Name == "AuthorSpine");
+            if (spine?.Child is not Border surface) continue;
+            var isActive = ReferenceEquals(spine, activeSpine);
+            var targetOpacity = activeSpine is null || isActive ? 1.0 : 0.72;
+            var targetLift = isActive ? -6.0 : 0.0;
+            if (surface.RenderTransform is not TranslateTransform translate || translate.IsFrozen)
+            {
+                translate = new TranslateTransform();
+                surface.RenderTransform = translate;
+            }
+            if (!animate)
+            {
+                surface.BeginAnimation(OpacityProperty, null);
+                surface.Opacity = targetOpacity;
+                translate.BeginAnimation(TranslateTransform.YProperty, null);
+                translate.Y = targetLift;
+            }
+            else
+            {
+                surface.BeginAnimation(OpacityProperty, new DoubleAnimation(targetOpacity, duration)
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
+                translate.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(targetLift, duration)
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                });
+            }
+        }
+    }
+    private void AuthorSpine_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is not false || sender is not FrameworkElement spine) return;
+        if (_hoveredAuthor == spine) _hoveredAuthor = null;
+        if (_focusedAuthor == spine) _focusedAuthor = null;
+        if (_dismissedAuthor == spine) _dismissedAuthor = null;
         UpdateAuthorScore();
     }
-    private void AuthorWord_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void AuthorSpine_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && ActiveAuthor is { } word && word != _dismissedAuthor)
+        if (e.Key == Key.Escape && ActiveAuthor is { } spine && spine != _dismissedAuthor)
         {
-            _dismissedAuthor = word;
+            _dismissedAuthor = spine;
             UpdateAuthorScore();
+            e.Handled = true;
+            return;
+        }
+        if ((e.Key is Key.Enter or Key.Space) && sender is FrameworkElement { DataContext: AuthorCard card })
+        {
+            AuthorRequested?.Invoke(card.Author);
             e.Handled = true;
         }
     }
+    private void AuthorSpine_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AuthorCard card })
+        {
+            AuthorRequested?.Invoke(card.Author);
+            e.Handled = true;
+        }
+    }
+    private void DashboardAddWork_Click(object sender, RoutedEventArgs e) => AddWorkRequested?.Invoke();
     public void RememberPosition() => _returnOffset = DashboardScroll.VerticalOffset;
     public void RestorePosition(string workId)
     {
@@ -130,17 +200,11 @@ public partial class DashboardView : UserControl
     {
         UpdateDensity();
     }
-    private void DashboardRecentSection_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        _shelfWidth = e.NewSize.Width;
-        UpdateDensity();
-    }
     private void UpdateDensity()
     {
-        var availableWidth = ActualWidth > 0 ? ActualWidth : _shelfWidth + 56;
-        var compact = ActualHeight is > 0 and < 600 || availableWidth is > 0 and < 996;
+        var compact = ActualHeight is > 0 and < 600 || ActualWidth is > 0 and < 996;
         Tag = compact ? "Compact" : "Regular";
-        DashboardContent.Margin = compact ? new Thickness(24, 4, 24, 12) : new Thickness(28, 12, 28, 20);
-        BookHeading.Margin = ScreenHeading.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 10);
+        DashboardContent.Margin = compact ? new Thickness(28, 8, 28, 12) : new Thickness(28, 14, 28, 20);
+        BookHeading.Margin = ScreenHeading.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 9);
     }
 }

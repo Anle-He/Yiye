@@ -1,7 +1,7 @@
 using System.Windows;
-using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
 
@@ -22,8 +22,8 @@ public partial class AddExperienceWindow : Window
         Loaded += (_, _) =>
         {
             var area = SystemParameters.WorkArea;
-            Width = Math.Min(920, Math.Max(MinWidth, (Owner?.ActualWidth ?? area.Width) - 40));
-            Height = Math.Min(650, Math.Max(MinHeight, (Owner?.ActualHeight ?? area.Height) - 40));
+            Width = Math.Min(824, Math.Max(MinWidth, (Owner?.ActualWidth ?? area.Width) - 40));
+            Height = Math.Min(525, Math.Max(MinHeight, (Owner?.ActualHeight ?? area.Height) - 40));
             MaxWidth = Math.Max(MinWidth, area.Width);
             MaxHeight = Math.Max(MinHeight, area.Height);
         };
@@ -32,17 +32,12 @@ public partial class AddExperienceWindow : Window
             ? (kind == "book" ? "编辑本次阅读" : "编辑本次观看")
             : (kind == "book" ? "记一次阅读" : "记一次观看");
         EndDateLabel.Text = kind == "book" ? "读完日期" : "看完日期";
-        PopulateRatingBox(AllureBox, RatingScale.AllureMaximum);
-        foreach (var box in new[] { ImmersionBox, RationalityBox, IlluminationBox })
-        {
-            PopulateRatingBox(box, RatingScale.DimensionMaximum);
-        }
         CompletedOnPicker.SelectedDate = existing?.CompletedOn?.ToDateTime(TimeOnly.MinValue) ?? DateTime.Today;
         NotesBox.Text = existing?.Notes ?? string.Empty;
-        SetRating(AllureBox, existing?.Allure);
-        SetRating(ImmersionBox, existing?.Immersion);
-        SetRating(RationalityBox, existing?.Rationality);
-        SetRating(IlluminationBox, existing?.Illumination);
+        InitializeRating(AllureWheel, RatingScale.AllureMaximum, existing?.Allure);
+        InitializeRating(ImmersionWheel, RatingScale.DimensionMaximum, existing?.Immersion);
+        InitializeRating(RationalityWheel, RatingScale.DimensionMaximum, existing?.Rationality);
+        InitializeRating(IlluminationWheel, RatingScale.DimensionMaximum, existing?.Illumination);
         DeleteButton.Visibility = existing is not null ? Visibility.Visible : Visibility.Collapsed;
         if (existing is not null && !editingCompleted)
         {
@@ -57,15 +52,22 @@ public partial class AddExperienceWindow : Window
 
     private void Form_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var wide = e.NewSize.Width >= 760;
-        CompletionPanel.ColumnDefinitions[1].Width = new GridLength(wide ? 32 : 0);
+        var wide = e.NewSize.Width >= 680;
+        CompletionPanel.ColumnDefinitions[1].Width = new GridLength(wide ? 24 : 0);
         CompletionPanel.ColumnDefinitions[2].Width = wide ? new GridLength(1.1, GridUnitType.Star) : new GridLength(0);
         Grid.SetColumn(RatingSection, wide ? 2 : 0);
         Grid.SetRow(RatingSection, wide ? 0 : 1);
         Grid.SetRowSpan(RatingSection, wide ? 3 : 1);
         Grid.SetRow(NotesSection, wide ? 1 : 2);
         Grid.SetRow(HistoricalProgressPanel, wide ? 2 : 3);
-        RatingSection.Margin = wide ? new Thickness() : new Thickness(0, 24, 0, 0);
+        RatingSection.Margin = wide ? new Thickness() : new Thickness(0, 18, 0, 0);
+    }
+
+    private void Date_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (DateError is not null && CompletedOnPicker.SelectedDate is { } date &&
+            (_existing?.StartedOn is not { } start || DateOnly.FromDateTime(date) >= start))
+            DateError.Visibility = Visibility.Collapsed;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
@@ -96,10 +98,10 @@ public partial class AddExperienceWindow : Window
             WorkId = _workId,
             StartedOn = startedOn,
             CompletedOn = completedOn,
-            Allure = GetRating(AllureBox),
-            Immersion = GetRating(ImmersionBox),
-            Rationality = GetRating(RationalityBox),
-            Illumination = GetRating(IlluminationBox),
+            Allure = AllureWheel.Score,
+            Immersion = ImmersionWheel.Score,
+            Rationality = RationalityWheel.Score,
+            Illumination = IlluminationWheel.Score,
             Notes = !string.IsNullOrWhiteSpace(NotesBox.Text) ? NotesBox.Text.Trim() : null,
             CreatedAt = _existing?.CreatedAt ?? now,
             UpdatedAt = now
@@ -131,44 +133,24 @@ public partial class AddExperienceWindow : Window
         DialogResult = true;
     }
 
-    private void Rating_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Rating_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (RankPreview is null)
-        {
-            return;
-        }
-        var rank = RatingScale.Calculate(GetRating(AllureBox), GetRating(ImmersionBox), GetRating(RationalityBox), GetRating(IlluminationBox));
-        RankPreview.Text = rank is null ? string.Empty : $"{rank:0.0} / {RatingScale.RankMaximum:0.0}";
+        if (RankPreview is null || IlluminationWheel is null) return;
+        var rank = RatingScale.Calculate(AllureWheel.Score, ImmersionWheel.Score, RationalityWheel.Score, IlluminationWheel.Score);
+        var rated = (AllureWheel.Score.HasValue ? 1 : 0) + (ImmersionWheel.Score.HasValue ? 1 : 0)
+            + (RationalityWheel.Score.HasValue ? 1 : 0) + (IlluminationWheel.Score.HasValue ? 1 : 0);
+        var preview = rank is { } total ? $"{total:0.0} / {RatingScale.RankMaximum:0.0}"
+            : rated > 0 ? $"已评 {rated}/4 项" : "未评分";
+        if (RankPreview.Text == preview) return;
+        RankPreview.Text = preview;
+        UIElementAutomationPeer.FromElement(RankPreview)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private static void RatingBox_Loaded(object sender, RoutedEventArgs e)
+    private static void InitializeRating(RatingWheel wheel, int maximum, int? score)
     {
-        if (sender is not ComboBox box) return;
-        box.ApplyTemplate();
-        if (box.Template.FindName("ToggleButton", box) is ToggleButton toggle)
-        {
-            // Finish the opening click before the popup can receive a mouse release.
-            toggle.ClickMode = ClickMode.Release;
-        }
+        wheel.Maximum = maximum;
+        wheel.Value = score is >= RatingScale.Minimum && score <= maximum ? score.Value : 0;
     }
-
-    private static void PopulateRatingBox(ComboBox box, int maximum)
-    {
-        box.Loaded += RatingBox_Loaded;
-        var emptyOption = new ComboBoxItem { Content = "—" };
-        AutomationProperties.SetName(emptyOption, "未评分");
-        box.Items.Add(emptyOption);
-        for (var score = RatingScale.Minimum; score <= maximum; score++)
-        {
-            box.Items.Add(new ComboBoxItem { Content = score.ToString(), Tag = score.ToString() });
-        }
-        box.SelectedIndex = 0;
-    }
-
-    private static int? GetRating(ComboBox box) =>
-        box.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var score) ? score : null;
-
-    private static void SetRating(ComboBox box, int? score) => box.SelectedIndex = score ?? 0;
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 }

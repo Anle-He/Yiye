@@ -8,12 +8,7 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
 {
     private readonly WorkRepository _works = new(database);
 
-    public Task<WorkThoughts?> GetWorkThoughtsAsync(string workId) => ReadWorkThoughtsAsync(workId, null, 0);
-
-    public Task<WorkThoughts?> GetRecentWorkThoughtsAsync(string workId, int limit, int offset) =>
-        ReadWorkThoughtsAsync(workId, limit, offset);
-
-    private async Task<WorkThoughts?> ReadWorkThoughtsAsync(string workId, int? recentLimit, int offset)
+    public async Task<WorkThoughts?> GetWorkThoughtsAsync(string workId)
     {
         var work = await _works.GetWorkAsync(workId);
         if (work is null) return null;
@@ -25,15 +20,12 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
         var origin = await originCommand.ExecuteScalarAsync() as string;
 
         var notesCommand = connection.CreateCommand();
-        var order = recentLimit.HasValue ? "logged_on DESC, created_at DESC, id DESC" : "logged_on, created_at, id";
-        notesCommand.CommandText = $"""
+        notesCommand.CommandText = """
             SELECT id, work_id, content, location, logged_on, created_at, updated_at
             FROM thought_notes WHERE work_id = $workId
-            ORDER BY {order}
-            LIMIT $limit OFFSET $offset;
+            ORDER BY logged_on, created_at, id;
             """;
         notesCommand.Parameters.AddWithValue("$workId", workId);
-        BindPage(notesCommand, recentLimit, offset);
         var notes = new List<ThoughtNote>();
         await using var reader = await notesCommand.ExecuteReaderAsync();
         while (await reader.ReadAsync()) notes.Add(ReadNote(reader));

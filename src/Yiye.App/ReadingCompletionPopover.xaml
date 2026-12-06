@@ -1,0 +1,86 @@
+<UserControl x:Class="Yiye.ReadingCompletionPopover"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Yiye.Controls"
+             xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+             Width="400" Height="400" FontSize="14" UseLayoutRounding="True"
+             AutomationProperties.Name="记一次阅读">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/RatingWheelTheme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <SolidColorBrush x:Key="DialRimBrush" Color="#D9C7B3" />
+            <SolidColorBrush x:Key="DialRingBrush" Color="#E5D6C5" />
+            <RadialGradientBrush x:Key="DialPaperBrush" GradientOrigin="0.42,0.35" Center="0.48,0.44" RadiusX="0.68" RadiusY="0.68">
+                <GradientStop Color="#FFFCF5" Offset="0.25" />
+                <GradientStop Color="#F2E6D8" Offset="1" />
+            </RadialGradientBrush>
+            <Style x:Key="DialDimensionLabel" TargetType="TextBlock" BasedOn="{StaticResource ExperienceDimensionLabel}">
+                <Setter Property="FontSize" Value="24" />
+                <Setter Property="LineHeight" Value="30" />
+                <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+                <Setter Property="Margin" Value="0,0,0,1" />
+                <Setter Property="HorizontalAlignment" Value="Center" />
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Viewbox Stretch="Uniform">
+        <Grid x:Name="PopoverSurface" Width="456" Height="456"
+              KeyboardNavigation.TabNavigation="Cycle" RenderOptions.ClearTypeHint="Enabled">
+            <Grid.RenderTransform><TranslateTransform x:Name="PopoverOffset" /></Grid.RenderTransform>
+
+            <Ellipse Fill="{StaticResource SurfaceBrush}" IsHitTestVisible="False">
+                <Ellipse.Effect><DropShadowEffect Color="#4D3228" BlurRadius="28" Direction="270" ShadowDepth="6" Opacity="0.26" /></Ellipse.Effect>
+            </Ellipse>
+            <Ellipse Fill="{StaticResource DialPaperBrush}" Stroke="{StaticResource DialRimBrush}" />
+            <Ellipse Margin="8" Stroke="{StaticResource SurfaceBrush}" IsHitTestVisible="False" />
+            <Ellipse Margin="18" Stroke="{StaticResource DialRingBrush}" IsHitTestVisible="False" />
+            <Path Data="M 228,9 V 17 M 228,439 V 447 M 9,228 H 17 M 439,228 H 447 M 73,73 L 79,79 M 377,377 L 383,383 M 73,383 L 79,377 M 377,79 L 383,73"
+                  Stroke="{StaticResource DialRimBrush}" StrokeThickness="1" IsHitTestVisible="False" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,38,0,0">
+                <TextBlock Text="读完日期" Foreground="{StaticResource MutedStrongBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <DatePicker x:Name="CompletedOnPicker" Width="130" Height="34" KeyboardNavigation.TabIndex="0"
+                            SelectedDateChanged="Date_Changed" DateValidationError="Date_Invalid"
+                            AutomationProperties.Name="读完日期" AutomationProperties.IsRequiredForForm="True" />
+            </StackPanel>
+            <Button x:Name="CancelButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,58,76,0"
+                    Style="{StaticResource QuietIconButton}" Width="30" Height="30"
+                    KeyboardNavigation.TabIndex="6" Click="Cancel_Click" AutomationProperties.Name="关闭阅读记录" ToolTip="关闭（Esc）">
+                <md:PackIcon Kind="Close" Width="15" Height="15" />
+            </Button>
+            <TextBlock x:Name="DateError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"
+                       VerticalAlignment="Top" Margin="0,73,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock x:Name="SaveError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"
+                       VerticalAlignment="Top" Margin="0,73,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+
+            <StackPanel x:Name="RatingStatus" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Margin="0,12,0,0" Visibility="Collapsed" IsHitTestVisible="False">
+                <TextBlock x:Name="RatingTitle" FontSize="18" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="RatingSummaryLabel" Text="综合评分" FontSize="12" Foreground="{StaticResource MutedStrongBrush}"
+                           HorizontalAlignment="Center" Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <StackPanel Width="113" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,91,0,0">
+                <TextBlock Style="{StaticResource DialDimensionLabel}"><Run Text="All" FontSize="29" Foreground="{StaticResource AccentBrush}" /><Run Text="ure" /></TextBlock>
+                <controls:RatingWheel x:Name="AllureWheel" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="1" AutomationProperties.Name="Allure" />
+            </StackPanel>
+            <StackPanel Width="113" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,160,36,0">
+                <TextBlock Style="{StaticResource DialDimensionLabel}"><Run Text="Imm" FontSize="29" Foreground="{StaticResource AccentBrush}" /><Run Text="ersion" /></TextBlock>
+                <controls:RatingWheel x:Name="ImmersionWheel" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="2" AutomationProperties.Name="Immersion" />
+            </StackPanel>
+            <StackPanel Width="113" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,269,0,0">
+                <TextBlock Style="{StaticResource DialDimensionLabel}"><Run Text="Rat" FontSize="29" Foreground="{StaticResource AccentBrush}" /><Run Text="ionality" /></TextBlock>
+                <controls:RatingWheel x:Name="RationalityWheel" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="3" AutomationProperties.Name="Rationality" />
+            </StackPanel>
+            <StackPanel Width="113" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="36,160,0,0">
+                <TextBlock Style="{StaticResource DialDimensionLabel}"><Run Text="Ill" FontSize="29" Foreground="{StaticResource AccentBrush}" /><Run Text="umination" /></TextBlock>
+                <controls:RatingWheel x:Name="IlluminationWheel" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="4" AutomationProperties.Name="Illumination" />
+            </StackPanel>
+            <Button x:Name="SaveRatingButton" Content="保存记录" Style="{StaticResource PrimaryButton}"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,394,0,0" Width="104" Height="34"
+                    KeyboardNavigation.TabIndex="5" Click="Save_Click" md:ButtonAssist.CornerRadius="17" />
+        </Grid>
+    </Viewbox>
+</UserControl>

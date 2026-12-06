@@ -30,12 +30,12 @@ public sealed class CoverImageConverter : IValueConverter
         return Load(path, decodePixelWidth);
     }
 
-    internal static async Task<ImageSource?> LoadShelfAsync(string path, CancellationToken cancellationToken)
+    internal static async Task<ImageSource?> LoadShelfAsync(string path, int decodePixelWidth, CancellationToken cancellationToken)
     {
         await ShelfDecoders.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Load(path, ShelfDecodePixelWidth), cancellationToken).ConfigureAwait(false);
+            return await Task.Run(() => Load(path, decodePixelWidth), cancellationToken).ConfigureAwait(false);
         }
         finally
         {

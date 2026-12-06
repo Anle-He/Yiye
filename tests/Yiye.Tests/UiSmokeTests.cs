@@ -1,8 +1,12 @@
 using Yiye.Operations;
 using Yiye.Presentation;
+using Yiye.Behaviors;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -21,6 +25,7 @@ public sealed class UiSmokeTests
     public async Task CoreWindowInteractionsAndAdaptiveLayoutsPreserveLibraryBehavior()
     {
         await using var context = await TempDatabase.CreateAsync();
+        await using var coverContext = await TempDatabase.CreateAsync();
         Exception? failure = null;
         var thread = new Thread(() =>
         {
@@ -34,15 +39,14 @@ public sealed class UiSmokeTests
                 layoutEncoder.Frames.Add(BitmapFrame.Create(BitmapSource.Create(2, 3, 96, 96,
                     PixelFormats.Bgr24, null, Enumerable.Repeat((byte)120, 18).ToArray(), 6)));
                 using (var output = File.Create(layoutCover)) layoutEncoder.Save(output);
+                AssertInlineCoverChange(coverContext, layoutCover);
                 AssertExperienceRatingTemplate(mainWindow);
                 AssertDashboardLayout(mainWindow, layoutCover);
                 AssertDetailLayout(context, layoutCover);
                 AssertLibraryLayout(context, layoutCover);
                 AssertMonthFiltering();
                 var addWork = new AddWorkWindow();
-                var addExperience = new AddExperienceWindow("ui-test", "book");
-                var allureBox = Assert.IsType<ComboBox>(addExperience.FindName("AllureBox"));
-                Assert.Equal(4, allureBox.Items.Count);
+                var addExperience = new AddExperienceWindow("ui-test", "screen");
                 var completedOn = Assert.IsType<DatePicker>(addExperience.FindName("CompletedOnPicker"));
                 Assert.NotNull(completedOn.SelectedDate);
                 var dateError = Assert.IsType<TextBlock>(addExperience.FindName("DateError"));
@@ -58,10 +62,11 @@ public sealed class UiSmokeTests
                 {
                     WorkId = "ui-test",
                     CompletedOn = new DateOnly(2026, 8, 29),
-                    Illumination = 4
+                    Illumination = 4,
+                    Notes = "保留原记录的感想"
                 });
                 Assert.Equal(Visibility.Visible, Assert.IsAssignableFrom<Button>(editExperience.FindName("DeleteButton")).Visibility);
-                AssertRatingSelectionIsSaved(editExperience, editing: true);
+                AssertEditedRatingsAreSaved(editExperience);
                 editExperience.Close();
 
                 var covers = new ManageCoversWindow(context.Covers, new Yiye.Models.MediaWork
@@ -79,8 +84,6 @@ public sealed class UiSmokeTests
 
                 SnapshotWindow(addWork, "add-work.png");
                 SnapshotWindow(addExperience, "add-experience.png");
-                completedOn.SelectedDate = new DateTime(2026, 10, 1);
-                AssertRatingSelectionIsSaved(addExperience, editing: false);
 
                 AssertExplicitWorkSelection(context);
                 AssertCoverLoadFailure(context, application);
@@ -89,6 +92,7 @@ public sealed class UiSmokeTests
                 AssertThoughtsFlow(context);
                 AssertFirstUseAndThoughtEditing();
                 AssertThoughtsReturnPositions(context);
+                AssertHistoricalCompletionAndMonthTransition();
 
                 addExperience.Close();
                 addWork.Close();
@@ -110,6 +114,80 @@ public sealed class UiSmokeTests
         }
     }
 
+    private static void AssertInlineCoverChange(TempDatabase context, string coverPath)
+    {
+        var library = new LibraryApplication(context.Database);
+        var work = new MediaWork { Title = "换封面交互检查", Kind = "book" };
+        library.AddWorkAsync(work).GetAwaiter().GetResult();
+        Task.Run(() => library.Covers.AddCoversAsync(work.Id, [coverPath, coverPath])).GetAwaiter().GetResult();
+        library.SaveCompletionAsync(new MediaExperience { WorkId = work.Id, CompletedOn = new DateOnly(2026, 1, 1) },
+            editing: false).GetAwaiter().GetResult();
+        var covers = library.Covers.GetCoversAsync(work.Id).GetAwaiter().GetResult();
+        var window = new MainWindow(library);
+        try
+        {
+            window.InitializeLibraryAsync().GetAwaiter().GetResult();
+            window.Show();
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            window.UpdateLayout();
+            var toggle = (ToggleButton)window.DetailView.FindName("ChangeCoverToggle");
+            var panel = (Border)window.DetailView.FindName("CoverPickerPanel");
+            var picker = (ItemsControl)window.DetailView.FindName("CoverChoices");
+            Assert.True(toggle.IsVisible);
+            Assert.False(panel.IsVisible);
+            toggle.IsChecked = true;
+            window.UpdateLayout();
+            Assert.True(panel.IsVisible);
+            var choices = Descendants(picker).OfType<Button>().ToArray();
+            Assert.Equal(2, choices.Length);
+            var coverPlate = (FrameworkElement)window.DetailView.FindName("CoverPlate");
+            var compactPickerWidth = panel.ActualWidth;
+            var coverLeft = window.DetailView.CoverAnchor!.TranslatePoint(new Point(), coverPlate).X;
+            Assert.InRange(Math.Abs(panel.TranslatePoint(new Point(), coverPlate).X - coverLeft), 0, 2);
+            Assert.InRange(compactPickerWidth, 1, coverPlate.ActualWidth / 2);
+            var originalRecord = window.DetailView.CompletedExperiences.Single();
+            var originalImage = window.DetailView.CoverImageSource;
+            ClickVisible(choices[1]);
+            DrainDispatcher(window.Dispatcher);
+            Assert.True(panel.IsVisible);
+            Assert.Same(choices[1], Descendants(picker).OfType<Button>().Last());
+            Assert.Same(originalRecord, window.DetailView.CompletedExperiences.Single());
+            Assert.NotSame(originalImage, window.DetailView.CoverImageSource);
+            Assert.Equal(covers[1].FilePath, window.DetailView.Work!.PrimaryCoverPath);
+            Assert.Equal(covers[1].Id, library.Covers.GetCoversAsync(work.Id).GetAwaiter().GetResult()[0].Id);
+            Assert.Equal("封面 2（主封面）", System.Windows.Automation.AutomationProperties.GetName(choices[1]));
+            window.GoBack();
+            window.UpdateLayout();
+            var recent = Assert.Single(Descendants(window.HomeView).OfType<Image>(),
+                image => image.Name == "RecentCoverImage" && image.DataContext is ShowcaseCard card && card.WorkId == work.Id);
+            Assert.Equal(covers[1].FilePath, ShelfCoverLoading.GetPath(recent));
+            WaitForCoverRequests([recent]);
+            var dashboardCover = CoverMotion.Find(window.HomeView, work.Id);
+            Assert.NotNull(dashboardCover);
+            Assert.Equal(covers[1].FilePath, Assert.IsType<ShowcaseCard>(dashboardCover.DataContext).PrimaryCoverPath);
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            Assert.Equal(covers[1].FilePath, window.DetailView.Work!.PrimaryCoverPath);
+            Assert.False(panel.IsVisible);
+
+            var manyCovers = Enumerable.Range(0, 20).Select(index => new WorkCover
+            {
+                WorkId = work.Id,
+                FileName = covers[1].FileName,
+                FilePath = covers[1].FilePath,
+                SortOrder = index
+            }).ToArray();
+            window.DetailView.RenderCovers(window.DetailView.Work, manyCovers);
+            toggle.IsChecked = true;
+            window.UpdateLayout();
+            var wrappedChoices = Descendants(picker).OfType<Button>().ToArray();
+            Assert.Equal(20, wrappedChoices.Length);
+            Assert.InRange(panel.ActualWidth, compactPickerWidth + 1, coverPlate.ActualWidth);
+            Assert.True(wrappedChoices[^1].TranslatePoint(new Point(), picker).Y >
+                        wrappedChoices[0].TranslatePoint(new Point(), picker).Y);
+        }
+        finally { window.Close(); }
+    }
+
     private static void AssertThoughtsFlow(TempDatabase context)
     {
         var library = new LibraryApplication(context.Database);
@@ -124,12 +202,15 @@ public sealed class UiSmokeTests
             window.InitializeLibraryAsync().GetAwaiter().GetResult();
             window.Show();
             window.ShowThoughtsAsync().GetAwaiter().GetResult();
+            AssertSharedShell(window, "ThoughtsButton");
             Assert.Single(((ItemsControl)window.ThoughtsView.FindName("ThoughtList")).Items);
             window.OpenThoughtsAsync(work.Id).GetAwaiter().GetResult();
+            AssertSharedShell(window, "ThoughtsButton");
             Assert.Equal("返回思绪", ((Button)window.WorkThoughtsView.FindName("BackButton")).Content);
             ClickVisible((Button)window.WorkThoughtsView.FindName("WorkDetailButton"));
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(LibraryPageKind.Detail, window.CurrentPage);
+            AssertSharedShell(window, "ThoughtsButton");
             Assert.False(((Button)window.DetailView.FindName("OpenThoughtsButton")).IsVisible);
             window.GoBack();
             DrainDispatcher(window.Dispatcher);
@@ -185,6 +266,17 @@ public sealed class UiSmokeTests
         Assert.Equal(note.Id, dialog.Note.Id);
     }
 
+    private static void AssertSharedShell(MainWindow window, string selectedButton)
+    {
+        var divider = Assert.IsType<Border>(window.FindName("ShellToolbarDivider"));
+        var navigation = Assert.IsType<StackPanel>(window.FindName("ShellNavigation"));
+        var selected = Assert.IsType<Button>(window.FindName(selectedButton));
+        Assert.True(divider.IsVisible);
+        Assert.True(navigation.IsVisible);
+        Assert.Contains(selected, navigation.Children.OfType<Button>());
+        Assert.True(Selector.GetIsSelected(selected));
+    }
+
     private static void AssertFirstUseAndThoughtEditing()
     {
         var context = TempDatabase.CreateAsync().GetAwaiter().GetResult();
@@ -196,8 +288,10 @@ public sealed class UiSmokeTests
             window.Show();
             window.UpdateLayout();
             Assert.True(((FrameworkElement)window.HomeView.FindName("DashboardHero")).IsVisible);
-            ClickVisible((Button)window.FindName("SettingsButton"));
+            ClickVisible(Assert.Single(Descendants(window).OfType<Button>(), button =>
+                button.IsVisible && System.Windows.Automation.AutomationProperties.GetName(button) == "设置"));
             Assert.Equal(LibraryPageKind.Settings, window.CurrentPage);
+            AssertSharedShell(window, "SettingsButton");
             var settings = (FrameworkElement)window.FindName("SettingsPage");
             var mcp = Assert.IsType<CheckBox>(settings.FindName("McpEnabledCheckBox"));
             var background = Assert.IsType<CheckBox>(settings.FindName("McpBackgroundCheckBox"));
@@ -218,8 +312,6 @@ public sealed class UiSmokeTests
             Assert.False(access.IsEnabled);
             Assert.False(background.IsEnabled);
             ClickVisible((Button)window.FindName("HomeButton"));
-            Assert.Equal("GlobalAddWorkButton", Assert.Single(Descendants(window).OfType<Button>(),
-                button => button.IsVisible && (button.Name == "GlobalAddWorkButton" || Equals(button.Content, "添加作品"))).Name);
             InteractWithDialog<AddWorkWindow>(window, (Button)window.FindName("GlobalAddWorkButton"), dialog =>
             {
                 var title = (TextBox)dialog.FindName("TitleBox");
@@ -236,26 +328,134 @@ public sealed class UiSmokeTests
             Assert.Equal("初次使用的书", work.Title);
             Assert.Single(library.Works.GetWorksAsync().GetAwaiter().GetResult());
 
-            InteractWithDialog<AddExperienceWindow>(window, (Button)window.DetailView.FindName("PrimaryExperienceButton"), dialog =>
-            {
-                ((DatePicker)dialog.FindName("CompletedOnPicker")).SelectedDate = new DateTime(2026, 10, 2);
-                ((ComboBox)dialog.FindName("AllureBox")).SelectedIndex = 3;
-                ((TextBox)dialog.FindName("NotesBox")).Text = "先记下吸引力，其他评分稍后再补。";
-                ClickVisible((Button)dialog.FindName("SaveButton"));
-            });
+            var reading = Assert.IsType<ReadingCompletionPopover>(window.FindName("ReadingPopover"));
+            var completionAction = (Button)window.DetailView.FindName("PrimaryExperienceButton");
+            var readingDate = (DatePicker)reading.FindName("CompletedOnPicker");
+            var allure = (RatingWheel)reading.FindName("AllureWheel");
+            var saveReading = (Button)reading.FindName("SaveRatingButton");
+            var ratingTitle = (TextBlock)reading.FindName("RatingTitle");
+            var ratingStatus = (FrameworkElement)reading.FindName("RatingStatus");
+            var completionFeedback = (TextBlock)window.DetailView.FindName("CompletionFeedback");
+            ClickVisible(completionAction);
+            window.UpdateLayout();
+            DrainDispatcher(window.Dispatcher);
+            Assert.True(reading.IsVisible, "The reading composer should open inside the detail view.");
+            Assert.True(readingDate.IsVisible && allure.IsVisible && window.DetailView.IsVisible);
+            Assert.True(reading.IsKeyboardFocusWithin);
+            Assert.False(ratingStatus.IsVisible);
+            Assert.DoesNotContain(window.OwnedWindows.OfType<Window>(), owned => owned.IsVisible);
+            readingDate.SelectedDate = null;
+            allure.Value = 2;
+            Assert.False(ratingStatus.IsVisible);
+            ClickVisible(saveReading);
+            Assert.True(((TextBlock)reading.FindName("DateError")).IsVisible);
+            Assert.True(allure.IsVisible);
+            Assert.Equal(2, allure.Score);
+            Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
+
+            readingDate.SelectedDate = new DateTime(2026, 10, 1);
+            Assert.False(((TextBlock)reading.FindName("DateError")).IsVisible);
+            allure.Value = 1;
+            SettleAnimations();
+            SaveSnapshot(window, "reading-rating-one-dimension.png");
+
+            allure.Value = 0;
+            AssertRatingWheels(reading, existingIllumination: null);
+            Assert.True(ratingStatus.IsVisible);
+            Assert.Equal("2.3", ratingTitle.Text);
+            SettleAnimations();
+            AssertNoOverlap([
+                allure,
+                (RatingWheel)reading.FindName("ImmersionWheel"),
+                (RatingWheel)reading.FindName("RationalityWheel"),
+                (RatingWheel)reading.FindName("IlluminationWheel"),
+                ratingStatus
+            ], reading);
+            var digits = Assert.IsType<StackPanel>(allure.Template.FindName("PART_Digits", allure));
+            var selectedDigit = Assert.IsType<Border>(digits.Children[(int)allure.Value]);
+            var center = selectedDigit.TranslatePoint(new Point(0, selectedDigit.ActualHeight / 2), allure);
+            Assert.InRange(center.Y - allure.ActualHeight / 2, -1, 1);
+            SaveSnapshot(window, "reading-rating-popover.png");
+            Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
+            ClickVisible((Button)reading.FindName("CancelButton"));
+            Assert.False(reading.IsVisible);
+            Assert.Same(completionAction, Keyboard.FocusedElement);
+            Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
+
+            var originalSize = new Size(window.Width, window.Height);
+            window.Width = window.MinWidth;
+            window.Height = window.MinHeight;
+            window.UpdateLayout();
+            ClickVisible(completionAction);
+            SettleAnimations();
+            var overlayScroll = (ScrollViewer)window.FindName("ReadingOverlayScroll");
+            AssertScrollAccess(overlayScroll);
+            readingDate.BringIntoView();
+            window.UpdateLayout();
+            AssertWithin(readingDate, overlayScroll);
+            saveReading.BringIntoView();
+            window.UpdateLayout();
+            AssertWithin(saveReading, overlayScroll);
+            var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(saveReading), Environment.TickCount, Key.Escape)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            saveReading.RaiseEvent(escape);
+            Assert.True(escape.Handled);
+            Assert.False(reading.IsVisible);
+            Assert.Same(completionAction, Keyboard.FocusedElement);
+            Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
+            window.Width = originalSize.Width;
+            window.Height = originalSize.Height;
+            window.UpdateLayout();
+
+            ClickVisible(completionAction);
+            Assert.Null(allure.Score);
+            readingDate.SelectedDate = new DateTime(2026, 10, 2);
+            allure.Value = 3;
+            ClickVisible(saveReading);
+            DrainDispatcher(window.Dispatcher);
+            Assert.False(reading.IsVisible);
+            Assert.Same(completionAction, Keyboard.FocusedElement);
+            Assert.True(completionFeedback.IsVisible);
+            Assert.Equal("阅读记录已保存", completionFeedback.Text);
+            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(completionFeedback));
             var completion = Assert.Single(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
             Assert.Equal(3, completion.Allure);
             Assert.Null(completion.Immersion);
+            Assert.Null(completion.Rationality);
+            Assert.Null(completion.Illumination);
+            Assert.Equal(new DateOnly(2026, 10, 2), completion.CompletedOn);
             Assert.Null(completion.Rank);
+            Assert.Null(completion.Notes);
             Assert.Single(window.DetailView.CompletedExperiences);
             var latest = (ContentControl)window.DetailView.FindName("LatestCompletedRecord");
             var disclosure = Assert.Single(Descendants(latest).OfType<Expander>());
             Assert.False(disclosure.IsExpanded);
+            var thoughtsAction = (Button)window.DetailView.FindName("OpenThoughtsButton");
+            Assert.True(completionAction.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
+            Assert.Same(thoughtsAction, Keyboard.FocusedElement);
+            Assert.True(thoughtsAction.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
+            Assert.True(Keyboard.FocusedElement is ToggleButton && disclosure.IsKeyboardFocusWithin,
+                $"Tab from the thoughts action should reach the latest record header. Actual focus: {(Keyboard.FocusedElement as FrameworkElement)?.Name}.");
+            Assert.Contains(Descendants(disclosure).OfType<TextBlock>(), label => label.IsVisible && label.Text == "已评 1/4 项");
             Assert.DoesNotContain(Descendants(latest).OfType<Grid>(), grid => grid.Name == "DimensionScores" && grid.IsVisible);
             disclosure.IsExpanded = true;
             window.UpdateLayout();
             Assert.Contains(Descendants(latest).OfType<Grid>(), grid => grid.Name == "DimensionScores" && grid.IsVisible);
             SaveSnapshot(window, "first-use-partial-rating.png");
+
+            ClickVisible((Button)window.DetailView.FindName("PrimaryExperienceButton"));
+            Assert.False(completionFeedback.IsVisible);
+            readingDate.SelectedDate = new DateTime(2026, 10, 3);
+            Assert.Null(allure.Score);
+            ClickVisible(saveReading);
+            DrainDispatcher(window.Dispatcher);
+            var unrated = Assert.Single(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult(),
+                item => item.CompletedOn == new DateOnly(2026, 10, 3));
+            Assert.Null(unrated.Allure);
+            Assert.Null(unrated.Immersion);
+            Assert.Null(unrated.Rationality);
+            Assert.Null(unrated.Illumination);
+            Assert.Null(unrated.Rank);
 
             ClickVisible((Button)window.DetailView.FindName("BackButton"));
             Assert.Equal(LibraryPageKind.Home, window.CurrentPage);
@@ -417,8 +617,11 @@ public sealed class UiSmokeTests
             Assert.True(detailScroll.ScrollableHeight > 300);
             detailScroll.ScrollToVerticalOffset(300);
             window.UpdateLayout();
+            var thoughtsButton = (Button)window.DetailView.FindName("OpenThoughtsButton");
+            thoughtsButton.BringIntoView();
+            window.UpdateLayout();
             var detailOffset = detailScroll.VerticalOffset;
-            ClickVisible((Button)window.DetailView.FindName("OpenThoughtsButton"));
+            ClickVisible(thoughtsButton);
             DrainDispatcher(window.Dispatcher);
             ClickVisible((Button)window.WorkThoughtsView.FindName("BackButton"));
             DrainDispatcher(window.Dispatcher);
@@ -430,6 +633,77 @@ public sealed class UiSmokeTests
         finally { window.Close(); }
     }
 
+    private static void AssertHistoricalCompletionAndMonthTransition()
+    {
+        var context = TempDatabase.CreateAsync().GetAwaiter().GetResult();
+        var library = new LibraryApplication(context.Database);
+        var window = new MainWindow(library);
+        AddExperienceWindow? dialog = null;
+        try
+        {
+            var work = new MediaWork { Title = "history", Kind = "book" };
+            context.Works.AddWorkAsync(work).GetAwaiter().GetResult();
+            var active = new MediaExperience { WorkId = work.Id, StartedOn = new DateOnly(2026, 1, 1), Notes = "original note" };
+            var undated = new MediaExperience { WorkId = work.Id, Notes = "undated note" };
+            context.Experiences.AddExperienceAsync(active).GetAwaiter().GetResult();
+            context.Experiences.AddExperienceAsync(undated).GetAwaiter().GetResult();
+            context.SeedHistoricalProgressAsync(active.Id, new DateOnly(2026, 1, 2)).GetAwaiter().GetResult();
+            var progress = context.Experiences.GetHistoricalProgressAsync(active.Id).GetAwaiter().GetResult();
+
+            window.InitializeLibraryAsync().GetAwaiter().GetResult();
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            Assert.Equal(2, window.DetailView.UnfinishedExperiences.Count);
+            Assert.Empty(window.DetailView.CompletedExperiences);
+            Assert.Equal(Visibility.Visible, ((FrameworkElement)window.DetailView.FindName("UnfinishedHistory")).Visibility);
+
+            dialog = new AddExperienceWindow(work.Id, work.Kind, active, progress);
+            Assert.Equal(Visibility.Visible, ((FrameworkElement)dialog.FindName("DeleteButton")).Visibility);
+            Assert.Contains("2026-01-02", ((TextBlock)dialog.FindName("HistoricalProgressText")).Text);
+            Assert.Equal(active.Notes, ((TextBox)dialog.FindName("NotesBox")).Text);
+            ((DatePicker)dialog.FindName("CompletedOnPicker")).SelectedDate = new DateTime(2026, 1, 3);
+            Exception? dialogFailure = null;
+            dialog.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try { ((Button)dialog.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); }
+                catch (Exception exception) { dialogFailure = exception; dialog.Close(); }
+            }));
+            Assert.True(dialog.ShowDialog());
+            if (dialogFailure is not null) ExceptionDispatchInfo.Capture(dialogFailure).Throw();
+            var completed = Assert.IsType<MediaExperience>(dialog.Experience);
+            Assert.Equal(active.Id, completed.Id);
+            Assert.Equal(active.StartedOn, completed.StartedOn);
+            Assert.Equal(active.Notes, completed.Notes);
+            context.Experiences.UpdateExperienceAsync(completed).GetAwaiter().GetResult();
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            Assert.Equal(undated.Id, Assert.Single(window.DetailView.UnfinishedExperiences).Id);
+            Assert.Equal(active.Id, Assert.Single(window.DetailView.CompletedExperiences).Experience.Id);
+
+            var moving = new MediaWork { Title = "month transition", Kind = "book" };
+            window.ApplyChangeAsync(library.AddWorkAsync(moving).GetAwaiter().GetResult()).GetAwaiter().GetResult();
+            window.ApplyChangeAsync(library.SaveCompletionAsync(new MediaExperience
+            {
+                WorkId = moving.Id, CompletedOn = new DateOnly(2026, 9, 30)
+            }, editing: false).GetAwaiter().GetResult()).GetAwaiter().GetResult();
+            window.ShowLibrary();
+            window.LibraryView.OpenMonth("2026-09");
+            Assert.Equal(moving.Id, Assert.Single(window.LibraryView.ExpandedMonthWorks).Id);
+            window.ApplyChangeAsync(library.SaveCompletionAsync(new MediaExperience
+            {
+                WorkId = moving.Id, CompletedOn = new DateOnly(2026, 10, 1)
+            }, editing: false).GetAwaiter().GetResult()).GetAwaiter().GetResult();
+            Assert.DoesNotContain(window.LibraryView.LibraryMonths, month => month.Key == "2026-09");
+            Assert.Equal(moving.Id, Assert.Single(Assert.Single(window.LibraryView.LibraryMonths, month => month.Key == "2026-10").Works).Id);
+            Assert.Empty(window.LibraryView.ExpandedMonthWorks);
+            Assert.Null(window.LibraryView.Selection.ExpandedMonthKey);
+        }
+        finally
+        {
+            dialog?.Close();
+            window.Close();
+            context.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
     private static void ClickVisible(Button button)
     {
         button.BringIntoView();
@@ -438,10 +712,10 @@ public sealed class UiSmokeTests
         button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
-    private static void InteractWithDialog<TWindow>(MainWindow owner, Button opener, Action<TWindow> interact) where TWindow : Window =>
+    private static void InteractWithDialog<TWindow>(Window owner, Button opener, Action<TWindow> interact) where TWindow : Window =>
         InteractWithDialog(owner, () => ClickVisible(opener), interact);
 
-    private static void InteractWithDialog<TWindow>(MainWindow owner, Action open, Action<TWindow> interact) where TWindow : Window
+    private static void InteractWithDialog<TWindow>(Window owner, Action open, Action<TWindow> interact) where TWindow : Window
     {
         Exception? failure = null;
         var complete = false;
@@ -481,41 +755,15 @@ public sealed class UiSmokeTests
         if (failure is not null) ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
-    private static void AssertRatingSelectionIsSaved(AddExperienceWindow window, bool editing)
+    private static void AssertEditedRatingsAreSaved(AddExperienceWindow window)
     {
         Exception? failure = null;
         window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
         {
             try
             {
-                foreach (var (name, rating) in new[] { ("AllureBox", 3), ("ImmersionBox", 1), ("RationalityBox", 4), ("IlluminationBox", 2) })
-                {
-                    var box = Assert.IsType<ComboBox>(Find(window, name));
-                    box.BringIntoView();
-                    window.UpdateLayout();
-                    DrainDispatcher(window.Dispatcher);
-                    Assert.True(box.IsLoaded);
-                    Assert.True(box.Focus(), $"{name} must accept keyboard focus before input.");
-                    DrainDispatcher(window.Dispatcher);
-                    Assert.True(box.IsKeyboardFocusWithin);
-                    var expected = editing && name == "IlluminationBox" ? 4 : 0;
-                    Assert.Equal(expected, box.SelectedIndex);
-                    PressKey(box, Key.F4);
-                    Assert.True(box.IsDropDownOpen, $"F4 should open {name} without changing its rating.");
-                    Assert.Equal(expected, box.SelectedIndex);
-                    PressKey(box, Key.Home);
-                    for (var step = 0; step < rating; step++) PressKey(box, Key.Down);
-                    PressKey(box, Key.Enter);
-                    Assert.False(box.IsDropDownOpen);
-                    Assert.Equal(rating, box.SelectedIndex);
-                    DrainDispatcher(window.Dispatcher);
-                    Assert.True(box.Focus());
-                    PressKey(box, Key.F4);
-                    Assert.True(box.IsDropDownOpen);
-                    Assert.Equal(rating, box.SelectedIndex);
-                    PressKey(box, Key.Escape);
-                    Assert.False(box.IsDropDownOpen);
-                }
+                Assert.True(((TextBox)Find(window, "NotesBox")).IsVisible);
+                AssertRatingWheels(window, existingIllumination: 4);
                 Assert.Equal("2.3 / 3.9", ((TextBlock)Find(window, "RankPreview")).Text);
                 ((Button)Find(window, "SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             }
@@ -529,18 +777,46 @@ public sealed class UiSmokeTests
         Assert.Equal(1, experience.Immersion);
         Assert.Equal(4, experience.Rationality);
         Assert.Equal(2, experience.Illumination);
-        Assert.Equal(editing ? new DateOnly(2026, 8, 29) : new DateOnly(2026, 10, 1), experience.CompletedOn);
+        Assert.Equal("保留原记录的感想", experience.Notes);
+        Assert.Equal(new DateOnly(2026, 8, 29), experience.CompletedOn);
     }
 
-    private static void PressKey(ComboBox box, Key key)
+    private static void AssertRatingWheels(FrameworkElement surface, int? existingIllumination)
+    {
+        foreach (var (name, rating, maximum) in new[] { ("AllureWheel", 3, 3), ("ImmersionWheel", 1, 5), ("RationalityWheel", 4, 5), ("IlluminationWheel", 2, 5) })
+        {
+            var wheel = Assert.IsType<RatingWheel>(surface.FindName(name));
+            wheel.BringIntoView();
+            surface.UpdateLayout();
+            DrainDispatcher(surface.Dispatcher);
+            Assert.True(wheel.IsLoaded);
+            Assert.True(wheel.Focus(), $"{name} must accept keyboard focus before input.");
+            Assert.True(wheel.IsKeyboardFocusWithin);
+            Assert.Equal(name == "IlluminationWheel" ? existingIllumination : null, wheel.Score);
+            Assert.Equal(0, wheel.Minimum);
+            Assert.Equal(maximum, wheel.Maximum);
+            PressKey(wheel, Key.End);
+            PressKey(wheel, Key.Up);
+            Assert.Equal(maximum, wheel.Score);
+            PressKey(wheel, Key.Delete);
+            PressKey(wheel, Key.Down);
+            Assert.Null(wheel.Score);
+            var scrollStep = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+                { RoutedEvent = Mouse.MouseWheelEvent };
+            wheel.RaiseEvent(scrollStep);
+            Assert.True(scrollStep.Handled);
+            Assert.Equal(1, wheel.Score);
+            for (var step = 1; step < rating; step++) PressKey(wheel, Key.Up);
+            Assert.Equal(rating, wheel.Score);
+        }
+    }
+
+    private static void PressKey(RatingWheel wheel, Key key)
     {
         // Exercise WPF's keyboard handlers without requiring foreground desktop input.
-        var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(box), Environment.TickCount, key)
+        var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(wheel), Environment.TickCount, key)
         { RoutedEvent = Keyboard.KeyDownEvent };
-        box.RaiseEvent(input);
-        box.UpdateLayout();
-        // ComboBox queues popup focus and selection work; finish it before the next key.
-        DrainDispatcher(box.Dispatcher);
+        wheel.RaiseEvent(input);
     }
 
     private static void DrainDispatcher(Dispatcher dispatcher)
@@ -590,7 +866,7 @@ public sealed class UiSmokeTests
 
     private static void AssertNavigationAndAdaptiveLayout(TempDatabase context)
     {
-        var works = Enumerable.Range(1, 20).Select(index => new MediaWork
+        var works = Enumerable.Range(1, 32).Select(index => new MediaWork
             { Title = $"navigation-{index:00}", Kind = "book", Subtitle = index == 1 ? "康熙废储与正史虚构" : null,
               Author = index == 1 ? "孙立天" : null }).ToArray();
         foreach (var work in works)
@@ -693,7 +969,7 @@ public sealed class UiSmokeTests
         }
         finally { window.Close(); }
 
-        var dialog = new AddExperienceWindow(works[0].Id, "book");
+        var dialog = new AddExperienceWindow(works[0].Id, "book", new MediaExperience { WorkId = works[0].Id, CompletedOn = new DateOnly(2026, 9, 20) });
         try
         {
             dialog.Show(); dialog.Width = 920; dialog.Height = 650; dialog.UpdateLayout();
@@ -704,13 +980,13 @@ public sealed class UiSmokeTests
             var bounds = notes.TransformToAncestor(viewport).TransformBounds(new Rect(notes.RenderSize));
             Assert.True(bounds.Bottom <= viewport.ActualHeight + 1, $"Summary must be visible: bottom={bounds.Bottom}, viewport={viewport.ActualHeight}");
             ((TextBox)dialog.FindName("NotesBox")).Text = "保留这一次的总结";
-            ((ComboBox)dialog.FindName("AllureBox")).SelectedIndex = 3;
+            ((RatingWheel)dialog.FindName("AllureWheel")).Value = 3;
             SaveSnapshot(dialog, "completion-wide.png");
             dialog.Width = 580; dialog.Height = 600; dialog.UpdateLayout();
             Assert.Equal(0, Grid.GetColumn(rating));
             Assert.Equal(1, Grid.GetRow(rating));
             Assert.Equal("保留这一次的总结", ((TextBox)dialog.FindName("NotesBox")).Text);
-            Assert.Equal(3, ((ComboBox)dialog.FindName("AllureBox")).SelectedIndex);
+            Assert.Equal(3, ((RatingWheel)dialog.FindName("AllureWheel")).Score);
             Assert.True(((Button)dialog.FindName("SaveButton")).IsVisible);
             SaveSnapshot(dialog, "completion-narrow.png");
         }
@@ -893,7 +1169,9 @@ public sealed class UiSmokeTests
             });
             Assert.Equal("3", ((TextBlock)target.FindName("DashboardBookCountText")).Text);
             Assert.Equal("3", ((TextBlock)target.FindName("DashboardScreenCountText")).Text);
-            Assert.Equal(Visibility.Visible, ((Grid)target.FindName("DashboardCompletionRatio")).Visibility);
+            var statistics = (FrameworkElement)target.FindName("DashboardCollectionHeader");
+            Assert.Equal(Visibility.Visible, statistics.Visibility);
+            Assert.Equal($"书籍 {0.5:P0}  影视 {0.5:P0}", statistics.ToolTip);
         }
 
         // The isolated view verifies requests without routing synthetic IDs to a database.
@@ -926,13 +1204,68 @@ public sealed class UiSmokeTests
                 var work = Assert.IsType<ShowcaseCard>(button.Tag);
                 Assert.Equal(work.Title, button.ToolTip);
                 Assert.Equal(work.Title, System.Windows.Automation.AutomationProperties.GetName(button));
-                Assert.Empty(Descendants(button).OfType<TextBlock>());
-                Assert.Contains(Descendants(button).OfType<Image>(), image =>
-                    image.Source is not null && image.ActualWidth > 0 && image.ActualHeight > 0);
+                var title = Assert.Single(Descendants(button).OfType<TextBlock>(), text => text.Name == "RecentTitle");
+                Assert.Equal(work.Title, title.Text);
+                AssertWithin(title, button);
+                var date = Assert.Single(Descendants(button).OfType<TextBlock>(), text => text.Name == "RecentCompletionDate");
+                var completedOn = samples.Single(sample => sample.WorkId == work.WorkId).LatestCompletedOn;
+                Assert.Equal($"{completedOn.Month}月{completedOn.Day}日", date.Text);
+                AssertNoOverlap([title, date], button);
+                AssertWithin(date, button);
+                var image = Assert.Single(Descendants(button).OfType<Image>(), image => image.Name == "RecentCoverImage");
+                Assert.Equal(coverPath, ShelfCoverLoading.GetPath(image));
+                Assert.Null(image.Source);
+                Assert.True(ShelfCoverLoading.GetIsPending(image));
             }
+            var recentCovers = recentButtons.Select(button =>
+                Assert.Single(Descendants(button).OfType<Viewbox>(), cover => cover.Name == "RecentCoverSize")
+            ).Select(cover => cover.TransformToAncestor(recent).TransformBounds(new Rect(cover.RenderSize))).ToArray();
+            Assert.All(recentCovers.Skip(1), cover => Assert.True(recentCovers[0].Height > cover.Height));
+            FrameworkElement TimelinePart(Button button, string name) =>
+                Assert.Single(Descendants(button).OfType<FrameworkElement>(), element => element.Name == name);
+            Rect RecentBounds(FrameworkElement element) =>
+                element.TransformToAncestor(recent).TransformBounds(new Rect(element.RenderSize));
+            var dots = recentButtons.Select(button => RecentBounds(TimelinePart(button, "RecentTimelineDot"))).ToArray();
+            for (var index = 0; index < dots.Length; index++)
+            {
+                Assert.InRange(Math.Abs(dots[index].Left + dots[index].Width / 2 -
+                                        (recentCovers[index].Left + recentCovers[index].Width / 2)), 0, 1);
+                Assert.InRange(Math.Abs(dots[index].Top + dots[index].Height / 2 -
+                                        (dots[0].Top + dots[0].Height / 2)), 0, 1);
+                var before = TimelinePart(recentButtons[index], "RecentTimelineBefore");
+                var after = TimelinePart(recentButtons[index], "RecentTimelineAfter");
+                Assert.Equal(index == 0 ? Visibility.Hidden : Visibility.Visible, before.Visibility);
+                Assert.Equal(index == dots.Length - 1 ? Visibility.Hidden : Visibility.Visible, after.Visibility);
+                if (index + 1 < dots.Length)
+                {
+                    var nextBefore = TimelinePart(recentButtons[index + 1], "RecentTimelineBefore");
+                    Assert.InRange(Math.Abs(RecentBounds(after).Right - RecentBounds(nextBefore).Left), 0, 1);
+                }
+            }
+            var rightmostCover = recentCovers.MaxBy(cover => cover.Right);
+            var rightMargin = recent.ActualWidth - rightmostCover.Right;
+            Assert.True(rightMargin <= recentCovers[0].Left + rightmostCover.Width);
+            Assert.All(recentCovers.Skip(1), cover => Assert.InRange(cover.Bottom - recentCovers[0].Bottom, -1, 1));
             var groups = new[] { "DashboardBookRanking", "DashboardScreenRanking", "DashboardAuthorRanking" }
                 .Select(name => (FrameworkElement)view.FindName(name)).ToArray();
             AssertDashboardRankingLayout(panel, groups, sideBySide: width >= 780);
+            if (width >= 780)
+            {
+                Rect DashboardBounds(string name)
+                {
+                    var element = (FrameworkElement)view.FindName(name);
+                    return element.TransformToAncestor(panel).TransformBounds(new Rect(element.RenderSize));
+                }
+                var headingBounds = DashboardBounds("BookHeading");
+                var bookBounds = DashboardBounds("BookRanks");
+                foreach (var (otherHeading, otherContent) in new[] { ("ScreenHeading", "ScreenRanks"), ("AuthorHeadingPanel", "AuthorRankContent") })
+                {
+                    Assert.InRange(Math.Abs(DashboardBounds(otherHeading).Top - headingBounds.Top), 0, 1);
+                    var contentBounds = DashboardBounds(otherContent);
+                    Assert.InRange(Math.Abs(contentBounds.Top - bookBounds.Top), 0, 1);
+                    Assert.InRange(Math.Abs(contentBounds.Bottom - bookBounds.Bottom), 0, 1);
+                }
+            }
             foreach (var name in new[] { "DashboardBookRanking", "DashboardScreenRanking" })
             {
                 var ranking = (FrameworkElement)view.FindName(name);
@@ -943,10 +1276,12 @@ public sealed class UiSmokeTests
             }
             AssertDashboardRankingVisuals(view, checkTextBounds: width >= 850);
             Assert.Empty(Descendants(panel).OfType<Expander>());
-            var sections = new[] { "DashboardRecentSection", "DashboardCollectionHeader" }
-                .Select(name => (FrameworkElement)view.FindName(name)).ToArray();
-            Assert.All(sections, section => AssertWithin(section, panel));
-            AssertWithin(sections[1], sections[0]);
+            var shelf = (FrameworkElement)view.FindName("DashboardShelf");
+            var statistics = (FrameworkElement)view.FindName("DashboardCollectionHeader");
+            var heading = (FrameworkElement)view.FindName("RecentHeading");
+            AssertWithin(shelf, panel);
+            AssertWithin(statistics, shelf);
+            AssertNoOverlap([heading, statistics, recent], shelf);
             foreach (var button in Descendants(panel).OfType<Button>().Where(button => button.ActualHeight > 0 && button.Tag is ShowcaseCard))
             {
                 Assert.True(button.IsEnabled && button.Focusable);
@@ -957,12 +1292,12 @@ public sealed class UiSmokeTests
             SaveSnapshot(panel, $"dashboard-showcase-{width:0}.png");
         }
 
-        AssertAuthorCloudLayouts(view, samples);
+        AssertAuthorShelfLayouts(view, samples);
 
         var missingCover = new DashboardShowcaseItem
         {
             WorkId = "missing-cover", Title = "没有封面的书", Kind = "book",
-            PrimaryCoverPath = coverPath + ".missing", CompletionCount = 1, RatingCount = 1, AggregateRank = 2.4,
+            CompletionCount = 1, RatingCount = 1, AggregateRank = 2.4,
             Author = "缺图作者",
             LatestCompletedOn = new DateOnly(2026, 10, 1)
         };
@@ -978,7 +1313,12 @@ public sealed class UiSmokeTests
         Assert.Null(Assert.Single(Descendants(panel).OfType<Image>(), image => image.Name == "RecentCoverImage").Source);
         var placeholder = Assert.Single(Descendants(panel).OfType<Border>(), border => border.Name == "RecentPlaceholder");
         Assert.Equal(Visibility.Visible, placeholder.Visibility);
-        Assert.Empty(Descendants(placeholder).OfType<TextBlock>());
+        var placeholderTitle = Assert.Single(Descendants(placeholder).OfType<TextBlock>(), text => text.Name == "RecentPlaceholderTitle");
+        Assert.Equal(missingCover.Title, placeholderTitle.Text);
+        AssertWithin(placeholderTitle, placeholder);
+        var track = Descendants(panel).OfType<Border>().Where(border => border.Name is "RecentTimelineBefore" or "RecentTimelineAfter").ToArray();
+        Assert.Equal(2, track.Length);
+        Assert.All(track, segment => Assert.Equal(Visibility.Hidden, segment.Visibility));
         Assert.Equal(Visibility.Collapsed, ((FrameworkElement)view.FindName("DashboardScreenRanking")).Visibility);
         var bookRanks = (ItemsControl)view.FindName("BookRanks");
         Assert.Null(Assert.Single(Descendants(bookRanks).OfType<Image>(), image => image.Name == "RankCoverImage").Source);
@@ -988,7 +1328,7 @@ public sealed class UiSmokeTests
         missingCoverAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(missingCover.WorkId, Assert.Single(requestedWorks));
         SaveSnapshot(panel, "dashboard-missing-cover.png");
-        Assert.Single(AssertAuthorCloudVisuals(view));
+        Assert.Single(AssertAuthorShelfVisuals(view));
 
         Populate(window.HomeView);
         ((FrameworkElement)Find(window, "DashboardHero")).Visibility = Visibility.Collapsed;
@@ -1027,10 +1367,18 @@ public sealed class UiSmokeTests
             Assert.InRange(scroll.ScrollableHeight, 0, 1);
         }
         SaveSnapshot(root, "dashboard-full.png");
+        var divider = (Border)Find(window, "ShellToolbarDivider");
+        var navigation = (StackPanel)Find(window, "ShellNavigation");
+        var homeNavigationBounds = navigation.TransformToAncestor(root).TransformBounds(new Rect(navigation.RenderSize));
+        Assert.Equal(Visibility.Visible, divider.Visibility);
         window.ShowLibrary();
         root.Measure(new Size(1280, 800));
         root.Arrange(new Rect(0, 0, 1280, 800));
         root.UpdateLayout();
+        Assert.Equal(Visibility.Visible, divider.Visibility);
+        Assert.Equal(homeNavigationBounds, navigation.TransformToAncestor(root).TransformBounds(new Rect(navigation.RenderSize)));
+        var libraryButton = (Button)Find(window, "LibraryButton");
+        Assert.True(Selector.GetIsSelected(libraryButton));
         var add = (Button)Find(window, "GlobalAddWorkButton");
         Assert.True(add.IsEnabled && add.Focusable);
         AssertWithin(add, root);
@@ -1050,21 +1398,60 @@ public sealed class UiSmokeTests
         try
         {
             compactHost.Show();
-            SettleAnimations();
             compactHost.UpdateLayout();
+            var covers = Descendants(window.HomeView).OfType<Image>()
+                .Where(image => image.Name is "RecentCoverImage" or "RankCoverImage").ToArray();
+            Assert.Equal(12, covers.Length);
+            Assert.All(covers, image => Assert.Null(image.Source));
+            var layout = Descendants(window.HomeView).OfType<FrameworkElement>()
+                .Where(element => element.Name is "RecentCoverSize" or "RecentTitle" or "RecentCompletionDate"
+                    or "RecentTimelineDot" or "RankThumbnail" or "RankTitle" or "RankScore" or "DashboardColumns")
+                .ToArray();
+            Rect Bounds(FrameworkElement element) =>
+                element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+            var firstLayout = layout.Select(Bounds).ToArray();
+            WaitForCoverRequests(covers);
+            compactHost.UpdateLayout();
+            Assert.All(covers, image => Assert.NotNull(image.Source));
+            Assert.Equal(firstLayout, layout.Select(Bounds));
             Assert.InRange(scroll.ScrollableHeight, 0, 1);
             foreach (var name in new[] { "DashboardRecentSection", "DashboardCollectionHeader" })
                 AssertWithin((FrameworkElement)Find(window, name), scroll);
             AssertWithin(add, root);
             AssertWithin((TextBox)Find(window, "GlobalSearchBox"), root);
             SaveSnapshot(compactHost, "dashboard-full-compact.png");
-            AssertDashboardRankingVisuals(window.HomeView, checkTextBounds: true);
-            AssertAuthorCloudKeyboard(window.HomeView, compactHost, add);
+            AssertDashboardRankingVisuals(window.HomeView, checkTextBounds: true, coversLoaded: true);
+
+            var recentButton = Descendants(window.HomeView).OfType<Button>().First(button => button.Name == "RecentAction");
+            var recentCover = Assert.Single(Descendants(recentButton).OfType<Image>(), image => image.Name == "RecentCoverImage");
+            recentCover.SetCurrentValue(ShelfCoverLoading.PathProperty, coverPath + ".missing");
+            Assert.True(ShelfCoverLoading.GetIsPending(recentCover));
+            WaitForCoverRequests([recentCover]);
+            Assert.Null(recentCover.Source);
+            var missing = Assert.Single(Descendants(recentButton).OfType<Border>(), border => border.Name == "RecentPlaceholder");
+            Assert.Equal(Visibility.Visible, missing.Visibility);
+            AssertAuthorShelfKeyboard(window.HomeView, compactHost, add);
         }
         finally { compactHost.Close(); }
     }
 
-    private static void AssertDashboardRankingVisuals(Yiye.Views.DashboardView view, bool checkTextBounds)
+    private static void WaitForCoverRequests(Image[] covers)
+    {
+        var elapsed = Stopwatch.StartNew();
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(15) };
+        timer.Tick += (_, _) =>
+        {
+            if (covers.Any(ShelfCoverLoading.GetIsPending) && elapsed.Elapsed < TimeSpan.FromSeconds(5)) return;
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+        Assert.All(covers, image => Assert.False(ShelfCoverLoading.GetIsPending(image), "Cover request did not settle."));
+    }
+
+    private static void AssertDashboardRankingVisuals(Yiye.Views.DashboardView view, bool checkTextBounds, bool coversLoaded = false)
     {
         static T Named<T>(DependencyObject root, string name) where T : FrameworkElement =>
             Assert.Single(Descendants(root).OfType<T>(), element => element.Name == name);
@@ -1089,16 +1476,18 @@ public sealed class UiSmokeTests
                 var button = buttons[index];
                 Assert.Equal((index + 1).ToString("00"), Named<TextBlock>(button, "RankPosition").Text);
                 var image = Named<Image>(button, "RankCoverImage");
-                Assert.NotNull(image.Source);
-                AssertWithin(image, button);
+                Assert.Equal(coversLoaded, image.Source is not null);
+                Assert.Equal(!coversLoaded, ShelfCoverLoading.GetIsPending(image));
+                AssertWithin(Named<Grid>(button, "RankThumbnail"), button);
+                if (coversLoaded) AssertWithin(image, button);
                 Assert.Equal(Visibility.Collapsed, Named<Border>(button, "RankPlaceholder").Visibility);
+                Assert.Equal(coversLoaded ? Visibility.Collapsed : Visibility.Visible, Named<Border>(button, "RankPendingCover").Visibility);
                 var score = Named<TextBlock>(button, "RankScore");
                 Assert.Equal("3.5", score.Text);
                 if (checkTextBounds)
                 {
                     var title = Named<TextBlock>(button, "RankTitle");
                     var cover = Bounds(Named<Grid>(button, "RankThumbnail"), ranking);
-                    Assert.True(title.FontSize >= 15);
                     Assert.Equal(firstCover.Size, cover.Size);
                     Assert.InRange(Math.Abs(cover.Left - firstCover.Left), 0, 1);
                     Assert.InRange(Math.Abs(Bounds(title, ranking).Left - firstTitle.Left), 0, 1);
@@ -1110,12 +1499,12 @@ public sealed class UiSmokeTests
             }
         }
 
-        AssertAuthorCloudVisuals(view);
+        AssertAuthorShelfVisuals(view);
     }
 
-    private static Border[] AssertAuthorCloudVisuals(Yiye.Views.DashboardView view)
+    private static Border[] AssertAuthorShelfVisuals(Yiye.Views.DashboardView view)
     {
-        var cloud = (ItemsControl)view.FindName("AuthorCloud");
+        var cloud = (ItemsControl)view.FindName("AuthorShelf");
         Assert.Equal(view.DashboardTopAuthors.Count, cloud.Items.Count);
         Assert.InRange(cloud.Items.Count, 0, 8);
         if (cloud.Items.Count == 0)
@@ -1125,49 +1514,37 @@ public sealed class UiSmokeTests
             return [];
         }
 
-        var layout = Assert.Single(Descendants(cloud).OfType<WordCloudPanel>());
+        var layout = Assert.Single(Descendants(cloud).OfType<AuthorShelfPanel>());
         var containers = layout.Children.OfType<FrameworkElement>().ToArray();
         var visible = containers.Where(container => container.Visibility == Visibility.Visible).ToArray();
         Assert.InRange(visible.Length, 1, cloud.Items.Count);
         Assert.Equal(view.DashboardTopAuthors.Take(visible.Length), visible.Select(container => (AuthorCard)container.DataContext));
         Assert.All(containers.Skip(visible.Length), container => Assert.Equal(Visibility.Hidden, container.Visibility));
         AssertNoOverlap(visible, layout);
-        var words = visible.Select(container => Assert.Single(Descendants(container).OfType<Border>(), border => border.Name == "AuthorCloudWord")).ToArray();
+        var words = visible.Select(container => Assert.Single(Descendants(container).OfType<Border>(), border => border.Name == "AuthorSpine")).ToArray();
         foreach (var word in words)
         {
             var card = Assert.IsType<AuthorCard>(word.DataContext);
-            var label = Assert.Single(Descendants(word).OfType<TextBlock>(), text => text.Name == "AuthorCloudLabel");
-            Assert.Equal(card.CloudLabel, label.Text);
-            Assert.Equal(Equals(view.Tag, "Compact") ? card.CompactFontSize : card.FontSize, label.FontSize);
-            Assert.InRange(label.FontSize, 16.2, 30);
-            Assert.True(label.LayoutTransform.Value.IsIdentity);
-            Assert.True(label.RenderTransform.Value.IsIdentity);
-            if (card.IsVertical)
-            {
-                Assert.Equal(TextAlignment.Center, label.TextAlignment);
-                Assert.True(label.ActualHeight > label.ActualWidth);
-                Assert.True(label.ActualHeight >= label.LineHeight * card.Author.Length - 1,
-                    $"Vertical name {card.Author} must retain all characters.");
-            }
+            var label = Assert.Single(Descendants(word).OfType<TextBlock>(), text => text.Name == "AuthorSpineLabel");
+            Assert.Equal(card.SpineLabel, label.Text);
             Assert.True(word.Focusable);
             AssertWithin(word, cloud);
             AssertWithin(label, word);
             var summary = $"{card.Author}\n{card.Score:0.0} / 5.0（已评 {card.Value.WorkCount} 本）";
-            Assert.Null(word.ToolTip);
             Assert.Equal(summary, System.Windows.Automation.AutomationProperties.GetName(word));
         }
         AssertNoOverlap(words, cloud);
         return words;
     }
 
-    private static void AssertAuthorCloudLayouts(Yiye.Views.DashboardView view, DashboardShowcaseItem[] samples)
+    private static void AssertAuthorShelfLayouts(Yiye.Views.DashboardView view, DashboardShowcaseItem[] samples)
     {
         var panel = (FrameworkElement)view.FindName("DashboardShowcasePanel");
-        var cloud = (ItemsControl)view.FindName("AuthorCloud");
+        var cloud = (ItemsControl)view.FindName("AuthorShelf");
         var candidates = Enumerable.Range(1, 10).Select(index => new DashboardAuthorRank
         {
             Position = index,
-            Author = new[] { "孙立天", "加西亚·马尔克斯", "林晓光", "余华", "Jane Austen", "村上春树", "波伏瓦", "毛姆", "鲁迅", "沈从文" }[index - 1],
+            Author = new[] { "孙立天", "加西亚·马尔克斯", "林晓光", "余华", "Jane Austen", "村上春树", "齐格蒙特·鲍曼", "毛姆", "鲁迅", "沈从文" }[index - 1],
             WorkCount = 1, RatingCount = 1, Score = 4.2
         }).ToArray();
         void RenderAuthors(IEnumerable<DashboardAuthorRank> authors)
@@ -1189,79 +1566,100 @@ public sealed class UiSmokeTests
         {
             RenderAuthors(candidates.Take(count));
             Layout();
-            Assert.Equal(count, AssertAuthorCloudVisuals(view).Length);
+            Assert.Equal(count, AssertAuthorShelfVisuals(view).Length);
         }
         RenderAuthors(candidates);
         cloud.Width = 120;
         Layout();
-        var narrow = AssertAuthorCloudVisuals(view);
+        var narrow = AssertAuthorShelfVisuals(view);
         Assert.InRange(narrow.Length, 1, 7);
         var positions = narrow.Select(word => word.TransformToAncestor(cloud).TransformBounds(new Rect(word.RenderSize))).ToArray();
         for (var repeat = 0; repeat < 3; repeat++)
         {
             panel.InvalidateMeasure();
             Layout();
-            var words = AssertAuthorCloudVisuals(view);
+            var words = AssertAuthorShelfVisuals(view);
             Assert.Equal(positions, words.Select(word => word.TransformToAncestor(cloud).TransformBounds(new Rect(word.RenderSize))));
         }
         cloud.Width = 420;
         Layout();
-        var mixed = AssertAuthorCloudVisuals(view);
+        var mixed = AssertAuthorShelfVisuals(view);
         Assert.Equal(8, mixed.Length);
-        Assert.Contains(mixed, word => ((AuthorCard)word.DataContext).IsVertical);
-        Assert.Contains(mixed, word => !((AuthorCard)word.DataContext).IsVertical);
-        SaveSnapshot(panel, "author-cloud-mixed-directions.png");
+        Assert.Contains(mixed, word => ((AuthorCard)word.DataContext).IsShortCjk);
+        Assert.Contains(mixed, word => ((AuthorCard)word.DataContext).IsRotatedLabel);
+        Assert.Equal("马\n尔\n克\n斯", view.DashboardTopAuthors.Single(card => card.Author == "加西亚·马尔克斯").SpineLabel);
+        Assert.Equal("鲍\n曼", view.DashboardTopAuthors.Single(card => card.Author == "齐格蒙特·鲍曼").SpineLabel);
+        SaveSnapshot(panel, "author-shelf-mixed-directions.png");
+
+        RenderAuthors(new[] { "托马斯·曼", "海因里希·曼", "曼" }.Select((name, index) => new DashboardAuthorRank
+        {
+            Position = index + 1, Author = name, WorkCount = 1, RatingCount = 1, Score = 4.2
+        }));
+        Layout();
+        Assert.Equal(3, AssertAuthorShelfVisuals(view).Length);
+        Assert.All(view.DashboardTopAuthors, author => Assert.Equal(author.Author, author.SpineName));
 
         RenderAuthors([new DashboardAuthorRank
         { Position = 1, Author = "一位名字很长的作者，完整姓名和评分可在提示中阅读", WorkCount = 2, RatingCount = 2, Score = 4.2 }]);
         cloud.Width = 160;
         Layout();
-        var longName = Assert.Single(AssertAuthorCloudVisuals(view));
-        Assert.Equal(TextTrimming.CharacterEllipsis, Assert.Single(Descendants(longName).OfType<TextBlock>()).TextTrimming);
-        SaveSnapshot(panel, "author-cloud-long-name.png");
+        var longName = Assert.Single(AssertAuthorShelfVisuals(view));
+        Assert.Equal(TextTrimming.CharacterEllipsis,
+            Assert.Single(Descendants(longName).OfType<TextBlock>(), text => text.Name == "AuthorSpineLabel").TextTrimming);
+        SaveSnapshot(panel, "author-shelf-long-name.png");
         cloud.Width = double.NaN;
     }
 
-    private static void AssertAuthorCloudKeyboard(Yiye.Views.DashboardView view, Window host, Button nextControl)
+    private static void AssertAuthorShelfKeyboard(Yiye.Views.DashboardView view, Window host, Button nextControl)
     {
-        var score = (TextBlock)view.FindName("AuthorCloudScore");
+        var score = (TextBlock)view.FindName("AuthorSpotlightScore");
         void AssertAuthorScore(Border focusedWord)
         {
             SettleAnimations();
             var card = Assert.IsType<AuthorCard>(focusedWord.DataContext);
             Assert.Equal(Visibility.Visible, score.Visibility);
-            Assert.Equal(card.ScoreSummary, score.Text);
+            Assert.Equal(card.SpotlightSummary, score.Text);
             var heading = (Grid)view.FindName("AuthorHeadingPanel");
             AssertWithin(score, heading);
         }
 
-        var word = AssertAuthorCloudVisuals(view)[0];
-        host.Activate();
-        Assert.True(word.Focus());
-        Assert.True(word.IsKeyboardFocused);
-        AssertAuthorScore(word);
-        var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(word), Environment.TickCount, Key.Escape)
-        { RoutedEvent = Keyboard.PreviewKeyDownEvent };
-        word.RaiseEvent(escape);
-        Assert.True(escape.Handled);
-        Assert.Equal(Visibility.Collapsed, score.Visibility);
-        Assert.True(nextControl.Focus());
-        Assert.True(word.Focus());
-        AssertAuthorScore(word);
-        Assert.True(nextControl.Focus());
-        Assert.Equal(Visibility.Collapsed, score.Visibility);
-
-        var cloud = (ItemsControl)view.FindName("AuthorCloud");
+        var cloud = (ItemsControl)view.FindName("AuthorShelf");
         var oldWidth = host.Width;
         var oldHeight = host.Height;
+        var wasHitTestVisible = cloud.IsHitTestVisible;
         try
         {
+            // Keep the desktop pointer from taking over the score while testing keyboard focus.
+            cloud.IsHitTestVisible = false;
+            var word = AssertAuthorShelfVisuals(view)[0];
+            host.Activate();
+            Assert.True(nextControl.Focus());
+            SettleAnimations();
+            var surface = Assert.IsType<Border>(word.Child);
+            var restingHitBounds = word.TransformToAncestor(cloud).TransformBounds(new Rect(word.RenderSize));
+            var restingTop = surface.TranslatePoint(new Point(), word).Y;
+            Assert.True(word.Focus());
+            Assert.True(word.IsKeyboardFocused);
+            AssertAuthorScore(word);
+            Assert.Equal(restingHitBounds, word.TransformToAncestor(cloud).TransformBounds(new Rect(word.RenderSize)));
+            Assert.True(surface.TranslatePoint(new Point(), word).Y < restingTop);
+            var escape = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(word), Environment.TickCount, Key.Escape)
+            { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+            word.RaiseEvent(escape);
+            Assert.True(escape.Handled);
+            Assert.Equal(Visibility.Collapsed, score.Visibility);
+            Assert.True(nextControl.Focus());
+            Assert.True(word.Focus());
+            AssertAuthorScore(word);
+            Assert.True(nextControl.Focus());
+            Assert.Equal(Visibility.Collapsed, score.Visibility);
+
             host.Width = 1600;
             host.Height = 800;
             cloud.Width = 420;
             host.UpdateLayout();
             SettleAnimations();
-            var words = AssertAuthorCloudVisuals(view);
+            var words = AssertAuthorShelfVisuals(view);
             Assert.Equal(8, words.Length);
             var longName = Assert.Single(words, item => ((AuthorCard)item.DataContext).Author == "加西亚·马尔克斯");
             Assert.True(longName.Focus());
@@ -1277,6 +1675,7 @@ public sealed class UiSmokeTests
         }
         finally
         {
+            cloud.IsHitTestVisible = wasHitTestVisible;
             cloud.Width = double.NaN;
             host.Width = oldWidth;
             host.Height = oldHeight;
@@ -1518,7 +1917,8 @@ public sealed class UiSmokeTests
             Assert.Contains(window.LibraryView.PageMonths, month => month.Key == lastMonth.Key);
             window.ShowHome();
             Assert.Equal(Visibility.Collapsed, window.LibraryView.Visibility);
-            Assert.Equal(Visibility.Visible, ((FrameworkElement)Find(window, "NavigationRail")).Visibility);
+            Assert.Equal(Visibility.Visible, ((FrameworkElement)Find(window, "ShellNavigation")).Visibility);
+            Assert.True(Selector.GetIsSelected((Button)Find(window, "HomeButton")));
         }
         finally { window.Close(); }
     }
@@ -1702,6 +2102,17 @@ public sealed class UiSmokeTests
         var menu = (Button)Find(window, "WorkMenuButton");
         Assert.True(menu.IsEnabled && menu.Focusable);
         AssertWithin(menu, information);
+        var summary = (FrameworkElement)Find(window, "SummarySurface");
+        var work = Assert.IsType<MediaWork>(window.DetailView.Work);
+        Assert.Equal(work.AggregateRank.HasValue ? Visibility.Visible : Visibility.Collapsed, summary.Visibility);
+        if (work.AggregateRank is { } rank)
+        {
+            var ring = (ScoreRing)Find(window, "DetailScoreRing");
+            Assert.Equal(RatingScale.GetPercentage(rank), ring.Progress);
+            Assert.Equal(rank.ToString("0.0"), ((TextBlock)Find(window, "DetailRankValueText")).Text);
+            AssertWithin(summary, information);
+            AssertNoOverlap([summary, menu, (FrameworkElement)Find(window, "HeroInformation")], information);
+        }
         var actions = (FrameworkElement)Find(window, "HeroActions");
         var buttons = Descendants(actions).OfType<Button>().ToArray();
         Assert.NotEmpty(buttons);
@@ -1793,8 +2204,7 @@ public sealed class UiSmokeTests
 
         Grid Scores() => Assert.IsType<Grid>(template.FindName("DimensionScores", presenter));
         TextBlock IncompleteMessage() => Assert.IsType<TextBlock>(template.FindName("IncompleteRating", presenter));
-        string[] Values() => Scores().Children.OfType<StackPanel>()
-            .SelectMany(panel => panel.Children.OfType<TextBlock>())
+        string[] Values() => Descendants(Scores()).OfType<TextBlock>()
             .Select(text => new TextRange(text.ContentStart, text.ContentEnd).Text).ToArray();
 
         Display(new MediaExperience

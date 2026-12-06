@@ -18,7 +18,7 @@ public sealed class SqliteConnectionFactory(Database database)
                 static (text, term) => text is not null && term is not null && text.Contains(term, StringComparison.OrdinalIgnoreCase),
                 isDeterministic: true);
             var pragma = connection.CreateCommand();
-            pragma.CommandText = "PRAGMA foreign_keys = ON;";
+            pragma.CommandText = "PRAGMA busy_timeout = 3000; PRAGMA foreign_keys = ON;";
             await pragma.ExecuteNonQueryAsync();
             return connection;
         }

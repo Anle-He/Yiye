@@ -6,7 +6,7 @@ namespace Yiye.Data;
 
 internal static class CoverImageProcessor
 {
-    internal const int MaxPixelLength = 1600;
+    internal const int MaxPixelLength = 1000;
     internal const int JpegQuality = 88;
 
     public static Task SaveOptimizedJpegAsync(string sourcePath, string destinationPath) =>
@@ -16,14 +16,22 @@ internal static class CoverImageProcessor
     {
         try
         {
-            ValidateSignature(sourcePath);
-            var dimensions = ReadDimensions(sourcePath);
-            var decoded = DecodeBounded(sourcePath, dimensions.Width, dimensions.Height);
-            var flattened = FlattenAgainstWhite(decoded);
+            using var input = File.OpenRead(sourcePath);
+            ValidateSignature(input, sourcePath);
+            var (width, height, isJpeg) = ReadImageInfo(input);
+            var decoded = DecodeBounded(input, width, height);
 
-            var encoder = new JpegBitmapEncoder { QualityLevel = JpegQuality };
-            encoder.Frames.Add(BitmapFrame.Create(flattened));
             using var output = File.Create(destinationPath);
+            if (isJpeg && Math.Max(width, height) <= MaxPixelLength)
+            {
+                input.Position = 0;
+                input.CopyTo(output);
+                return;
+            }
+
+            var prepared = PrepareForJpeg(decoded);
+            var encoder = new JpegBitmapEncoder { QualityLevel = JpegQuality };
+            encoder.Frames.Add(BitmapFrame.Create(prepared));
             encoder.Save(output);
         }
         catch (InvalidOperationException)
@@ -36,9 +44,9 @@ internal static class CoverImageProcessor
         }
     }
 
-    private static (int Width, int Height) ReadDimensions(string path)
+    private static (int Width, int Height, bool IsJpeg) ReadImageInfo(Stream input)
     {
-        using var input = File.OpenRead(path);
+        input.Position = 0;
         var decoder = BitmapDecoder.Create(
             input,
             BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.DelayCreation,
@@ -46,14 +54,14 @@ internal static class CoverImageProcessor
         var frame = decoder.Frames[0];
         if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0)
         {
-            throw new InvalidOperationException($"无法读取图片“{Path.GetFileName(path)}”。");
+            throw new InvalidDataException("图片尺寸无效。");
         }
-        return (frame.PixelWidth, frame.PixelHeight);
+        return (frame.PixelWidth, frame.PixelHeight, decoder is JpegBitmapDecoder);
     }
 
-    private static BitmapSource DecodeBounded(string path, int width, int height)
+    private static BitmapSource DecodeBounded(Stream input, int width, int height)
     {
-        using var input = File.OpenRead(path);
+        input.Position = 0;
         var image = new BitmapImage();
         image.BeginInit();
         image.CacheOption = BitmapCacheOption.OnLoad;
@@ -73,6 +81,24 @@ internal static class CoverImageProcessor
         image.EndInit();
         image.Freeze();
         return image;
+    }
+
+    private static BitmapSource PrepareForJpeg(BitmapSource source)
+    {
+        var format = source.Format;
+        if (format == PixelFormats.Bgr24) return source;
+
+        // The JPEG input still uses Bgr24, but opaque pixels do not need white compositing.
+        if (format == PixelFormats.Bgr32 || format == PixelFormats.Rgb24 ||
+            format == PixelFormats.Gray8 || format == PixelFormats.Gray16 ||
+            format == PixelFormats.BlackWhite || format == PixelFormats.Bgr555 || format == PixelFormats.Bgr565 ||
+            format == PixelFormats.Rgb48 || format == PixelFormats.Rgb128Float ||
+            source.Palette is { } palette && palette.Colors.All(color => color.A == byte.MaxValue))
+        {
+            return new FormatConvertedBitmap(source, PixelFormats.Bgr24, null, 0);
+        }
+
+        return FlattenAgainstWhite(source);
     }
 
     private static BitmapSource FlattenAgainstWhite(BitmapSource source)
@@ -109,11 +135,10 @@ internal static class CoverImageProcessor
     private static byte BlendWithWhite(byte color, byte alpha) =>
         (byte)((color * alpha + 255 * (255 - alpha) + 127) / 255);
 
-    private static void ValidateSignature(string path)
+    private static void ValidateSignature(Stream input, string path)
     {
         Span<byte> signature = stackalloc byte[8];
-        using var input = File.OpenRead(path);
-        if (input.Read(signature) < signature.Length)
+        if (input.ReadAtLeast(signature, signature.Length, false) < signature.Length)
         {
             throw new InvalidOperationException($"无法读取图片“{Path.GetFileName(path)}”。");
         }

@@ -13,16 +13,6 @@ public enum LibraryPageKind { Home, Library, Detail, Thoughts, WorkThoughts, Set
 
 public partial class MainWindow : Window
 {
-    public static readonly DependencyProperty ShowNavigationKeyboardFocusProperty = DependencyProperty.RegisterAttached(
-        "ShowNavigationKeyboardFocus", typeof(bool), typeof(MainWindow),
-        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
-
-    public static bool GetShowNavigationKeyboardFocus(DependencyObject element) =>
-        (bool)element.GetValue(ShowNavigationKeyboardFocusProperty);
-
-    public static void SetShowNavigationKeyboardFocus(DependencyObject element, bool value) =>
-        element.SetValue(ShowNavigationKeyboardFocusProperty, value);
-
     private readonly LibraryApplication _library;
     private readonly List<MediaWork> _works = [];
     private int _navigationVersion;
@@ -47,12 +37,19 @@ public partial class MainWindow : Window
         _library = library;
         InitializeComponent();
         DashboardPage.WorkRequested += OpenWork;
+        DashboardPage.AddWorkRequested += AddWork;
+        DashboardPage.AuthorRequested += OpenAuthorInLibrary;
         LibraryPage.WorkRequested += OpenWork;
+        LibraryPage.AddWorkRequested += AddWork;
+        LibraryPage.ClearFilterRequested += ClearLibrarySearch;
         DetailPage.CompletionRequested += AddCompletion;
+        ReadingPopover.Cancelled += CloseReadingPopover;
+        ReadingPopover.Confirmed += ConfirmReadingCompletion;
         DetailPage.ExperienceRequested += EditExperience;
         DetailPage.EditRequested += EditWork;
         DetailPage.DeleteRequested += DeleteWork;
         DetailPage.CoversRequested += ManageCovers;
+        DetailPage.PrimaryCoverRequested += ChangePrimaryCover;
         DetailPage.BackRequested += GoBack;
         DetailPage.ThoughtsRequested += () => { if (DetailPage.Work is { } work) OpenThoughts(work.Id); };
         ThoughtsPage.WorkRequested += OpenThoughts;
@@ -62,10 +59,28 @@ public partial class MainWindow : Window
         WorkThoughtsPage.AddNoteRequested += () => EditThoughtNote(null);
         WorkThoughtsPage.EditNoteRequested += note => EditThoughtNote(note);
         WorkThoughtsPage.ExportRequested += ExportThoughts;
-        PreviewMouseDown += (_, _) => SetShowNavigationKeyboardFocus(this, false);
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Tab) SetShowNavigationKeyboardFocus(this, true);
+            if (ReadingOverlay.IsVisible)
+            {
+                if (_busy || e.Key == Key.BrowserBack
+                    || Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.F
+                    || Keyboard.Modifiers == ModifierKeys.Alt && e.SystemKey == Key.Left)
+                    e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                if (CurrentPage == LibraryPageKind.Thoughts && ThoughtsPage.FocusSearch())
+                {
+                    e.Handled = true;
+                    return;
+                }
+                GlobalSearchBox.Focus();
+                GlobalSearchBox.SelectAll();
+                e.Handled = true;
+                return;
+            }
             if (!_busy && (CurrentPage is LibraryPageKind.Detail or LibraryPageKind.WorkThoughts) &&
                 (e.Key == Key.BrowserBack || (e.SystemKey == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt)))
             { GoBack(); e.Handled = true; }
@@ -139,6 +154,7 @@ public partial class MainWindow : Window
     }
     private void SetPageVisibility(LibraryPageKind page)
     {
+        ReadingOverlay.Visibility = Visibility.Collapsed;
         DashboardPage.Visibility = page == LibraryPageKind.Home ? Visibility.Visible : Visibility.Collapsed;
         LibraryPage.Visibility = page == LibraryPageKind.Library ? Visibility.Visible : Visibility.Collapsed;
         DetailPage.Visibility = page == LibraryPageKind.Detail ? Visibility.Visible : Visibility.Collapsed;
@@ -218,6 +234,14 @@ public partial class MainWindow : Window
     public async Task ApplyChangeAsync(WorkChange change)
     {
         var changesWork = change.Kind != WorkChangeKind.Thoughts;
+        var updateCoversInPlace = change.Kind == WorkChangeKind.Covers && change.Work is not null &&
+            CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == change.WorkId;
+        if (updateCoversInPlace && change.Work is { } work)
+        {
+            var version = _navigationVersion;
+            var covers = await _library.Covers.GetCoversAsync(work.Id);
+            if (_navigationVersion == version) DetailPage.RenderCovers(work, covers);
+        }
         if (changesWork)
         {
             var index = _works.FindIndex(work => work.Id == change.WorkId);
@@ -228,7 +252,7 @@ public partial class MainWindow : Window
             ThoughtsPage.SetWorks(_works);
             DashboardPage.Render(_works, await _library.LoadDashboardAsync());
         }
-        if (changesWork && CurrentPage == LibraryPageKind.Detail && _selectedWorkId == change.WorkId)
+        if (changesWork && !updateCoversInPlace && CurrentPage == LibraryPageKind.Detail && _selectedWorkId == change.WorkId)
         {
             if (change.Kind == WorkChangeKind.Removed) ShowHome();
             else await OpenWorkAsync(change.WorkId, change.Work);
@@ -255,8 +279,36 @@ public partial class MainWindow : Window
     private async void Thoughts_Click(object sender, RoutedEventArgs e) => await RunAsync(ShowThoughtsAsync, "无法打开思绪");
     private void GlobalAddWork_Click(object sender, RoutedEventArgs e) => AddWork();
     private void GlobalSearch_Click(object sender, RoutedEventArgs e) => SearchLibrary();
+    private void GlobalSearch_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
+    {
+        var hasText = !string.IsNullOrEmpty(GlobalSearchBox.Text);
+        GlobalSearchClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        if (!hasText && CurrentPage == LibraryPageKind.Library && LibraryPage.Selection.Query.Length > 0)
+        {
+            LibraryPage.SetFilter(LibraryPage.Selection.Kind, string.Empty);
+        }
+    }
+    private void GlobalSearchClear_Click(object sender, RoutedEventArgs e)
+    {
+        GlobalSearchBox.Clear();
+        if (CurrentPage == LibraryPageKind.Library)
+        {
+            LibraryPage.SetFilter(LibraryPage.Selection.Kind, string.Empty);
+        }
+        GlobalSearchBox.Focus();
+    }
     private void GlobalSearch_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && !string.IsNullOrEmpty(GlobalSearchBox.Text))
+        {
+            GlobalSearchBox.Clear();
+            if (CurrentPage == LibraryPageKind.Library)
+            {
+                LibraryPage.SetFilter(LibraryPage.Selection.Kind, string.Empty);
+            }
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Enter) return;
         SearchLibrary();
         e.Handled = true;
@@ -266,6 +318,17 @@ public partial class MainWindow : Window
         Navigate(LibraryPageKind.Library);
         LibraryPage.SetFilter("all", GlobalSearchBox.Text);
         GlobalSearchBox.Focus();
+    }
+    private void OpenAuthorInLibrary(string author)
+    {
+        GlobalSearchBox.Text = author;
+        Navigate(LibraryPageKind.Library);
+        LibraryPage.SetFilter("book", author);
+    }
+    private void ClearLibrarySearch()
+    {
+        GlobalSearchBox.Clear();
+        LibraryPage.SetFilter("all", string.Empty);
     }
     private async void OpenWork(string workId) => await RunAsync(() => OpenWorkAsync(workId), "无法打开作品");
     private async void OpenThoughts(string workId) => await RunAsync(() => OpenThoughtsAsync(workId), "无法打开思绪");
@@ -294,10 +357,88 @@ public partial class MainWindow : Window
     private async void AddCompletion()
     {
         if (_busy || DetailPage.Work is not { } work) return;
+        if (work.Kind == "book")
+        {
+            if (ReadingOverlay.IsVisible) return;
+            ReadingPopover.Prepare(work.Id);
+            ReadingOverlay.Visibility = Visibility.Visible;
+            ReadingOverlayScroll.ScrollToTop();
+            ReadingOverlay.UpdateLayout();
+            ReadingPopover.Enter();
+            return;
+        }
         var dialog = new AddExperienceWindow(work.Id, work.Kind) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Experience is not { } experience) return;
-        await MutateAsync(async () => await ApplyChangeAsync(await _library.SaveCompletionAsync(experience, editing: false)), "无法保存本次记录");
+        await SaveNewCompletionAsync(experience);
     }
+
+    private void CloseReadingPopover()
+    {
+        ReadingOverlay.Visibility = Visibility.Collapsed;
+        DetailPage.FocusCompletionAction();
+    }
+
+    private async void ConfirmReadingCompletion(MediaExperience experience)
+    {
+        if (_busy || !ReadingOverlay.IsVisible || DetailPage.Work?.Id != experience.WorkId) return;
+        _busy = true;
+        ReadingPopover.SetSaving(true);
+        WorkChange? change;
+        try
+        {
+            change = await _library.SaveCompletionAsync(experience, editing: false);
+        }
+        catch
+        {
+            change = await FindSavedReadingAsync(experience);
+        }
+        finally
+        {
+            ReadingPopover.SetSaving(false);
+        }
+
+        try
+        {
+            if (change is null)
+            {
+                ReadingPopover.ShowSaveError();
+                return;
+            }
+
+            ReadingOverlay.Visibility = Visibility.Collapsed;
+            await RunAsync(async () =>
+            {
+                await ApplyChangeAsync(change);
+                if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
+                    DetailPage.ShowCompletionSaved();
+            }, "记录已保存，页面刷新失败");
+            if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
+                DetailPage.FocusCompletionAction();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task<WorkChange?> FindSavedReadingAsync(MediaExperience experience)
+    {
+        // A refresh can fail after the insert committed. The draft ID also stays
+        // stable across retries, so an uncertain outcome cannot add duplicates.
+        try
+        {
+            var saved = await _library.Experiences.GetExperiencesAsync(experience.WorkId);
+            if (saved.Any(item => item.Id == experience.Id))
+                return new WorkChange(experience.WorkId, WorkChangeKind.Experiences, await _library.Works.GetWorkAsync(experience.WorkId));
+        }
+        catch { }
+        return null;
+    }
+
+    private Task SaveNewCompletionAsync(MediaExperience experience) =>
+        MutateAsync(async () =>
+        {
+            await ApplyChangeAsync(await _library.SaveCompletionAsync(experience, editing: false));
+            if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
+                DetailPage.ShowCompletionSaved();
+        }, "无法保存本次记录");
     private async void EditExperience(MediaExperience experience)
     {
         if (_busy || DetailPage.Work is not { } work) return;
@@ -307,7 +448,12 @@ public partial class MainWindow : Window
             var dialog = new AddExperienceWindow(work.Id, work.Kind, experience, progress) { Owner = this };
             if (dialog.ShowDialog() != true) return;
             if (dialog.DeleteRequested) await ApplyChangeAsync(await _library.DeleteExperienceAsync(experience));
-            else if (dialog.Experience is { } edited) await ApplyChangeAsync(await _library.SaveCompletionAsync(edited, editing: true));
+            else if (dialog.Experience is { } edited)
+            {
+                await ApplyChangeAsync(await _library.SaveCompletionAsync(edited, editing: true));
+                if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == edited.WorkId)
+                    DetailPage.ShowCompletionSaved();
+            }
         }, "无法处理本次记录", disableWindow: false);
     }
     private async void EditWork()
@@ -331,6 +477,16 @@ public partial class MainWindow : Window
         dialog.ShowDialog();
         if (dialog.HasChanges)
             await MutateAsync(async () => await ApplyChangeAsync(await _library.CoversChangedAsync(work.Id)), "无法刷新封面");
+    }
+    private async void ChangePrimaryCover(WorkCover cover)
+    {
+        if (_busy || DetailPage.Work?.Id != cover.WorkId) return;
+        await MutateAsync(async () =>
+        {
+            await _library.Covers.SetPrimaryCoverAsync(cover.WorkId, cover.Id);
+            await RunAsync(async () => await ApplyChangeAsync(await _library.CoversChangedAsync(cover.WorkId)),
+                "主封面已保存，页面刷新失败");
+        }, "无法更换主封面");
     }
     private async void EditOrigin()
     {

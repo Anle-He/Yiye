@@ -1,5 +1,8 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Yiye.Operations;
 using Yiye.Models;
@@ -7,6 +10,8 @@ using Yiye.Presentation;
 using System.Windows.Media;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Threading;
 namespace Yiye.Views;
 
 public partial class WorkDetailView : UserControl
@@ -14,7 +19,9 @@ public partial class WorkDetailView : UserControl
     private string? _renderedWorkId;
     private readonly CollectionContainer _olderPendingRecords = new();
     private readonly CollectionContainer _olderRecords = new();
+    private readonly DispatcherTimer _loadingTimer;
     private ExperienceArchiveCard? _expandedRecord;
+    private CoverChoice[] _coverChoices = [];
 
     public MediaWork? Work { get; private set; }
     public ObservableCollection<ExperienceArchiveCard> CompletedExperiences { get; } = [];
@@ -24,6 +31,7 @@ public partial class WorkDetailView : UserControl
     public event Action? EditRequested;
     public event Action? DeleteRequested;
     public event Action? CoversRequested;
+    public event Action<WorkCover>? PrimaryCoverRequested;
     public event Action? BackRequested;
     public event Action? ThoughtsRequested;
     public FrameworkElement? CoverAnchor => DetailCovers.PrimaryCover;
@@ -32,6 +40,19 @@ public partial class WorkDetailView : UserControl
     public ScrollViewer DetailScroll { get; }
     public double ScrollOffset => DetailScroll.VerticalOffset;
     public void RestoreScroll(double offset) => DetailScroll.ScrollToVerticalOffset(offset);
+    internal void FocusCompletionAction() => PrimaryExperienceButton.Focus();
+    internal void ShowCompletionSaved()
+    {
+        if (Work is null) return;
+        CompletionFeedback.Text = Work.Kind == "book" ? "阅读记录已保存" : "观看记录已保存";
+        CompletionFeedbackBadge.Visibility = Visibility.Visible;
+        UIElementAutomationPeer.CreatePeerForElement(CompletionFeedback)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+    internal void ClearCompletionFeedback()
+    {
+        CompletionFeedbackBadge.Visibility = Visibility.Collapsed;
+        CompletionFeedback.Text = string.Empty;
+    }
     public void SetReturnPath(string label, bool showThoughtsLink)
     {
         BackButton.Content = label;
@@ -41,6 +62,13 @@ public partial class WorkDetailView : UserControl
     {
         InitializeComponent();
         DataContext = this;
+        _loadingTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _loadingTimer.Tick += (_, _) =>
+        {
+            _loadingTimer.Stop();
+            if (DetailBody.Visibility != Visibility.Visible)
+                DetailEmpty.Visibility = Visibility.Visible;
+        };
         HistoryList.Items.Clear();
         HistoryList.ItemsSource = new CompositeCollection { DetailHeader, _olderPendingRecords, CompletedHeader, _olderRecords };
         HistoryList.ApplyTemplate();
@@ -49,23 +77,25 @@ public partial class WorkDetailView : UserControl
     public void Clear(bool preserveDisclosures = false)
     {
         if (!preserveDisclosures) ResetDisclosures();
+        ClearCompletionFeedback();
+        _loadingTimer.Stop();
         Work = null;
         LatestCompletedRecord.Content = LatestPendingRecord.Content = null;
         _olderPendingRecords.Collection = _olderRecords.Collection = null;
         CompletedExperiences.Clear();
         UnfinishedExperiences.Clear();
         DetailBody.Visibility = Visibility.Collapsed;
-        DetailEmpty.Visibility = Visibility.Visible;
+        DetailEmpty.Visibility = Visibility.Collapsed;
+        _loadingTimer.Start();
     }
     public void Render(WorkDetail detail)
     {
         if (_renderedWorkId != detail.Work.Id) ResetDisclosures();
         _renderedWorkId = detail.Work.Id;
-        Work = detail.Work;
+        RenderCovers(detail.Work, detail.Covers);
         var work = new WorkCard(detail.Work);
         var allExperiences = detail.Experiences;
-        DetailCovers.Render(detail.Work, detail.Covers);
-        DetailKickerText.Text = work.Kind == "book" ? "书籍" : "影视";
+        DetailKickerText.Visibility = work.Kind == "screen" ? Visibility.Visible : Visibility.Collapsed;
         DetailTitleText.Text = work.Title;
         DetailSubtitleText.Text = work.Subtitle ?? string.Empty;
         DetailSubtitleText.Visibility = string.IsNullOrWhiteSpace(work.Subtitle)
@@ -76,8 +106,9 @@ public partial class WorkDetailView : UserControl
             ? Visibility.Visible
             : Visibility.Collapsed;
         SummarySurface.Visibility = work.HasAggregateRank ? Visibility.Visible : Visibility.Collapsed;
-        DetailRankValueRun.Text = work.AggregateRankValueLabel;
-        DetailRankMaximumRun.Text = work.HasAggregateRank ? $" {work.AggregateRankMaximumLabel}" : string.Empty;
+        DetailRankValueText.Text = work.AggregateRankValueLabel;
+        DetailScoreRing.Progress = RatingScale.GetPercentage(work.AggregateRank) ?? 0;
+        AutomationProperties.SetName(DetailRankValueText, $"综合评分 {work.AggregateRankLabel}");
         PrimaryExperienceButton.Content = work.Kind == "book" ? "记一次阅读" : "记一次观看";
         HistoryTitle.Text = work.Kind == "book" ? "阅读记录" : "观看记录";
 
@@ -120,8 +151,42 @@ public partial class WorkDetailView : UserControl
         else if (AllHistoryToggle.IsChecked == true) ShowOlderRecords();
         HistoryEmpty.Visibility = completed.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        _loadingTimer.Stop();
         DetailEmpty.Visibility = Visibility.Collapsed;
         DetailBody.Visibility = Visibility.Visible;
+    }
+    public void RenderCovers(MediaWork work, IReadOnlyList<WorkCover> covers)
+    {
+        Work = work;
+        DetailCovers.Render(work, covers);
+        CoverViewport.ToolTip = covers.Count == 0 ? "点击添加封面" : "点击管理封面";
+        // Keep thumbnail positions and focus when the repository moves the new primary to the front.
+        if (_coverChoices.Length != covers.Count ||
+            _coverChoices.Any(choice => !covers.Any(cover => cover.Id == choice.Cover.Id)))
+        {
+            _coverChoices = covers.Select((cover, index) => new CoverChoice(cover, index + 1)).ToArray();
+            CoverChoices.ItemsSource = _coverChoices;
+        }
+        var primaryId = covers.FirstOrDefault()?.Id;
+        foreach (var choice in _coverChoices)
+            choice.IsPrimary = choice.Cover.Id == primaryId;
+
+        ChangeCoverToggle.Visibility = covers.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (covers.Count < 2) ChangeCoverToggle.IsChecked = false;
+    }
+    private void CoverChoice_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: CoverChoice { IsPrimary: false } choice })
+            PrimaryCoverRequested?.Invoke(choice.Cover);
+    }
+    private void DetailHeader_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || ChangeCoverToggle.IsChecked != true ||
+            (!CoverPickerPanel.IsKeyboardFocusWithin && !ChangeCoverToggle.IsKeyboardFocusWithin)) return;
+
+        ChangeCoverToggle.IsChecked = false;
+        ChangeCoverToggle.Focus();
+        e.Handled = true;
     }
     private void Back_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke();
     private void Thoughts_Click(object sender, RoutedEventArgs e) => ThoughtsRequested?.Invoke();
@@ -132,7 +197,7 @@ public partial class WorkDetailView : UserControl
         DetailBody.Padding = compact ? new Thickness(16) : new Thickness(22, 20, 22, 20);
         CoverViewport.Width = compact ? 92 : 120;
         CoverViewport.Height = compact ? 128 : 165;
-        DetailTitleText.FontSize = compact ? 22 : 24;
+        DetailTitleText.FontSize = compact ? 28 : 30;
         DetailTitleText.LineHeight = compact ? 30 : 32;
         DetailBody.Margin = compact ? new Thickness(20, 10, 20, 8) : new Thickness(24, 16, 24, 16);
     }
@@ -140,6 +205,7 @@ public partial class WorkDetailView : UserControl
     {
         _renderedWorkId = null;
         _expandedRecord = null;
+        ChangeCoverToggle.IsChecked = false;
         AllHistoryToggle.IsChecked = false;
         PendingRecordsDisclosure.IsExpanded = false;
     }
@@ -178,13 +244,44 @@ public partial class WorkDetailView : UserControl
         menu.Placement = PlacementMode.Bottom;
         menu.IsOpen = true;
     }
-    private void PrimaryExperience_Click(object sender, RoutedEventArgs e) => CompletionRequested?.Invoke();
+    private void PrimaryExperience_Click(object sender, RoutedEventArgs e)
+    {
+        ClearCompletionFeedback();
+        CompletionRequested?.Invoke();
+    }
     private void EditWork_Click(object sender, RoutedEventArgs e) => EditRequested?.Invoke();
     private void DeleteWork_Click(object sender, RoutedEventArgs e) => DeleteRequested?.Invoke();
     private void ManageCovers_Click(object sender, RoutedEventArgs e) => CoversRequested?.Invoke();
+    private void DetailCovers_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (Work is null) return;
+        CoversRequested?.Invoke();
+        e.Handled = true;
+    }
     private void EditExperience_Click(object sender, RoutedEventArgs e)
     {
         var experience = (sender as FrameworkElement)?.Tag switch { MediaExperience value => value, ExperienceCard card => card.Value, _ => null };
-        if (experience is not null) ExperienceRequested?.Invoke(experience);
+        if (experience is null) return;
+        ClearCompletionFeedback();
+        ExperienceRequested?.Invoke(experience);
+    }
+
+    private sealed class CoverChoice(WorkCover cover, int number) : INotifyPropertyChanged
+    {
+        private bool _isPrimary;
+        public WorkCover Cover { get; } = cover;
+        public string AutomationName => $"封面 {number}（{(IsPrimary ? "主封面" : "设为主封面")}）";
+        public bool IsPrimary
+        {
+            get => _isPrimary;
+            set
+            {
+                if (_isPrimary == value) return;
+                _isPrimary = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPrimary)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AutomationName)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 }

@@ -70,15 +70,21 @@ public static class SmoothScroll
             _target = target;
             if (Math.Abs(_target - _start) < 0.01) return;
             _clock.Restart();
+            ApplyProgress(12d / 160d);
             CompositionTarget.Rendering += OnRendering;
         }
 
         private void OnRendering(object? sender, EventArgs args)
         {
-            var progress = Math.Min(_clock.Elapsed.TotalMilliseconds / 160d, 1);
+            var progress = Math.Min((_clock.Elapsed.TotalMilliseconds + 12d) / 160d, 1);
+            ApplyProgress(progress);
+            if (progress >= 1) Stop();
+        }
+
+        private void ApplyProgress(double progress)
+        {
             var eased = 1 - Math.Pow(1 - progress, 3);
             _viewer!.ScrollToVerticalOffset(_start + (_target - _start) * eased);
-            if (progress >= 1) Stop();
         }
 
         private void OnScrollChanged(object sender, ScrollChangedEventArgs args)

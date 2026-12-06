@@ -33,31 +33,6 @@ public sealed class DatabaseMigrationTests
     }
 
     [Fact]
-    public async Task CurrentMigration_DoesNotRestoreDeletedLegacyWork()
-    {
-        var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        var databasePath = Path.Combine(root, "records.db");
-        try
-        {
-            await CreateVersionZeroDatabaseAsync(databasePath);
-            var database = new Database(databasePath, pooling: false);
-            await database.InitializeAsync();
-
-            var works = new WorkRepository(database);
-            await works.DeleteWorkAsync("work-1");
-
-            await new Database(databasePath, pooling: false).InitializeAsync();
-
-            Assert.Null(await new WorkRepository(new Database(databasePath, pooling: false)).GetWorkAsync("work-1"));
-        }
-        finally
-        {
-            await TempDatabase.DeleteDirectoryAsync(root);
-        }
-    }
-
-    [Fact]
     public async Task CurrentMigration_PreservesLegacyInProgressState()
     {
         var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
@@ -150,11 +125,19 @@ public sealed class DatabaseMigrationTests
             }
 
             var backupConnectionString = new SqliteConnectionStringBuilder { DataSource = database.MigrationBackupPath, Pooling = false }.ToString();
-            await using var backup = new SqliteConnection(backupConnectionString);
-            await backup.OpenAsync();
-            Assert.Equal(0L, await ScalarInt64Async(backup, "PRAGMA user_version;"));
-            Assert.Equal(5L, await ScalarInt64Async(backup, "SELECT allure FROM experiences WHERE id='experience-1';"));
-            await AssertFixtureContentPreservedAsync(backup);
+            await using (var backup = new SqliteConnection(backupConnectionString))
+            {
+                await backup.OpenAsync();
+                Assert.Equal(0L, await ScalarInt64Async(backup, "PRAGMA user_version;"));
+                Assert.Equal(5L, await ScalarInt64Async(backup, "SELECT allure FROM experiences WHERE id='experience-1';"));
+                await AssertFixtureContentPreservedAsync(backup);
+            }
+
+            await new WorkRepository(database).DeleteWorkAsync("work-1");
+
+            var reopened = new Database(databasePath, pooling: false);
+            await reopened.InitializeAsync();
+            Assert.Null(await new WorkRepository(reopened).GetWorkAsync("work-1"));
         }
         finally
         {
