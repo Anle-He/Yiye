@@ -99,6 +99,7 @@ public partial class MainWindow : Window
         ThoughtsPage.SetWorks(_works);
         DashboardPage.Render(_works, await _library.LoadDashboardAsync());
         _initialized = true;
+        _ = LibraryPage.PrepareStartupCoversAsync();
     }
     public void ShowHome() => Navigate(LibraryPageKind.Home);
     public void ShowLibrary() => Navigate(LibraryPageKind.Library);

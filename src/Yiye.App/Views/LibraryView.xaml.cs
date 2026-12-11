@@ -3,7 +3,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Yiye.Controls;
+using Yiye.Converters;
 using Yiye.Models;
 using Yiye.Presentation;
 namespace Yiye.Views;
@@ -15,6 +18,8 @@ public partial class LibraryView : UserControl
     private const double WorkGroupOverhead = 64;
     private const double MonthTileWidth = 220;
     private const double MonthRowHeight = 232;
+    private const int StartupCoverLimit = 16;
+    private const int StartupCoverBudget = 16 * 1024 * 1024;
     private IReadOnlyList<MediaWork> _works = [];
     private bool _refreshing;
     private int _rememberedPageIndex;
@@ -24,6 +29,9 @@ public partial class LibraryView : UserControl
     private readonly CoverMotion _coverMotion = new();
     private readonly ListCollectionView _pageWorksView;
     private readonly List<IReadOnlyList<WorkCard>> _workPages = [];
+    private readonly List<BitmapSource> _startupCovers = [];
+    private CancellationTokenSource? _startupCoverPreload;
+    private bool _startupCoversConsumed;
 
     public bool IsMonthView { get; private set; }
     public int PageIndex { get; private set; }
@@ -54,7 +62,19 @@ public partial class LibraryView : UserControl
         _pageWorksView.GroupDescriptions.Add(grouping);
         WorkList.ItemsSource = _pageWorksView;
         DataContext = this;
-        Unloaded += (_, _) => _coverMotion.Cancel();
+        IsVisibleChanged += (_, args) =>
+        {
+            if (args.NewValue is not true || _startupCoversConsumed) return;
+            StopStartupCoverPreload();
+            // Let the visible tiles take their references through the cache first.
+            _ = Dispatcher.InvokeAsync(_startupCovers.Clear, DispatcherPriority.ContextIdle);
+        };
+        Unloaded += (_, _) =>
+        {
+            _coverMotion.Cancel();
+            StopStartupCoverPreload();
+            _startupCovers.Clear();
+        };
         SizeChanged += (_, _) => _coverMotion.Cancel();
     }
 
@@ -62,6 +82,43 @@ public partial class LibraryView : UserControl
     {
         _works = works;
         ApplyFilters();
+    }
+
+    internal async Task PrepareStartupCoversAsync()
+    {
+        if (_startupCoversConsumed || _startupCoverPreload is not null) return;
+
+        var paths = PageWorks.Select(work => work.PrimaryCoverPath).OfType<string>()
+            .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(StartupCoverLimit).ToArray();
+        var remainingBytes = (long)StartupCoverBudget;
+        using var preload = new CancellationTokenSource();
+        _startupCoverPreload = preload;
+        try
+        {
+            foreach (var path in paths)
+            {
+                await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+                if (!IsLoaded || preload.IsCancellationRequested) return;
+
+                var cover = await CoverImageConverter.LoadShelfAsync(path, CoverImageConverter.ShelfDecodePixelWidth, preload.Token);
+                if (preload.IsCancellationRequested) return;
+                if (cover is not BitmapSource bitmap) continue;
+
+                var bytes = (long)bitmap.PixelWidth * bitmap.PixelHeight * 4;
+                if (bytes > remainingBytes) break;
+                _startupCovers.Add(bitmap);
+                remainingBytes -= bytes;
+            }
+        }
+        catch (OperationCanceledException) when (preload.IsCancellationRequested) { }
+        finally { _startupCoverPreload = null; }
+    }
+
+    private void StopStartupCoverPreload()
+    {
+        _startupCoversConsumed = true;
+        _startupCoverPreload?.Cancel();
     }
 
     public void SetMonthView(bool monthView)

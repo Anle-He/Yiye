@@ -13,6 +13,7 @@ public sealed class CoverImageConverter : IValueConverter
     public const int ShelfDecodePixelWidth = 400;
     private static readonly ConcurrentDictionary<ImageCacheKey, WeakReference<ImageSource>> Cache = new();
     private static readonly SemaphoreSlim ShelfDecoders = new(2);
+    private static readonly Dictionary<ImageCacheKey, Task<ImageSource?>> ShelfLoads = [];
 
     public object? Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
@@ -32,13 +33,44 @@ public sealed class CoverImageConverter : IValueConverter
 
     internal static async Task<ImageSource?> LoadShelfAsync(string path, int decodePixelWidth, CancellationToken cancellationToken)
     {
-        await ShelfDecoders.WaitAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        ImageCacheKey key;
         try
         {
-            return await Task.Run(() => Load(path, decodePixelWidth), cancellationToken).ConfigureAwait(false);
+            key = new ImageCacheKey(Path.GetFullPath(path), decodePixelWidth);
         }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or IOException)
+        {
+            return null;
+        }
+
+        Task<ImageSource?>? load;
+        lock (ShelfLoads) ShelfLoads.TryGetValue(key, out load);
+        if (load is not null) return await load.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+        await ShelfDecoders.WaitAsync(cancellationToken).ConfigureAwait(false);
+        lock (ShelfLoads)
+        {
+            if (ShelfLoads.TryGetValue(key, out load))
+            {
+                ShelfDecoders.Release();
+            }
+            else
+            {
+                // The worker owns the slot so a caller can cancel its wait without canceling other callers.
+                load = Task.Run(() => DecodeShelfCover(key));
+                ShelfLoads.Add(key, load);
+            }
+        }
+        return await load.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ImageSource? DecodeShelfCover(ImageCacheKey key)
+    {
+        try { return Load(key.Path, key.DecodePixelWidth); }
         finally
         {
+            lock (ShelfLoads) ShelfLoads.Remove(key);
             ShelfDecoders.Release();
         }
     }

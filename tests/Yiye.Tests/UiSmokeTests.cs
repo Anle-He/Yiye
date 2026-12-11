@@ -44,6 +44,7 @@ public sealed class UiSmokeTests
                 AssertDashboardLayout(mainWindow, layoutCover);
                 AssertDetailLayout(context, layoutCover);
                 AssertLibraryCoverLoading(context, layoutCover);
+                AssertStartupCoverPreloadIsReleased(context, layoutCover);
                 AssertLibraryLayout(context, layoutCover);
                 AssertMonthFiltering();
                 var addWork = new AddWorkWindow();
@@ -1778,6 +1779,40 @@ public sealed class UiSmokeTests
             var cachedCover = Cover(covered);
             Assert.Same(firstCover.Source, cachedCover.Source);
             Assert.False(ShelfCoverLoading.GetIsPending(cachedCover));
+        }
+        finally { host.Close(); }
+    }
+
+    private static void AssertStartupCoverPreloadIsReleased(TempDatabase context, string coverPath)
+    {
+        var warmPath = Path.Combine(context.Root, "warm-library-cover.png");
+        File.Copy(coverPath, warmPath);
+        var view = new Yiye.Views.LibraryView { Visibility = Visibility.Collapsed };
+        view.SetWorks([new MediaWork { Title = "Warm cover", Kind = "book", PrimaryCoverPath = warmPath }]);
+        var host = new Window { Content = view, Width = 900, Height = 650, ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            host.Show();
+            const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var preload = (Task)view.GetType().GetMethod("PrepareStartupCoversAsync", members)!.Invoke(view, null)!;
+            var frame = new DispatcherFrame();
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            timeout.Tick += (_, _) => frame.Continue = false;
+            _ = preload.ContinueWith(_ => view.Dispatcher.InvokeAsync(() => frame.Continue = false), TaskScheduler.Default);
+            timeout.Start();
+            Dispatcher.PushFrame(frame);
+            timeout.Stop();
+            Assert.True(preload.IsCompletedSuccessfully, "Startup cover preloading did not complete.");
+            var retained = (List<BitmapSource>)view.GetType().GetField("_startupCovers", members)!.GetValue(view)!;
+            var warmed = Assert.Single(retained);
+
+            view.Visibility = Visibility.Visible;
+            host.UpdateLayout();
+            var cover = Assert.Single(Descendants(view).OfType<Image>(), image => image.Name == "ShelfCover");
+            WaitForCoverRequests([cover]);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Same(warmed, cover.Source);
+            Assert.Empty(retained);
         }
         finally { host.Close(); }
     }
