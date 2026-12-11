@@ -55,7 +55,10 @@ public partial class WorkThoughtsView : UserControl
         _loadingTimer.Stop();
         Work = thoughts.Work;
         WorkCover.DataContext = thoughts.Work;
-        KindGlyph.Text = thoughts.Work.Kind == "book" ? "书" : "影";
+        var isScreen = thoughts.Work.Kind == "screen";
+        CoverPlaceholder.Background = (System.Windows.Media.Brush)FindResource(isScreen ? "ScreenPlaceholderBrush" : "BookPlaceholderBrush");
+        KindIcon.Template = (ControlTemplate)FindResource(isScreen ? "YiyeScreenGlyph" : "YiyeBookGlyph");
+        KindIcon.Foreground = (System.Windows.Media.Brush)FindResource(isScreen ? "ScreenAccentBrush" : "AccentStrongBrush");
         WorkTitle.Text = thoughts.Work.Title;
         WorkAuthor.Text = thoughts.Work.Author ?? string.Empty;
         WorkAuthor.Visibility = string.IsNullOrWhiteSpace(thoughts.Work.Author) ? Visibility.Collapsed : Visibility.Visible;

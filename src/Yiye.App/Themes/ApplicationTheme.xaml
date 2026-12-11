@@ -21,6 +21,20 @@
             <SolidColorBrush x:Key="ScoreSoftBrush" Color="#F6EADD" />
             <SolidColorBrush x:Key="DividerBrush" Color="#E8DFD3" />
             <SolidColorBrush x:Key="WindowBorderBrush" Color="#B89583" />
+            <SolidColorBrush x:Key="ScreenAccentBrush" Color="#5E6242" />
+            <LinearGradientBrush x:Key="BookPlaceholderBrush" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#B18A67" Offset="0" />
+                <GradientStop Color="#C6A888" Offset="0.055" />
+                <GradientStop Color="#E9D4B7" Offset="0.085" />
+                <GradientStop Color="#E0C9A9" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="ScreenPlaceholderBrush" StartPoint="0,0" EndPoint="1,0">
+                <GradientStop Color="#72765A" Offset="0" />
+                <GradientStop Color="#A6AA89" Offset="0.055" />
+                <GradientStop Color="#D5D6B9" Offset="0.085" />
+                <GradientStop Color="#C7CAAA" Offset="1" />
+            </LinearGradientBrush>
+            <FontFamily x:Key="YiyeSerifFont">Source Han Serif SC, Noto Serif SC, Songti SC, STSong, SimSun</FontFamily>
             <FontFamily x:Key="ExperienceDimensionFont">Monotype Corsiva, Gabriola, Palatino Linotype</FontFamily>
 
             <DropShadowEffect x:Key="FloatShadow" Color="#000000" BlurRadius="36" ShadowDepth="10" Opacity="0.15" />
@@ -226,21 +240,38 @@
         <DataTemplate x:Key="ShelfWorkTemplate">
             <StackPanel Width="100" HorizontalAlignment="Left">
                 <Grid Width="100" Height="142">
-                    <Border Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="2">
+                    <Border x:Name="ShelfCoverPending" Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="2" Visibility="Collapsed" />
+                    <Border x:Name="ShelfCoverPlaceholder" Background="{StaticResource BookPlaceholderBrush}" CornerRadius="2" Padding="13,10,9,10">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Visibility" Value="Collapsed" />
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Source, ElementName=ShelfCover}" Value="{x:Null}">
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Source, ElementName=ShelfCover}" Value="{x:Null}" />
+                                            <Condition Binding="{Binding Path=(behaviors:ShelfCoverLoading.IsPending), ElementName=ShelfCover}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
                                         <Setter Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
+                                    </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </Border.Style>
-                        <TextBlock Text="{Binding KindGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   FontSize="32" Foreground="{StaticResource MutedBrush}" />
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Control x:Name="ShelfFallbackIcon" Template="{StaticResource YiyeBookGlyph}" Style="{StaticResource YiyeDecorativeGlyph}"
+                                     Width="16" Height="16" HorizontalAlignment="Left" Foreground="{StaticResource AccentStrongBrush}" Opacity="0.82" />
+                            <TextBlock x:Name="ShelfCoverFallbackGlyph" Grid.Row="1" Text="{Binding Title}" VerticalAlignment="Center"
+                                       FontFamily="{StaticResource YiyeSerifFont}" FontSize="13.5" FontWeight="Bold" LineHeight="18"
+                                       Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="72" />
+                            <Border Grid.Row="2" Width="18" Height="1.5" HorizontalAlignment="Left" Background="{StaticResource MutedStrongBrush}" Opacity="0.45" />
+                        </Grid>
                     </Border>
                     <controls:FoilCover x:Name="ShelfCover" behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}"
+                                        behaviors:ShelfCoverLoading.AnimateReveal="True"
                                         Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
                                         RenderOptions.BitmapScalingMode="HighQuality">
                         <controls:FoilCover.Effect><DropShadowEffect Color="#45372D" BlurRadius="5" ShadowDepth="1" Opacity="0.20" /></controls:FoilCover.Effect>
@@ -277,6 +308,14 @@
                 </TextBlock>
             </StackPanel>
             <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Path=(behaviors:ShelfCoverLoading.IsPending), ElementName=ShelfCover}" Value="True">
+                    <Setter TargetName="ShelfCoverPending" Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="screen">
+                    <Setter TargetName="ShelfCoverPlaceholder" Property="Background" Value="{StaticResource ScreenPlaceholderBrush}" />
+                    <Setter TargetName="ShelfFallbackIcon" Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
+                    <Setter TargetName="ShelfFallbackIcon" Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
+                </DataTrigger>
                 <DataTrigger Binding="{Binding AggregateScoreTier}" Value="gold"><Setter TargetName="CoverRatingStar" Property="Foreground" Value="#B88520" /></DataTrigger>
                 <DataTrigger Binding="{Binding AggregateScoreTier}" Value="silver"><Setter TargetName="CoverRatingStar" Property="Foreground" Value="#78848C" /></DataTrigger>
             </DataTemplate.Triggers>

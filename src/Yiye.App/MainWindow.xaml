@@ -39,7 +39,7 @@
            BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" IsHitTestVisible="False"/>
    <StackPanel x:Name="ShellNavigation" Orientation="Horizontal" VerticalAlignment="Center">
     <Button x:Name="HomeButton" Style="{StaticResource ShellNavigationButton}" Click="Home_Click" Selector.IsSelected="True" AutomationProperties.Name="首页">
-     <StackPanel Orientation="Horizontal"><md:PackIcon Kind="HomeOutline" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="首页"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeHomeGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="首页"/></StackPanel>
     </Button>
     <Button x:Name="LibraryButton" Style="{StaticResource ShellNavigationButton}" Click="Library_Click" AutomationProperties.Name="作品库">
      <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeLibraryGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="作品库"/></StackPanel>
@@ -48,7 +48,7 @@
      <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeThoughtsGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="思绪"/></StackPanel>
     </Button>
     <Button x:Name="SettingsButton" Style="{StaticResource ShellNavigationButton}" Click="Settings_Click" AutomationProperties.Name="设置">
-     <StackPanel Orientation="Horizontal"><md:PackIcon Kind="CogOutline" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="设置"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeSettingsGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="设置"/></StackPanel>
     </Button>
    </StackPanel>
    <Border Grid.Column="1" Width="254" Height="36" Margin="10,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center"

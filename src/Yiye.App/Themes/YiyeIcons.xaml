@@ -12,11 +12,34 @@
         <Setter Property="StrokeEndLineCap" Value="Round" />
         <Setter Property="StrokeLineJoin" Value="Round" />
     </Style>
-    <SolidColorBrush x:Key="YiyeGlyphWashBrush" Color="#E2B8A3" Opacity="0.45" />
+    <Style x:Key="YiyeIllustrationStroke" TargetType="Path">
+        <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}" />
+        <Setter Property="StrokeThickness" Value="1.6" />
+        <Setter Property="StrokeStartLineCap" Value="Round" />
+        <Setter Property="StrokeEndLineCap" Value="Round" />
+        <Setter Property="StrokeLineJoin" Value="Round" />
+    </Style>
+    <SolidColorBrush x:Key="YiyeGlyphWashBrush" Color="#E2B8A3" Opacity="0.48" />
+    <SolidColorBrush x:Key="YiyeScreenWashBrush" Color="#C8CDB0" Opacity="0.56" />
+    <SolidColorBrush x:Key="YiyePaperWashBrush" Color="#EFE5D8" Opacity="0.82" />
+
+    <!-- Navigation & Module Glyphs (24x24, 1.65px rounded stroke + warm watercolor wash) -->
+    <ControlTemplate x:Key="YiyeHomeGlyph" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="24" Height="24">
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M6.4 10.6L12 6.2l5.6 4.4v8.2h-4v-4.2h-3.2v4.2h-4Z" />
+                <Path Style="{StaticResource YiyeGlyphStroke}"
+                      Data="M3.8 11.2L12 4.6l8.2 6.6 M6 9.8v9.4h12V9.8 M10.2 19.2v-4.6a1.8 1.8 0 0 1 3.6 0v4.6" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
 
     <ControlTemplate x:Key="YiyeLibraryGlyph" TargetType="Control">
         <Viewbox IsHitTestVisible="False">
             <Canvas Width="24" Height="24">
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M8.8 7.3h3.4v11.4H8.8Z M13.8 6.6l3.2-0.8 2.4 11.8-3.2 0.8Z" />
                 <Path Style="{StaticResource YiyeGlyphStroke}">
                     <Path.Data>
                         <GeometryGroup>
@@ -33,9 +56,26 @@
     <ControlTemplate x:Key="YiyeThoughtsGlyph" TargetType="Control">
         <Viewbox IsHitTestVisible="False">
             <Canvas Width="24" Height="24">
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M14.5 4.8l4.7 4.7-6.1 6.8-4.9 1.1 1.1-4.9Z" />
                 <Path Style="{StaticResource YiyeGlyphStroke}"
                       Data="M14.5 4.2l5.3 5.3-6.6 7.4-5.7 1.3 1.3-5.7Z M12.2 11.8l-4.7 6.4 M4.5 19.6c3.2 0 5.4-1.3 8.5-0.6 2.2 0.5 4.3 0.6 6.5-0.2" />
                 <Ellipse Canvas.Left="11.7" Canvas.Top="10.1" Width="2.2" Height="2.2"
+                         Stroke="{TemplateBinding Foreground}" StrokeThickness="1.65" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="YiyeSettingsGlyph" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="24" Height="24">
+                <Ellipse Canvas.Left="6.7" Canvas.Top="5.4" Width="4.6" Height="4.6" Fill="{StaticResource YiyeGlyphWashBrush}" />
+                <Ellipse Canvas.Left="13.2" Canvas.Top="14.0" Width="4.6" Height="4.6" Fill="{StaticResource YiyeGlyphWashBrush}" />
+                <Path Style="{StaticResource YiyeGlyphStroke}"
+                      Data="M4 7.7h2.7 M11.3 7.7H20 M4 16.3h9.2 M17.8 16.3H20" />
+                <Ellipse Canvas.Left="6.7" Canvas.Top="5.4" Width="4.6" Height="4.6"
+                         Stroke="{TemplateBinding Foreground}" StrokeThickness="1.65" />
+                <Ellipse Canvas.Left="13.2" Canvas.Top="14.0" Width="4.6" Height="4.6"
                          Stroke="{TemplateBinding Foreground}" StrokeThickness="1.65" />
             </Canvas>
         </Viewbox>
@@ -52,6 +92,17 @@
         </Viewbox>
     </ControlTemplate>
 
+    <ControlTemplate x:Key="YiyeScreenGlyph" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="24" Height="24">
+                <Path Fill="{StaticResource YiyeScreenWashBrush}"
+                      Data="M4.6 9.8h14.8v8.4a1.2 1.2 0 0 1-1.2 1.2H5.8a1.2 1.2 0 0 1-1.2-1.2Z" />
+                <Path Style="{StaticResource YiyeGlyphStroke}"
+                      Data="M4.2 9.4h15.6v8.8a1.5 1.5 0 0 1-1.5 1.5H5.7a1.5 1.5 0 0 1-1.5-1.5Z M4.2 9.4L3.7 6.5a1.2 1.2 0 0 1 1-1.4l13.6-1.9a1.2 1.2 0 0 1 1.4 1l0.3 2.2-15.8 3Z M8.2 5.9l1.2 2.9 M13.2 5.1l1.2 2.8 M10.6 12.7l3.6 2-3.6 2Z" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
+
     <ControlTemplate x:Key="YiyeAuthorGlyph" TargetType="Control">
         <Viewbox IsHitTestVisible="False">
             <Canvas Width="24" Height="24">
@@ -60,6 +111,70 @@
                 <Path Style="{StaticResource YiyeGlyphStroke}"
                       Data="M19.5 4.2c-4.8 0.4-9.2 3.6-11.2 9.2l-2.3 5.4 M19.5 4.2c-0.3 4.8-3.2 8.7-7.8 10.4l-3.4-1.2 M11.6 9.8l4-0.6" />
                 <Ellipse Canvas.Left="16.6" Canvas.Top="17.4" Width="2.4" Height="2.4" Fill="{TemplateBinding Foreground}" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
+
+    <!-- Light Vector Empty-State Spot Illustrations -->
+    <ControlTemplate x:Key="YiyeEmptyStudyIllustration" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="112" Height="84">
+                <Path Fill="{StaticResource YiyePaperWashBrush}"
+                      Data="M24 68c0-17 14-30 32-30s32 13 32 30Z" />
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M43 32h26l8 25H35Z" />
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M56 59c6-3 14-3 22 0v9c-8-3-16-3-22 0Z" />
+                <Path Style="{StaticResource YiyeIllustrationStroke}"
+                      Data="M46 14h20l6 18H40Z M56 32v23 M65 32v7 M34 59c7-3.2 15-3.2 22 0 7-3.2 15-3.2 22 0v9c-7-3.2-15-3.2-22 0-7-3.2-15-3.2-22 0Z M56 59v9 M18 72h76" />
+                <Ellipse Canvas.Left="62.6" Canvas.Top="39.5" Width="4.8" Height="4.8"
+                         Fill="{StaticResource YiyeGlyphWashBrush}"
+                         Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="YiyeEmptyShelfIllustration" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="108" Height="78">
+                <Path Fill="{StaticResource YiyePaperWashBrush}"
+                      Data="M18 62c0-15 16-26 36-26s36 11 36 26Z" />
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M24 22h11v40H24Z M48 24l11-2.5 8 38.5-11 2.5Z" />
+                <Path Style="{StaticResource YiyeIllustrationStroke}"
+                      Data="M23 20h12a1.5 1.5 0 0 1 1.5 1.5V62h-15V21.5A1.5 1.5 0 0 1 23 20Z M36.5 27h10.5v35H36.5Z M48 24l11-2.5 8 38.5-11 2.5Z M14 62h80 M26 27h6 M26 55h6" />
+                <Path Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeDashArray="3,3" Opacity="0.55"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      Data="M71 25h14v35H71Z" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="YiyeEmptyThoughtsIllustration" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="104" Height="76">
+                <Path Fill="{StaticResource YiyePaperWashBrush}"
+                      Data="M22 14h42l12 12v38H22Z" />
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M64 14v12h12Z M62 46l17-17 6 6-17 17-8 2Z" />
+                <Path Style="{StaticResource YiyeIllustrationStroke}"
+                      Data="M22 14h42l12 12v38H22Z M64 14v12h12 M31 28h22 M31 37h26 M31 46h18 M62 46l17-17 6 6-17 17-8 2Z M68 40l-8 14" />
+            </Canvas>
+        </Viewbox>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="YiyeEmptyCoversIllustration" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="104" Height="78">
+                <Path Fill="{StaticResource YiyePaperWashBrush}"
+                      Data="M20 18h40v48H20Z" />
+                <Path Fill="{StaticResource YiyeGlyphWashBrush}"
+                      Data="M38 14h42v50H38Z" />
+                <Path Style="{StaticResource YiyeIllustrationStroke}"
+                      Data="M36 18H20a2 2 0 0 0-2 2v44a2 2 0 0 0 2 2h16 M38 12h42a2 2 0 0 1 2 2v48a2 2 0 0 1-2 2H38a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2Z M42 52l11-12 8 8 6-6 9 10" />
+                <Ellipse Canvas.Left="50" Canvas.Top="23" Width="7" Height="7"
+                         Fill="{StaticResource YiyePaperWashBrush}"
+                         Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5" />
             </Canvas>
         </Viewbox>
     </ControlTemplate>

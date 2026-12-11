@@ -3,7 +3,7 @@
  xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:controls="clr-namespace:Yiye.Controls" xmlns:behaviors="clr-namespace:Yiye.Behaviors"
  SizeChanged="Dashboard_SizeChanged">
  <UserControl.Resources>
-  <FontFamily x:Key="DashboardHeadingFont">SimSun</FontFamily>
+  <FontFamily x:Key="DashboardHeadingFont">Source Han Serif SC, Noto Serif SC, Songti SC, STSong, SimSun</FontFamily>
   <SolidColorBrush x:Key="DashboardScreenScoreBrush" Color="#5E6242"/>
   <SolidColorBrush x:Key="DashboardScreenScoreSurface" Color="#EBEBDD"/>
   <SolidColorBrush x:Key="RecentTimelineLineBrush" Color="#BDA790"/>
@@ -16,21 +16,21 @@
    <GradientStop Color="#72765A" Offset="0"/><GradientStop Color="#A6AA89" Offset="0.055"/>
    <GradientStop Color="#D5D6B9" Offset="0.085"/><GradientStop Color="#C7CAAA" Offset="1"/>
   </LinearGradientBrush>
-  <Style x:Key="DashboardCountLabel" TargetType="TextBlock">
-   <Setter Property="FontSize" Value="13"/>
-   <Setter Property="VerticalAlignment" Value="Center"/>
-   <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}"/>
-  </Style>
   <LinearGradientBrush x:Key="DashboardShelfBrush" StartPoint="0,0" EndPoint="1,0">
    <GradientStop Color="#EFE0D0" Offset="0"/><GradientStop Color="#F4E9DC" Offset="1"/>
   </LinearGradientBrush>
-  <Style x:Key="DashboardCountValue" TargetType="TextBlock" BasedOn="{StaticResource DashboardCountLabel}">
-   <Setter Property="FontSize" Value="16"/>
-   <Setter Property="FontWeight" Value="SemiBold"/>
+  <Style x:Key="DashboardCountValue" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="28"/>
    <Setter Property="FontFamily" Value="Georgia"/>
    <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+   <Setter Property="Typography.NumeralStyle" Value="Lining"/>
    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
-   <Setter Property="Margin" Value="4,0"/>
+  </Style>
+  <Style x:Key="DashboardCountUnit" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="VerticalAlignment" Value="Bottom"/>
+   <Setter Property="Margin" Value="5,0,0,4"/>
+   <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}"/>
   </Style>
   <Style x:Key="DashboardRowButton" TargetType="Button">
    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
@@ -60,6 +60,7 @@
   <Style x:Key="DashboardSectionHeading" TargetType="TextBlock">
    <Setter Property="FontFamily" Value="{StaticResource DashboardHeadingFont}"/>
    <Setter Property="FontSize" Value="21"/><Setter Property="FontWeight" Value="Bold"/>
+   <Setter Property="LineHeight" Value="25"/><Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
    <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
   </Style>
   <Style x:Key="DashboardSectionIcon" TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
@@ -89,13 +90,15 @@
         <Grid>
          <Grid.RowDefinitions><RowDefinition Height="20"/><RowDefinition Height="*"/><RowDefinition Height="20"/></Grid.RowDefinitions>
          <TextBlock Text="{Binding Author}" FontSize="10" TextTrimming="CharacterEllipsis" VerticalAlignment="Top"/>
-         <TextBlock x:Name="RecentPlaceholderTitle" Grid.Row="1" Text="{Binding Title}" FontSize="17" FontWeight="Bold"
+         <TextBlock x:Name="RecentPlaceholderTitle" Grid.Row="1" Text="{Binding CoverTitle}" AutomationProperties.Name="{Binding Title}"
+                    FontSize="17" FontWeight="Bold"
                     FontFamily="{StaticResource DashboardHeadingFont}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
          <Border Grid.Row="2" Width="22" Height="1" HorizontalAlignment="Left" VerticalAlignment="Bottom"
                  Background="{StaticResource MutedStrongBrush}" Opacity="0.6"/>
         </Grid>
        </Border>
-       <controls:FoilCover x:Name="RecentCoverImage" behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}"
+       <controls:FoilCover x:Name="RecentCoverImage" SourceChanged="RecentCover_SourceChanged"
+                           behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}"
                            Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Bottom" RenderOptions.BitmapScalingMode="HighQuality"/>
       </Grid>
      </Viewbox>
@@ -167,7 +170,7 @@
      <TextBlock x:Name="RankPosition" Text="{Binding PositionLabel}" FontSize="13" FontWeight="Medium" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"/>
      <Grid x:Name="RankThumbnail" Grid.Column="1" Width="25" Height="35">
       <Border x:Name="RankPendingCover" Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="2" Visibility="Collapsed"/>
-      <Border x:Name="RankPlaceholder" Background="{StaticResource AccentSoftBrush}" CornerRadius="2" Visibility="Collapsed"><md:PackIcon x:Name="RankKindIcon" Kind="BookOpenPageVariantOutline" Width="20" Height="20" Foreground="{StaticResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <Border x:Name="RankPlaceholder" Background="{StaticResource BookPlaceholderBrush}" CornerRadius="2" Visibility="Collapsed"><Control x:Name="RankKindIcon" Template="{StaticResource YiyeBookGlyph}" Style="{StaticResource YiyeDecorativeGlyph}" Width="16" Height="16" Foreground="{StaticResource AccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
       <Image x:Name="RankCoverImage" behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}" behaviors:ShelfCoverLoading.DecodePixelWidth="160"
              Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
      </Grid>
@@ -191,7 +194,7 @@
      </MultiDataTrigger.Conditions>
      <Setter TargetName="RankPlaceholder" Property="Visibility" Value="Visible"/>
     </MultiDataTrigger>
-    <DataTrigger Binding="{Binding Kind}" Value="screen"><Setter TargetName="RankKindIcon" Property="Kind" Value="MovieOpenOutline"/><Setter TargetName="RankKindIcon" Property="Foreground" Value="{StaticResource ScoreBrush}"/><Setter TargetName="RankScore" Property="Foreground" Value="{StaticResource DashboardScreenScoreBrush}"/><Setter TargetName="RankScoreSurface" Property="Background" Value="{StaticResource DashboardScreenScoreSurface}"/><Setter TargetName="RankPlaceholder" Property="Background" Value="{StaticResource ScoreSoftBrush}"/></DataTrigger>
+    <DataTrigger Binding="{Binding Kind}" Value="screen"><Setter TargetName="RankKindIcon" Property="Template" Value="{StaticResource YiyeScreenGlyph}"/><Setter TargetName="RankKindIcon" Property="Foreground" Value="{StaticResource DashboardScreenScoreBrush}"/><Setter TargetName="RankScore" Property="Foreground" Value="{StaticResource DashboardScreenScoreBrush}"/><Setter TargetName="RankScoreSurface" Property="Background" Value="{StaticResource DashboardScreenScoreSurface}"/><Setter TargetName="RankPlaceholder" Property="Background" Value="{StaticResource ScreenPlaceholderBrush}"/></DataTrigger>
     <DataTrigger Binding="{Binding IsLead}" Value="True"><Setter TargetName="RankTitle" Property="FontWeight" Value="SemiBold"/></DataTrigger>
     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact"><Setter TargetName="RankThumbnail" Property="Width" Value="22"/><Setter TargetName="RankThumbnail" Property="Height" Value="31"/></DataTrigger>
    </DataTemplate.Triggers>
@@ -292,8 +295,8 @@
   <StackPanel x:Name="DashboardContent" Margin="28,12,28,20">
    <Border x:Name="DashboardHero" Padding="32,48">
     <StackPanel>
-     <md:PackIcon Kind="BookOpenPageVariantOutline" Width="48" Height="48" Foreground="{StaticResource AccentBrush}"/>
-     <TextBlock Text="还没有作品" FontSize="26" FontWeight="SemiBold" Margin="0,24,0,0"/>
+     <Control Template="{StaticResource YiyeEmptyStudyIllustration}" Style="{StaticResource YiyeDecorativeGlyph}" Width="108" Height="80" HorizontalAlignment="Left" Foreground="{StaticResource AccentStrongBrush}"/>
+     <TextBlock Text="还没有作品" FontFamily="{StaticResource DashboardHeadingFont}" FontSize="26" FontWeight="SemiBold" Margin="0,18,0,0"/>
      <TextBlock Text="记录读过的书与看过的影视，随时写下思绪与评分。" FontSize="15" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
      <Button x:Name="DashboardEmptyAddButton" Content="添加第一部作品" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,22,0,0" Click="DashboardAddWork_Click"/>
     </StackPanel>
@@ -313,23 +316,31 @@
          <TextBlock x:Name="RecentHeading" Text="最近完成">
           <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource DashboardSectionHeading}">
            <Setter Property="FontSize" Value="37"/>
+           <Setter Property="LineHeight" Value="42"/>
            <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
             <Setter Property="FontSize" Value="29"/>
+            <Setter Property="LineHeight" Value="33"/>
            </DataTrigger></Style.Triggers>
           </Style></TextBlock.Style>
          </TextBlock>
          <StackPanel x:Name="DashboardCollectionHeader" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"
                      AutomationProperties.Name="书影统计">
-          <Control Template="{StaticResource YiyeBookGlyph}" Style="{StaticResource YiyeDecorativeGlyph}"
-                   Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{StaticResource AccentStrongBrush}"/>
-          <TextBlock Text="读过" Style="{StaticResource DashboardCountLabel}"/>
-          <TextBlock x:Name="DashboardBookCountText" Text="0" Style="{StaticResource DashboardCountValue}"/>
-          <TextBlock Text="本书" Style="{StaticResource DashboardCountLabel}"/>
-          <TextBlock Text="·" Margin="10,0" Style="{StaticResource DashboardCountLabel}"/>
-          <md:PackIcon Kind="MovieOpenOutline" Width="16" Height="16" Margin="0,0,5,0" VerticalAlignment="Center" Foreground="{StaticResource DashboardScreenScoreBrush}"/>
-          <TextBlock Text="看过" Style="{StaticResource DashboardCountLabel}"/>
-          <TextBlock x:Name="DashboardScreenCountText" Text="0" Style="{StaticResource DashboardCountValue}"/>
-          <TextBlock Text="部影视" Style="{StaticResource DashboardCountLabel}"/>
+          <StackPanel Margin="0,0,21,0">
+           <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="DashboardBookCountText" Text="0" Style="{StaticResource DashboardCountValue}"/>
+            <TextBlock Text="本书" Style="{StaticResource DashboardCountUnit}"/>
+           </StackPanel>
+           <Border x:Name="DashboardBookRule" Width="35" Height="2" Margin="0,3,0,0" HorizontalAlignment="Left"
+                   Background="{StaticResource AccentStrongBrush}" IsHitTestVisible="False"/>
+          </StackPanel>
+          <StackPanel>
+           <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="DashboardScreenCountText" Text="0" Style="{StaticResource DashboardCountValue}"/>
+            <TextBlock Text="部影视" Style="{StaticResource DashboardCountUnit}"/>
+           </StackPanel>
+           <Line x:Name="DashboardScreenRule" X2="35" StrokeThickness="2" StrokeDashArray="2.5,1" Margin="0,3,0,0"
+                 HorizontalAlignment="Left" Stroke="{StaticResource DashboardScreenScoreBrush}" IsHitTestVisible="False"/>
+          </StackPanel>
          </StackPanel>
         </Grid>
         <TextBlock x:Name="DashboardRecentEmptyState" Text="还没有完成记录" Margin="8,12"
@@ -376,7 +387,7 @@
       <Grid>
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
        <StackPanel x:Name="ScreenHeading" Margin="0,0,0,9" Orientation="Horizontal">
-        <md:PackIcon Kind="MovieOpenOutline" Style="{StaticResource DashboardSectionIcon}" Foreground="{StaticResource DashboardScreenScoreBrush}"/>
+        <Control Template="{StaticResource YiyeScreenGlyph}" Style="{StaticResource DashboardSectionIcon}" Foreground="{StaticResource DashboardScreenScoreBrush}"/>
         <TextBlock Text="高分影视" Style="{StaticResource DashboardSectionHeading}"/>
        </StackPanel>
        <ItemsControl x:Name="ScreenRanks" Grid.Row="1" ItemsSource="{Binding DashboardTopScreens}" Style="{StaticResource DashboardRanks}"/>

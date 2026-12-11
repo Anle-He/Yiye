@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Yiye.Converters;
 
@@ -12,6 +13,8 @@ public static class ShelfCoverLoading
     public static readonly DependencyProperty DecodePixelWidthProperty = DependencyProperty.RegisterAttached(
         "DecodePixelWidth", typeof(int), typeof(ShelfCoverLoading),
         new PropertyMetadata(CoverImageConverter.ShelfDecodePixelWidth, CoverChanged), value => (int)value > 0);
+    public static readonly DependencyProperty AnimateRevealProperty = DependencyProperty.RegisterAttached(
+        "AnimateReveal", typeof(bool), typeof(ShelfCoverLoading), new PropertyMetadata(false));
     private static readonly DependencyPropertyKey IsPendingPropertyKey = DependencyProperty.RegisterAttachedReadOnly(
         "IsPending", typeof(bool), typeof(ShelfCoverLoading), new PropertyMetadata(false));
     public static readonly DependencyProperty IsPendingProperty = IsPendingPropertyKey.DependencyProperty;
@@ -22,12 +25,15 @@ public static class ShelfCoverLoading
     public static void SetPath(DependencyObject element, string? value) => element.SetValue(PathProperty, value);
     public static int GetDecodePixelWidth(DependencyObject element) => (int)element.GetValue(DecodePixelWidthProperty);
     public static void SetDecodePixelWidth(DependencyObject element, int value) => element.SetValue(DecodePixelWidthProperty, value);
+    public static bool GetAnimateReveal(DependencyObject element) => (bool)element.GetValue(AnimateRevealProperty);
+    public static void SetAnimateReveal(DependencyObject element, bool value) => element.SetValue(AnimateRevealProperty, value);
     public static bool GetIsPending(DependencyObject element) => (bool)element.GetValue(IsPendingProperty);
 
     private static void CoverChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         if (sender is not Image image) return;
         Cancel(image);
+        if (GetAnimateReveal(image)) image.BeginAnimation(UIElement.OpacityProperty, null);
         image.Source = null;
         image.IsVisibleChanged -= VisibilityChanged;
         var hasPath = !string.IsNullOrWhiteSpace(GetPath(image));
@@ -58,10 +64,17 @@ public static class ShelfCoverLoading
         if (!image.IsVisible || image.Source is not null || image.GetValue(RequestProperty) is not null || GetPath(image) is not { } path)
             return;
 
+        var width = GetDecodePixelWidth(image);
+        if (CoverImageConverter.FindCached(path, width) is { } cached)
+        {
+            image.Source = cached;
+            image.SetValue(IsPendingPropertyKey, false);
+            return;
+        }
+
         var request = new CancellationTokenSource();
         image.SetValue(IsPendingPropertyKey, true);
         image.SetValue(RequestProperty, request);
-        var width = GetDecodePixelWidth(image);
         _ = image.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Decode(image, path, width, request));
     }
 
@@ -71,7 +84,19 @@ public static class ShelfCoverLoading
         try
         {
             var cover = await CoverImageConverter.LoadShelfAsync(path, width, request.Token);
-            if (!request.IsCancellationRequested) image.Source = cover;
+            if (request.IsCancellationRequested) return;
+
+            image.Source = cover;
+            if (cover is not null && GetAnimateReveal(image) && SystemParameters.ClientAreaAnimation)
+            {
+                image.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation
+                {
+                    From = 0.25,
+                    Duration = TimeSpan.FromMilliseconds(140),
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+                    FillBehavior = FillBehavior.Stop
+                });
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {

@@ -22,8 +22,8 @@
                 <Grid Margin="0,0,0,16">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Grid Height="64" VerticalAlignment="Top">
-                        <Border Background="{StaticResource SurfaceBrush}" CornerRadius="3">
-                            <TextBlock x:Name="KindGlyph" FontSize="22" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        <Border x:Name="CoverPlaceholder" Background="{StaticResource BookPlaceholderBrush}" CornerRadius="3">
+                            <Control x:Name="KindIcon" Template="{StaticResource YiyeBookGlyph}" Style="{StaticResource YiyeDecorativeGlyph}" Width="24" Height="24" Foreground="{StaticResource AccentStrongBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Border>
                         <Image x:Name="WorkCover" Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=200}" Stretch="Uniform" />
                     </Grid>

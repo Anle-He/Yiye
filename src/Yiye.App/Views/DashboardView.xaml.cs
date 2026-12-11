@@ -18,6 +18,7 @@ public partial class DashboardView : UserControl
     private FrameworkElement? _focusedAuthor;
     private FrameworkElement? _dismissedAuthor;
     private bool _preferKeyboardAuthor;
+    private readonly Dictionary<ShowcaseCard, Brush> _recentCoverAccents = [];
     private FrameworkElement? ActiveAuthor => _preferKeyboardAuthor
         ? _focusedAuthor ?? _hoveredAuthor
         : _hoveredAuthor ?? _focusedAuthor;
@@ -47,6 +48,8 @@ public partial class DashboardView : UserControl
         DashboardTopScreens.Clear();
         foreach (var item in Ranked(showcase.CompletedWorks.Where(item => item.Kind == "screen"))) DashboardTopScreens.Add(new(item, DashboardTopScreens.Count + 1));
         DashboardRecentWorks.Clear();
+        _recentCoverAccents.Clear();
+        UpdateCountRules();
         var recent = showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
             .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6).ToArray();
         for (var index = 0; index < recent.Length; index++)
@@ -64,6 +67,35 @@ public partial class DashboardView : UserControl
         UpdateRankingColumns();
         DashboardShowcasePanel.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void RecentCover_SourceChanged(object? sender, EventArgs e)
+    {
+        if (sender is not FoilCover { DataContext: ShowcaseCard card } cover ||
+            !DashboardRecentWorks.Contains(card)) return;
+
+        if (CoverAccent.FromImage(cover.Source) is { } accent)
+            _recentCoverAccents[card] = accent;
+        else
+            _recentCoverAccents.Remove(card);
+        UpdateCountRules();
+    }
+
+    private void UpdateCountRules()
+    {
+        DashboardBookRule.Background = FindAccent("book") ?? (Brush)FindResource("AccentStrongBrush");
+        DashboardScreenRule.Stroke = FindAccent("screen") ?? (Brush)FindResource("DashboardScreenScoreBrush");
+    }
+
+    private Brush? FindAccent(string kind)
+    {
+        foreach (var work in DashboardRecentWorks)
+        {
+            if (work.Kind == kind && _recentCoverAccents.TryGetValue(work, out var accent))
+                return accent;
+        }
+        return null;
+    }
+
     private void DashboardColumns_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRankingColumns();
 
     private void UpdateRankingColumns()

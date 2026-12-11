@@ -43,6 +43,7 @@ public sealed class UiSmokeTests
                 AssertExperienceRatingTemplate(mainWindow);
                 AssertDashboardLayout(mainWindow, layoutCover);
                 AssertDetailLayout(context, layoutCover);
+                AssertLibraryCoverLoading(context, layoutCover);
                 AssertLibraryLayout(context, layoutCover);
                 AssertMonthFiltering();
                 var addWork = new AddWorkWindow();
@@ -1292,6 +1293,28 @@ public sealed class UiSmokeTests
             SaveSnapshot(panel, $"dashboard-showcase-{width:0}.png");
         }
 
+        var bookRule = (Border)view.FindName("DashboardBookRule");
+        var screenRule = (System.Windows.Shapes.Line)view.FindName("DashboardScreenRule");
+        var bookFallback = bookRule.Background;
+        var screenFallback = screenRule.Stroke;
+        var recentCoversForAccent = Descendants((ItemsControl)view.FindName("RecentWorkPicker"))
+            .OfType<FoilCover>().Where(cover => cover.Name == "RecentCoverImage").ToArray();
+        var bookCover = recentCoversForAccent.First(cover => ((ShowcaseCard)cover.DataContext).Kind == "book");
+        var screenCover = recentCoversForAccent.First(cover => ((ShowcaseCard)cover.DataContext).Kind == "screen");
+        bookCover.Source = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr24, null,
+            new byte[] { 49, 68, 211, 49, 68, 211, 49, 68, 211, 49, 68, 211 }, 6);
+        screenCover.Source = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr24, null,
+            new byte[] { 58, 159, 32, 58, 159, 32, 58, 159, 32, 58, 159, 32 }, 6);
+        var bookAccent = Assert.IsType<SolidColorBrush>(bookRule.Background).Color;
+        var screenAccent = Assert.IsType<SolidColorBrush>(screenRule.Stroke).Color;
+        Assert.True(bookAccent.R > bookAccent.G);
+        Assert.True(screenAccent.G > screenAccent.R);
+        Assert.NotSame(bookFallback, bookRule.Background);
+        Assert.NotSame(screenFallback, screenRule.Stroke);
+        bookCover.Source = screenCover.Source = null;
+        Assert.Same(bookFallback, bookRule.Background);
+        Assert.Same(screenFallback, screenRule.Stroke);
+
         AssertAuthorShelfLayouts(view, samples);
 
         var missingCover = new DashboardShowcaseItem
@@ -1314,7 +1337,15 @@ public sealed class UiSmokeTests
         var placeholder = Assert.Single(Descendants(panel).OfType<Border>(), border => border.Name == "RecentPlaceholder");
         Assert.Equal(Visibility.Visible, placeholder.Visibility);
         var placeholderTitle = Assert.Single(Descendants(placeholder).OfType<TextBlock>(), text => text.Name == "RecentPlaceholderTitle");
-        Assert.Equal(missingCover.Title, placeholderTitle.Text);
+        Assert.Equal(missingCover.Title, placeholderTitle.Text.Replace("\u2060", string.Empty));
+        Assert.Equal(missingCover.Title, AutomationProperties.GetName(placeholderTitle));
+        var titleRun = Assert.IsType<Run>(placeholderTitle.Inlines.FirstInline);
+        var penultimate = titleRun.ContentStart.GetPositionAtOffset(titleRun.Text.Length - 3)!
+            .GetCharacterRect(LogicalDirection.Forward);
+        var last = titleRun.ContentStart.GetPositionAtOffset(titleRun.Text.Length - 1)!
+            .GetCharacterRect(LogicalDirection.Forward);
+        Assert.False(penultimate.IsEmpty || last.IsEmpty);
+        Assert.Equal(penultimate.Top, last.Top, precision: 2);
         AssertWithin(placeholderTitle, placeholder);
         var track = Descendants(panel).OfType<Border>().Where(border => border.Name is "RecentTimelineBefore" or "RecentTimelineAfter").ToArray();
         Assert.Equal(2, track.Length);
@@ -1704,6 +1735,51 @@ public sealed class UiSmokeTests
                 Assert.True(bounds[index].Top >= bounds[index - 1].Bottom);
             }
         }
+    }
+
+    private static void AssertLibraryCoverLoading(TempDatabase context, string coverPath)
+    {
+        var coldPath = Path.Combine(context.Root, "cold-library-cover.png");
+        File.Copy(coverPath, coldPath);
+        var covered = new MediaWork { Title = "Available cover", Kind = "book", PrimaryCoverPath = coldPath };
+        var broken = new MediaWork { Title = "Missing file", Kind = "book", PrimaryCoverPath = coldPath + ".missing" };
+        var noCover = new MediaWork { Title = "No cover", Kind = "book" };
+        var view = new Yiye.Views.LibraryView();
+        view.SetWorks([covered, broken, noCover]);
+        var host = new Window { Content = view, Width = 900, Height = 650, ShowActivated = false, ShowInTaskbar = false };
+        try
+        {
+            host.Show();
+            host.UpdateLayout();
+            ListBoxItem Tile(MediaWork work) => Assert.Single(Descendants(view).OfType<ListBoxItem>(),
+                item => item.DataContext is WorkCard card && card.Id == work.Id);
+            Image Cover(MediaWork work) => Assert.Single(Descendants(Tile(work)).OfType<Image>(), image => image.Name == "ShelfCover");
+            bool ShowsFallback(MediaWork work) => Assert.Single(Descendants(Tile(work)).OfType<TextBlock>(),
+                label => label.Name == "ShelfCoverFallbackGlyph").IsVisible;
+            Rect Bounds(MediaWork work) => Tile(work).TransformToAncestor(view).TransformBounds(new Rect(Tile(work).RenderSize));
+
+            var firstCover = Cover(covered);
+            Assert.True(ShelfCoverLoading.GetIsPending(firstCover));
+            Assert.Null(firstCover.Source);
+            Assert.False(ShowsFallback(covered));
+            Assert.False(ShowsFallback(broken));
+            Assert.True(ShowsFallback(noCover));
+            var firstBounds = Bounds(covered);
+
+            WaitForCoverRequests([firstCover, Cover(broken)]);
+            host.UpdateLayout();
+            Assert.NotNull(firstCover.Source);
+            Assert.False(ShowsFallback(covered));
+            Assert.True(ShowsFallback(broken));
+            Assert.Equal(firstBounds, Bounds(covered));
+
+            view.SetFilter("book", "Available");
+            host.UpdateLayout();
+            var cachedCover = Cover(covered);
+            Assert.Same(firstCover.Source, cachedCover.Source);
+            Assert.False(ShelfCoverLoading.GetIsPending(cachedCover));
+        }
+        finally { host.Close(); }
     }
 
     private static void AssertLibraryLayout(TempDatabase context, string coverPath)

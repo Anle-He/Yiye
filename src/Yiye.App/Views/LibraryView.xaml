@@ -87,8 +87,8 @@
                   PreviewMouseWheel="PageViewport_PreviewMouseWheel" ClipToBounds="True">
                 <Border x:Name="EmptyState" Style="{StaticResource ReadingPanel}" Padding="24">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <md:PackIcon Kind="BookOutline" Width="40" Height="40" HorizontalAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,18" />
-                        <TextBlock x:Name="EmptyTitle" Text="还没有作品" FontSize="20" HorizontalAlignment="Center" />
+                        <Control Template="{StaticResource YiyeEmptyShelfIllustration}" Style="{StaticResource YiyeDecorativeGlyph}" Width="104" Height="74" HorizontalAlignment="Center" Foreground="{StaticResource AccentStrongBrush}" Margin="0,0,0,14" />
+                        <TextBlock x:Name="EmptyTitle" Text="还没有作品" FontFamily="{StaticResource YiyeSerifFont}" FontSize="20" HorizontalAlignment="Center" />
                         <Button x:Name="EmptyAddWorkButton" Content="添加第一部作品" Style="{StaticResource PrimaryButton}"
                                 HorizontalAlignment="Center" Margin="0,18,0,0" Visibility="Collapsed" Click="EmptyAddWork_Click" />
                         <Button x:Name="EmptyClearFilterButton" Content="清除筛选" Style="{StaticResource SecondaryButton}"
@@ -130,17 +130,39 @@
                                                             <Border.RenderTransform><RotateTransform Angle="{Binding Angle}" /></Border.RenderTransform>
                                                             <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="3" Opacity="0.15" Color="#333333" /></Border.Effect>
                                                             <Grid>
-                                                                <StackPanel VerticalAlignment="Center" Margin="10">
-                                                                    <StackPanel.Style>
-                                                                        <Style TargetType="StackPanel">
+                                                                <Border Padding="14,12,10,12" CornerRadius="1">
+                                                                    <Border.Style>
+                                                                        <Style TargetType="Border">
                                                                             <Setter Property="Visibility" Value="Collapsed" />
-                                                                            <Style.Triggers><DataTrigger Binding="{Binding Source, ElementName=MonthCover}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers>
+                                                                            <Setter Property="Background" Value="{StaticResource BookPlaceholderBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding Source, ElementName=MonthCover}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                                                                                <DataTrigger Binding="{Binding Work.Kind}" Value="screen"><Setter Property="Background" Value="{StaticResource ScreenPlaceholderBrush}" /></DataTrigger>
+                                                                            </Style.Triggers>
                                                                         </Style>
-                                                                    </StackPanel.Style>
-                                                                    <TextBlock Text="{Binding Work.KindGlyph}" FontSize="28" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" />
-                                                                    <TextBlock Text="{Binding Work.Title}" FontSize="15" TextAlignment="Center" Margin="0,12,0,0"
-                                                                               TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="48" />
-                                                                </StackPanel>
+                                                                    </Border.Style>
+                                                                    <Grid>
+                                                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                                                        <Control Width="18" Height="18" HorizontalAlignment="Left">
+                                                                            <Control.Style>
+                                                                                <Style TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
+                                                                                    <Setter Property="Template" Value="{StaticResource YiyeBookGlyph}" />
+                                                                                    <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding Work.Kind}" Value="screen">
+                                                                                            <Setter Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
+                                                                                            <Setter Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </Control.Style>
+                                                                        </Control>
+                                                                        <TextBlock Grid.Row="1" Text="{Binding Work.Title}" FontFamily="{StaticResource YiyeSerifFont}" FontSize="15" FontWeight="Bold"
+                                                                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"
+                                                                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="76" />
+                                                                        <Border Grid.Row="2" Width="20" Height="1.5" HorizontalAlignment="Left" Background="{StaticResource MutedStrongBrush}" Opacity="0.45" />
+                                                                    </Grid>
+                                                                </Border>
                                                                 <Image x:Name="MonthCover" Source="{Binding Work.PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=400}" Stretch="Uniform" />
                                                             </Grid>
                                                         </Border>

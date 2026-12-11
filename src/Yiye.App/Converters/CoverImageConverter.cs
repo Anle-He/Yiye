@@ -43,6 +43,10 @@ public sealed class CoverImageConverter : IValueConverter
         }
     }
 
+    internal static ImageSource? FindCached(string path, int decodePixelWidth) =>
+        Cache.TryGetValue(new ImageCacheKey(path, decodePixelWidth), out var reference) && reference.TryGetTarget(out var cached)
+            ? cached : null;
+
     private static ImageSource? Load(string path, int decodePixelWidth)
     {
         if (!File.Exists(path)) return null;
@@ -50,10 +54,7 @@ public sealed class CoverImageConverter : IValueConverter
         try
         {
             var key = new ImageCacheKey(Path.GetFullPath(path), decodePixelWidth);
-            if (Cache.TryGetValue(key, out var reference) && reference.TryGetTarget(out var cached))
-            {
-                return cached;
-            }
+            if (FindCached(key.Path, decodePixelWidth) is { } cached) return cached;
 
             var image = new BitmapImage();
             image.BeginInit();

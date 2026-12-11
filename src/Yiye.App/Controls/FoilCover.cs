@@ -48,6 +48,8 @@ public sealed class FoilCover : Image
 
     public FoilCover() : this(prominent: false) { }
 
+    public event EventHandler? SourceChanged;
+
     internal FoilCover(bool prominent)
     {
         _prominent = prominent;
@@ -68,6 +70,12 @@ public sealed class FoilCover : Image
         _movingSurface = surface;
         surface.RenderTransformOrigin = new Point(0.5, 0.5);
         surface.RenderTransform = new TransformGroup { Children = { _tilt, _lift } };
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == SourceProperty) SourceChanged?.Invoke(this, EventArgs.Empty);
     }
 
     protected override void OnRender(DrawingContext drawingContext)

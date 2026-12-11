@@ -19,23 +19,79 @@ public sealed class CoverStack : Canvas
         PrimaryImageSource = null;
         if (work is null || covers.Count == 0)
         {
+            var isScreen = work?.Kind == "screen";
+            var contentGrid = new Grid();
+            contentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            contentGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            contentGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var authorText = new TextBlock
+            {
+                Text = work?.Author ?? string.Empty,
+                FontSize = 11,
+                Foreground = (Brush)FindResource("MutedStrongBrush"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Visibility = string.IsNullOrWhiteSpace(work?.Author) ? Visibility.Collapsed : Visibility.Visible
+            };
+            Grid.SetRow(authorText, 0);
+            contentGrid.Children.Add(authorText);
+
+            var titleText = new TextBlock
+            {
+                Text = work?.Title ?? (isScreen ? "影" : "书"),
+                FontFamily = (FontFamily)FindResource("YiyeSerifFont"),
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)FindResource("TextBrush"),
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxHeight = 112
+            };
+            Grid.SetRow(titleText, 1);
+            contentGrid.Children.Add(titleText);
+
+            var footer = new DockPanel { LastChildFill = false };
+            var icon = new Control
+            {
+                Template = (ControlTemplate)FindResource(isScreen ? "YiyeScreenGlyph" : "YiyeBookGlyph"),
+                Style = (Style)FindResource("YiyeDecorativeGlyph"),
+                Width = 18,
+                Height = 18,
+                Foreground = (Brush)FindResource(isScreen ? "ScreenAccentBrush" : "AccentStrongBrush"),
+                Opacity = 0.85
+            };
+            DockPanel.SetDock(icon, Dock.Right);
+            footer.Children.Add(icon);
+            var rule = new Border
+            {
+                Width = 24,
+                Height = 1.5,
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = (Brush)FindResource("MutedStrongBrush"),
+                Opacity = 0.5
+            };
+            DockPanel.SetDock(rule, Dock.Left);
+            footer.Children.Add(rule);
+            Grid.SetRow(footer, 2);
+            contentGrid.Children.Add(footer);
+
             var placeholder = new Border
             {
                 Width = 136,
                 Height = 204,
-                CornerRadius = new CornerRadius(9),
-                Background = (Brush)FindResource("AccentSoftBrush"),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(18, 14, 13, 13),
+                Background = (Brush)FindResource(isScreen ? "ScreenPlaceholderBrush" : "BookPlaceholderBrush"),
                 BorderBrush = (Brush)FindResource("DividerBrush"),
                 BorderThickness = new Thickness(1),
-                Child = new TextBlock
+                Effect = new DropShadowEffect
                 {
-                    Text = work?.Kind == "screen" ? "影" : "书",
-                    FontSize = 25,
-                    FontWeight = FontWeights.DemiBold,
-                    Foreground = (Brush)FindResource("AccentBrush"),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
+                    BlurRadius = 10,
+                    ShadowDepth = 2,
+                    Opacity = 0.16
+                },
+                Child = contentGrid
             };
             Canvas.SetLeft(placeholder, 8);
             Canvas.SetTop(placeholder, 5);

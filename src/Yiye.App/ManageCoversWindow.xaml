@@ -20,8 +20,8 @@
             <Grid Grid.Row="1" Margin="0,28,0,0">
                 <Border x:Name="EmptyState" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="32">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <md:PackIcon Kind="ImageMultipleOutline" Width="36" Height="36" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="还没有封面" Margin="0,20,0,0" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <Control Template="{StaticResource YiyeEmptyCoversIllustration}" Style="{StaticResource YiyeDecorativeGlyph}" Width="100" Height="74" Foreground="{StaticResource AccentStrongBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="还没有封面" Margin="0,16,0,0" FontFamily="{StaticResource YiyeSerifFont}" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" />
                     </StackPanel>
                 </Border>
                 <ScrollViewer x:Name="CoverScroll" behaviors:SmoothScroll.IsEnabled="True" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,8">
