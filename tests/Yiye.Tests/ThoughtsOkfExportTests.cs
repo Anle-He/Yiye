@@ -84,7 +84,7 @@ public sealed class ThoughtsOkfExportTests
     [Fact]
     public async Task ExportAsync_WritesUtf8AndReplacesAnExistingFileWithoutExtraArtifacts()
     {
-        var directory = NewTemporaryDirectory();
+        var directory = TempDatabase.CreateTestDirectory();
         try
         {
             var path = Path.Combine(directory, "思绪.md");
@@ -102,14 +102,14 @@ public sealed class ThoughtsOkfExportTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(directory);
         }
     }
 
     [Fact]
     public async Task ExportAsync_FailedReplacementPreservesExistingFileAndCleansTemporaryFile()
     {
-        var directory = NewTemporaryDirectory();
+        var directory = TempDatabase.CreateTestDirectory();
         try
         {
             var path = Path.Combine(directory, "locked.md");
@@ -130,7 +130,7 @@ public sealed class ThoughtsOkfExportTests
         }
         finally
         {
-            Directory.Delete(directory, recursive: true);
+            await TempDatabase.DeleteDirectoryAsync(directory);
         }
     }
 
@@ -161,11 +161,4 @@ public sealed class ThoughtsOkfExportTests
         CreatedAt = new DateTimeOffset(2026, 11, 8, 10, 0, 0, TimeSpan.FromHours(8)),
         UpdatedAt = new DateTimeOffset(2026, 11, 8, 10, 0, 0, TimeSpan.FromHours(8))
     };
-
-    private static string NewTemporaryDirectory()
-    {
-        var path = Path.Combine(Path.GetTempPath(), "Yiye.ThoughtsExport.Tests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(path);
-        return path;
-    }
 }

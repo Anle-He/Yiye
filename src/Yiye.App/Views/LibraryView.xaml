@@ -182,20 +182,8 @@
                                                                     </Border.Style>
                                                                     <Grid>
                                                                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                                                        <Control Width="18" Height="18" HorizontalAlignment="Left">
-                                                                            <Control.Style>
-                                                                                <Style TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
-                                                                                    <Setter Property="Template" Value="{StaticResource YiyeBookGlyph}" />
-                                                                                    <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
-                                                                                    <Style.Triggers>
-                                                                                        <DataTrigger Binding="{Binding Work.Kind}" Value="screen">
-                                                                                            <Setter Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
-                                                                                            <Setter Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
-                                                                                        </DataTrigger>
-                                                                                    </Style.Triggers>
-                                                                                </Style>
-                                                                            </Control.Style>
-                                                                        </Control>
+                                                                        <Control Width="18" Height="18" HorizontalAlignment="Left"
+                                                                                 Style="{StaticResource WorkPlaceholderIcon}" />
                                                                         <TextBlock Grid.Row="1" Text="{Binding Work.Title}" FontFamily="{StaticResource YiyeSerifFont}" FontSize="15" FontWeight="Bold"
                                                                                    Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"
                                                                                    TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="76" />

@@ -171,7 +171,9 @@ public sealed class McpProtocolTests
         Assert.Equal(2, counts.GetProperty("worksWithThoughtsCount").GetInt32());
         Assert.Equal(readingBook.Id, Assert.Single(overview.GetProperty("inProgressWorks").EnumerateArray()).GetProperty("id").GetString());
         Assert.Equal(completedBook.Id, Assert.Single(overview.GetProperty("topBooks").EnumerateArray()).GetProperty("id").GetString());
-        Assert.Equal("林远", Assert.Single(overview.GetProperty("topAuthors").EnumerateArray()).GetProperty("author").GetString());
+        var topAuthor = Assert.Single(overview.GetProperty("topAuthors").EnumerateArray());
+        Assert.Equal("林远", topAuthor.GetProperty("author").GetString());
+        Assert.Equal(4.7, topAuthor.GetProperty("score").GetDouble());
 
         var inProgressOnly = McpClientSession.Data(await session.CallAsync("search_works", new { status = "in_progress" }))
             .GetProperty("items").EnumerateArray().ToArray();

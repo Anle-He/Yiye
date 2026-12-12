@@ -22,13 +22,25 @@ internal sealed class TempDatabase : IAsyncDisposable
     public CoverRepository Covers { get; }
     public DashboardQueries Dashboard { get; }
 
+    private const string DirectoryPrefix = "Yiye-Tests-";
+
+    internal static string CreateTestDirectory() =>
+        Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), DirectoryPrefix + Guid.NewGuid().ToString("N"))).FullName;
+
     public static async Task<TempDatabase> CreateAsync()
     {
-        var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
-        var database = new Database(Path.Combine(root, "records.db"), pooling: false);
-        await database.InitializeAsync();
-        return new TempDatabase(root, database);
+        var root = CreateTestDirectory();
+        try
+        {
+            var database = new Database(Path.Combine(root, "records.db"), pooling: false);
+            await database.InitializeAsync();
+            return new TempDatabase(root, database);
+        }
+        catch
+        {
+            await DeleteDirectoryAsync(root);
+            throw;
+        }
     }
 
     public async Task SeedHistoricalProgressAsync(string experienceId, DateOnly loggedOn)
@@ -64,9 +76,11 @@ internal sealed class TempDatabase : IAsyncDisposable
     internal static async ValueTask DeleteDirectoryAsync(string directory)
     {
         var resolvedRoot = Path.GetFullPath(directory);
-        var tempRoot = Path.GetFullPath(Path.GetTempPath());
-        if (!resolvedRoot.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase)
-            || !Path.GetFileName(resolvedRoot).StartsWith("Yiye-Tests-", StringComparison.Ordinal))
+        var tempRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
+        var name = Path.GetFileName(resolvedRoot);
+        if (!string.Equals(Path.GetDirectoryName(resolvedRoot), tempRoot, StringComparison.OrdinalIgnoreCase)
+            || !name.StartsWith(DirectoryPrefix, StringComparison.Ordinal)
+            || !Guid.TryParseExact(name.AsSpan(DirectoryPrefix.Length), "N", out _))
         {
             throw new InvalidOperationException("Refusing to remove an unexpected test directory.");
         }

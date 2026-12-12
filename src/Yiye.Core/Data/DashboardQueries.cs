@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
 namespace Yiye.Data;
@@ -8,10 +9,9 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
     public async Task<DashboardShowcase> GetDashboardShowcaseAsync(int authorLimit = 8)
     {
         var works = new List<DashboardShowcaseItem>();
-        var authors = new List<DashboardAuthorRank>();
         await using var connection = await OpenAsync();
 
-        var worksCommand = connection.CreateCommand();
+        await using var worksCommand = connection.CreateCommand();
         worksCommand.CommandText = $$"""
             SELECT w.id, w.title, w.kind, w.author,
                    COUNT(e.id) AS completion_count,
@@ -46,10 +46,20 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
             }
         }
 
-        var authorsCommand = connection.CreateCommand();
+        return new DashboardShowcase
+        {
+            CompletedWorks = works,
+            TopAuthors = await ReadTopAuthorsAsync(connection, authorLimit)
+        };
+    }
+
+    internal static async Task<IReadOnlyList<DashboardAuthorRank>> ReadTopAuthorsAsync(SqliteConnection connection, int authorLimit)
+    {
+        var authors = new List<DashboardAuthorRank>();
+        await using var authorsCommand = connection.CreateCommand();
         authorsCommand.CommandText = $$"""
             WITH rated_works AS (
-                SELECT w.id AS work_id, TRIM(w.author) AS author,
+                SELECT TRIM(w.author) AS author,
                        COUNT(*) AS rating_count,
                        {{WorkSummarySql.AverageRank}} AS work_rank
                 FROM experiences e
@@ -83,6 +93,6 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
             }
         }
 
-        return new DashboardShowcase { CompletedWorks = works, TopAuthors = authors };
+        return authors;
     }
 }

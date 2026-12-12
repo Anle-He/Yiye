@@ -126,20 +126,15 @@ public partial class LibraryView : UserControl
 
     public void SetMonthView(bool monthView)
     {
-        _coverMotion.Cancel();
         IsMonthView = monthView;
         Selection.Expand(null);
-        PageIndex = 0;
-        _monthOverviewPageIndex = 0;
-        ApplyFilters();
+        ResetPagingAndApplyFilters();
     }
 
     public void SetFilter(string kind, string query)
     {
         Selection.SetFilter(kind, query);
-        PageIndex = 0;
-        _monthOverviewPageIndex = 0;
-        ApplyFilters();
+        ResetPagingAndApplyFilters();
     }
 
     public void SetTagCatalog(IReadOnlyList<TagSummary> catalog)
@@ -159,7 +154,7 @@ public partial class LibraryView : UserControl
         Selection.SetFilter(tag.Kind, string.Empty);
         Selection.ToggleTag(tag);
         TagFilterToggle.IsChecked = true;
-        ApplyTagSelection();
+        ResetPagingAndApplyFilters();
     }
 
     public void ClearFilters()
@@ -174,16 +169,16 @@ public partial class LibraryView : UserControl
     {
         if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: WorkTag tag }) return;
         Selection.ToggleTag(tag);
-        ApplyTagSelection();
+        ResetPagingAndApplyFilters();
     }
 
     private void ClearTags_Click(object sender, RoutedEventArgs e)
     {
         Selection.ClearTags();
-        ApplyTagSelection();
+        ResetPagingAndApplyFilters();
     }
 
-    private void ApplyTagSelection()
+    private void ResetPagingAndApplyFilters()
     {
         PageIndex = 0;
         _monthOverviewPageIndex = 0;
@@ -432,8 +427,7 @@ public partial class LibraryView : UserControl
     {
         if (sender is not Button { Tag: string sortOrder } || Selection.SortOrder == sortOrder) return;
         Selection.SetSortOrder(sortOrder);
-        PageIndex = 0;
-        ApplyFilters();
+        ResetPagingAndApplyFilters();
     }
     private void ViewMode_Click(object sender, RoutedEventArgs e)
     { if (sender is Button { Tag: string mode }) SetMonthView(mode == "months"); }

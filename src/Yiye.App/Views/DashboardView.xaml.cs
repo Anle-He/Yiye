@@ -83,7 +83,7 @@ public partial class DashboardView : UserControl
     private void UpdateCountRules()
     {
         DashboardBookRule.Background = FindAccent("book") ?? (Brush)FindResource("AccentStrongBrush");
-        DashboardScreenRule.Stroke = FindAccent("screen") ?? (Brush)FindResource("DashboardScreenScoreBrush");
+        DashboardScreenRule.Stroke = FindAccent("screen") ?? (Brush)FindResource("ScreenAccentBrush");
     }
 
     private Brush? FindAccent(string kind)

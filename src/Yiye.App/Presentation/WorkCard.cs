@@ -16,7 +16,6 @@ public sealed class WorkCard(MediaWork value)
     public DateOnly? LatestActivityOn => Value.LatestActivityOn;
 
     public string KindLabel => Kind == "book" ? "书籍" : "影视";
-    public string KindGlyph => Kind == "book" ? "书" : "影";
     public string AggregateRankLabel => AggregateRank is null
         ? "暂无评分"
         : $"{AggregateRank:0.0} / {RatingScale.RankMaximum:0.0}";

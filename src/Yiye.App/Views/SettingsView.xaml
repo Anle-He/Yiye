@@ -37,20 +37,20 @@
                             <TextBlock Text="影视" FontWeight="SemiBold" />
                             <ItemsControl x:Name="SettingsScreenTags" ItemTemplate="{StaticResource SettingsTagRow}" />
                         </StackPanel>
-                        <StackPanel x:Name="TagRenameEditor" Visibility="Collapsed" Margin="0,10,0,0" PreviewKeyDown="TagRenameEditor_PreviewKeyDown">
+                        <StackPanel x:Name="TagRenameEditor" Visibility="Collapsed" Margin="0,10,0,0" PreviewKeyDown="TagEditor_PreviewKeyDown">
                             <TextBlock x:Name="TagRenameLabel" Foreground="{StaticResource MutedStrongBrush}" />
                             <TextBox x:Name="TagRenameInput" MaxLength="128" Margin="0,5,0,6" AutomationProperties.Name="新标签名称" />
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="保存名称" Click="SaveTagName_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" />
-                                <Button Content="取消" Click="CancelTagRename_Click" Style="{StaticResource TextButton}" />
+                                <Button Content="取消" Click="CancelTagEdit_Click" Style="{StaticResource TextButton}" />
                             </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="TagMergeEditor" Visibility="Collapsed" Margin="0,10,0,0" PreviewKeyDown="TagMergeEditor_PreviewKeyDown">
+                        <StackPanel x:Name="TagMergeEditor" Visibility="Collapsed" Margin="0,10,0,0" PreviewKeyDown="TagEditor_PreviewKeyDown">
                             <TextBlock x:Name="TagMergeLabel" Foreground="{StaticResource MutedStrongBrush}" />
                             <ComboBox x:Name="TagMergeTargetPicker" DisplayMemberPath="Name" Margin="0,5,0,6" AutomationProperties.Name="合并目标标签" />
                             <StackPanel Orientation="Horizontal">
                                 <Button Content="确认合并" Click="ConfirmTagMerge_Click" Style="{StaticResource SecondaryButton}" Margin="0,0,6,0" />
-                                <Button Content="取消" Click="CancelTagMerge_Click" Style="{StaticResource TextButton}" />
+                                <Button Content="取消" Click="CancelTagEdit_Click" Style="{StaticResource TextButton}" />
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
@@ -60,7 +60,7 @@
                 <StackPanel>
                     <TextBlock Text="资料库访问" FontSize="18" FontWeight="SemiBold" />
                     <CheckBox x:Name="McpEnabledCheckBox" Content="允许其他工具查询" Click="McpSettings_Click" Margin="0,12,0,0" />
-                    <TextBlock Text="已连接的工具可查看作品、阅读记录、观看记录及随记。"
+                    <TextBlock Text="已连接的工具可查看作品、标签、阅读与观看记录、缘起及随记。"
                                Foreground="{StaticResource MutedStrongBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
                     <CheckBox x:Name="McpBackgroundCheckBox" Content="关闭一页后仍允许查询" Click="McpSettings_Click" Margin="0,12,0,0" />
                     <TextBlock x:Name="SettingsStatus" Visibility="Collapsed" Margin="0,10,0,0" TextWrapping="Wrap"

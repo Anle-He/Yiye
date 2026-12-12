@@ -101,11 +101,7 @@ public partial class MainWindow : Window
     {
         if (_initialized) return;
         await _library.InitializeAsync();
-        _works.Clear();
-        _works.AddRange(await _library.Works.GetWorksAsync());
-        await RefreshTagCatalogAsync();
-        LibraryPage.SetWorks(_works);
-        ThoughtsPage.SetWorks(_works);
+        await ReloadWorksAndTagsAsync();
         DashboardPage.Render(_works, await _library.LoadDashboardAsync());
         _initialized = true;
         _ = LibraryPage.PrepareStartupCoversAsync();
@@ -284,7 +280,6 @@ public partial class MainWindow : Window
     {
         Navigate(LibraryPageKind.Settings);
         SettingsPage.ShowLibrarySettings(_library.DatabasePath);
-        SettingsPage.CloseTagRename();
     }
     private void Home_Click(object sender, RoutedEventArgs e) => ShowHome();
     private void Library_Click(object sender, RoutedEventArgs e) => ShowLibrary();
@@ -303,10 +298,6 @@ public partial class MainWindow : Window
     private void GlobalSearchClear_Click(object sender, RoutedEventArgs e)
     {
         GlobalSearchBox.Clear();
-        if (CurrentPage == LibraryPageKind.Library)
-        {
-            LibraryPage.SetFilter(LibraryPage.Selection.Kind, string.Empty);
-        }
         GlobalSearchBox.Focus();
     }
     private void GlobalSearch_KeyDown(object sender, KeyEventArgs e)
@@ -314,10 +305,6 @@ public partial class MainWindow : Window
         if (e.Key == Key.Escape && !string.IsNullOrEmpty(GlobalSearchBox.Text))
         {
             GlobalSearchBox.Clear();
-            if (CurrentPage == LibraryPageKind.Library)
-            {
-                LibraryPage.SetFilter(LibraryPage.Selection.Kind, string.Empty);
-            }
             e.Handled = true;
             return;
         }
@@ -335,7 +322,7 @@ public partial class MainWindow : Window
     {
         GlobalSearchBox.Text = author;
         Navigate(LibraryPageKind.Library);
-        LibraryPage.ClearFilters();
+        LibraryPage.Selection.ClearTags();
         LibraryPage.SetFilter("book", author);
     }
     private void ClearLibrarySearch()
@@ -398,7 +385,6 @@ public partial class MainWindow : Window
         {
             await _library.Tags.RenameAsync(tag.Id, name);
             await ReloadWorksAndTagsAsync();
-            SettingsPage.CloseTagRename();
         }, "无法重命名标签");
     }
 
@@ -408,7 +394,6 @@ public partial class MainWindow : Window
         {
             await _library.Tags.MergeAsync(source.Id, target.Id);
             await ReloadWorksAndTagsAsync();
-            SettingsPage.CloseTagRename();
         }, "无法合并标签");
     }
 
@@ -421,7 +406,6 @@ public partial class MainWindow : Window
         {
             await _library.Tags.DeleteAsync(tag.Id);
             await ReloadWorksAndTagsAsync();
-            SettingsPage.CloseTagRename();
         }, "无法删除标签");
     }
 
@@ -431,7 +415,6 @@ public partial class MainWindow : Window
         {
             await _library.Tags.DeleteUnusedAsync();
             await RefreshTagCatalogAsync();
-            SettingsPage.CloseTagRename();
         }, "无法清理空标签");
     }
 

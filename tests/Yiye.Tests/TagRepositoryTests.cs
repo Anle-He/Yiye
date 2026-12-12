@@ -73,8 +73,9 @@ public sealed class TagRepositoryTests
 
         await context.Database.InitializeAsync();
         Assert.True(File.Exists(context.Database.MigrationBackupPath));
-        Assert.All(await context.Works.GetWorksAsync(), work => Assert.Empty(work.Tags));
-        Assert.Equal(2, (await context.Works.GetWorksAsync()).Count);
+        var migrated = await context.Works.GetWorksAsync();
+        Assert.Equal(2, migrated.Count);
+        Assert.All(migrated, work => Assert.Empty(work.Tags));
         var tags = new TagRepository(context.Database);
         await tags.AttachAsync(book.Id, "章节");
         var bookTag = Assert.Single(await tags.GetSummariesAsync()).Tag;
@@ -95,6 +96,10 @@ public sealed class TagRepositoryTests
         await using var context = await TempDatabase.CreateAsync();
         var tags = new TagRepository(context.Database);
         var work = new MediaWork { Title = "跨媒介作品", Author = "作者", Kind = "book" };
+        var film = new MediaWork { Title = "已有影视", Kind = "screen" };
+        await context.Works.AddWorkAsync(film);
+        await tags.AttachAsync(film.Id, "建筑美学");
+        var existing = Assert.Single((await context.Works.GetWorkAsync(film.Id))!.Tags);
         await context.Works.AddWorkAsync(work);
         await tags.AttachAsync(work.Id, "建筑美学");
         await tags.AttachAsync(work.Id, "会重读");
@@ -113,12 +118,31 @@ public sealed class TagRepositoryTests
         Assert.Equal("screen", updated!.Kind);
         Assert.Equal(2, updated.Tags.Count);
         Assert.All(updated.Tags, tag => Assert.Equal("screen", tag.Kind));
-        Assert.Contains(updated.Tags, tag => tag.Name == "建筑美学");
+        Assert.Contains(existing, updated.Tags);
         Assert.Contains(updated.Tags, tag => tag.Name == "会重读");
 
         var summaries = await tags.GetSummariesAsync();
         Assert.All(summaries.Where(item => item.Tag.Kind == "book"), item => Assert.Equal(0, item.WorkCount));
-        Assert.Equal(2, summaries.Count(item => item.Tag.Kind == "screen" && item.WorkCount == 1));
+        Assert.Equal(2, summaries.Single(item => item.Tag == existing).WorkCount);
+        Assert.Single(summaries, item => item.Tag.Kind == "screen" && item.WorkCount == 1);
+    }
+
+    [Fact]
+    public async Task FailedKindChangeRestoresTheOriginalTagLinks()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var work = new MediaWork { Title = "保留标签", Kind = "book" };
+        await context.Works.AddWorkAsync(work);
+        await new TagRepository(context.Database).AttachAsync(work.Id, "社会学");
+        var original = Assert.Single((await context.Works.GetWorkAsync(work.Id))!.Tags);
+
+        await Assert.ThrowsAsync<SqliteException>(() => context.Works.UpdateWorkMetadataAsync(
+            new MediaWork { Id = work.Id, Title = work.Title, Kind = "invalid" }));
+
+        var restored = await context.Works.GetWorkAsync(work.Id);
+        Assert.NotNull(restored);
+        Assert.Equal("book", restored.Kind);
+        Assert.Equal(original, Assert.Single(restored.Tags));
     }
 
     [Fact]

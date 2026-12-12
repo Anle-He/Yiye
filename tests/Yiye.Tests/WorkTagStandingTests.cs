@@ -38,6 +38,17 @@ public sealed class WorkTagStandingTests
     }
 
     [Fact]
+    public void TwoTiedBooksShareFirstPlaceEvenWhenASameNamedScreenTagScoresHigher()
+    {
+        var selection = new LibrarySelection();
+        selection.ToggleTag(BookTag);
+        var cards = selection.Filter([Rated(3.3, BookTag), Rated(3.3, BookTag), Rated(3.9, ScreenTag)]);
+
+        Assert.Equal(2, cards.Count);
+        Assert.All(cards, card => Assert.Equal(new WorkTagStanding(BookTag, 1, 2, "S"), card.TagStanding));
+    }
+
+    [Fact]
     public void SmallGroupsStillHaveGradesAndSameNamedTagsAreIndependent()
     {
         var secondTag = new WorkTag("another-book-tag", "会重读", "book");

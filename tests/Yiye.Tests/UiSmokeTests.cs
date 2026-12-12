@@ -1893,7 +1893,20 @@ public sealed class UiSmokeTests
             Assert.Equal("C", GradeText(bookGrade));
             Assert.Equal("S", GradeText(CoverGrade(secondBook.Id)));
             Assert.Contains("共 2 部", Assert.IsType<string>(bookGrade.ToolTip));
+            Assert.Equal(HorizontalAlignment.Left, bookGrade.HorizontalAlignment);
+            Assert.Equal(VerticalAlignment.Top, bookGrade.VerticalAlignment);
             SaveSnapshot(window, "work-tags-with-grades.png");
+
+            var search = (TextBox)Find(window, "GlobalSearchBox");
+            search.Text = book.Title;
+            search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(search),
+                Environment.TickCount, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent });
+            window.UpdateLayout();
+            Assert.Equal("C", Assert.Single(window.LibraryView.VisibleWorks).TagStanding?.Grade);
+            ClickVisible((Button)Find(window, "GlobalSearchClearButton"));
+            Assert.Empty(window.LibraryView.Selection.Query);
+            Assert.Single(window.LibraryView.Selection.SelectedTagIds);
+            Assert.Equal(2, window.LibraryView.VisibleWorks.Count);
             window.LibraryView.SetMonthView(true);
             window.LibraryView.OpenMonth("2026-11");
             window.UpdateLayout();
@@ -1921,14 +1934,22 @@ public sealed class UiSmokeTests
                 item => Equals(item.Header, "标签整理"));
             organizer.IsExpanded = true;
             window.UpdateLayout();
-            var rename = Assert.Single(Descendants((FrameworkElement)settings.FindName("SettingsBookTags")).OfType<Button>(),
-                item => item.Tag is WorkTag tag && tag.Name == "建筑美学" && Equals(item.Content, "重命名"));
-            ClickVisible(rename);
+            Button TagAction(string action) =>
+                Assert.Single(Descendants((FrameworkElement)settings.FindName("SettingsBookTags")).OfType<Button>(),
+                    item => item.Tag is WorkTag tag && tag.Name == "建筑美学" && Equals(item.Content, action));
+            ClickVisible(TagAction("合并"));
+            window.UpdateLayout();
+            var mergeEditor = (FrameworkElement)settings.FindName("TagMergeEditor");
+            Assert.True(mergeEditor.IsVisible);
+            ClickVisible(Assert.Single(Descendants(mergeEditor).OfType<Button>(), item => Equals(item.Content, "取消")));
+            Assert.False(mergeEditor.IsVisible);
+            ClickVisible(TagAction("重命名"));
             ((TextBox)settings.FindName("TagRenameInput")).Text = "空间美学";
             window.UpdateLayout();
             ClickVisible(Assert.Single(Descendants((FrameworkElement)settings.FindName("TagRenameEditor")).OfType<Button>(),
                 item => Equals(item.Content, "保存名称")));
             DrainDispatcher(window.Dispatcher);
+            Assert.False(((FrameworkElement)settings.FindName("TagRenameEditor")).IsVisible);
             Open(book);
             var remove = Assert.Single(Descendants((FrameworkElement)Find(window, "WorkTagList")).OfType<Button>(),
                 item => item.Tag is WorkTag tag && tag.Name == "空间美学" && Equals(item.Content, "×"));

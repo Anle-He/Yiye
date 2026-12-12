@@ -97,20 +97,8 @@
                                                     </Style.Triggers>
                                                 </Style>
                                             </Border.Style>
-                                            <Control Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <Control.Style>
-                                                    <Style TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
-                                                        <Setter Property="Template" Value="{StaticResource YiyeBookGlyph}" />
-                                                        <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Work.Kind}" Value="screen">
-                                                                <Setter Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
-                                                                <Setter Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Control.Style>
-                                            </Control>
+                                            <Control Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                     Style="{StaticResource WorkPlaceholderIcon}" />
                                         </Border>
                                         <Image Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=200}" Stretch="Uniform" />
                                     </Grid>

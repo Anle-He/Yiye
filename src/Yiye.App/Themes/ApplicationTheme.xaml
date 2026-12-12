@@ -34,6 +34,18 @@
                 <GradientStop Color="#D5D6B9" Offset="0.085" />
                 <GradientStop Color="#C7CAAA" Offset="1" />
             </LinearGradientBrush>
+            <Style x:Key="WorkPlaceholderIcon" TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
+                <Setter Property="Template" Value="{StaticResource YiyeBookGlyph}" />
+                <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding Work.Kind}" Value="screen">
+                        <Setter Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
+                        <Setter Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <SolidColorBrush x:Key="TagPaperBrush" Color="#F4EDE3" />
+            <SolidColorBrush x:Key="TagBorderBrush" Color="#DDD0C0" />
             <LinearGradientBrush x:Key="TagRibbonSBrush" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#C4912B" Offset="0" />
                 <GradientStop Color="#9E6F18" Offset="1" />
@@ -189,8 +201,8 @@
 
             <Style x:Key="TagPaperChip" TargetType="ButtonBase">
                 <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
-                <Setter Property="Background" Value="#F4EDE3" />
-                <Setter Property="BorderBrush" Value="#DDD0C0" />
+                <Setter Property="Background" Value="{StaticResource TagPaperBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource TagBorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Padding" Value="8,3" />
                 <Setter Property="MinHeight" Value="24" />

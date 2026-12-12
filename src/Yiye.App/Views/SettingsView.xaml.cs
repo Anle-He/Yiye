@@ -24,6 +24,7 @@ public partial class SettingsView : UserControl
 
     public void RenderTags(IReadOnlyList<TagSummary> tags)
     {
+        CloseTagEditor();
         _tags = tags;
         var bookTags = tags.Where(item => item.Tag.Kind == "book").ToArray();
         var screenTags = tags.Where(item => item.Tag.Kind == "screen").ToArray();
@@ -37,7 +38,7 @@ public partial class SettingsView : UserControl
         CleanUnusedTagsButton.Visibility = unusedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    internal void CloseTagRename()
+    private void CloseTagEditor()
     {
         _editingTag = null;
         TagRenameEditor.Visibility = Visibility.Collapsed;
@@ -49,7 +50,7 @@ public partial class SettingsView : UserControl
     private void RenameTag_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: WorkTag tag }) return;
-        CloseTagRename();
+        CloseTagEditor();
         _editingTag = tag;
         TagRenameEditor.Visibility = Visibility.Visible;
         TagRenameLabel.Text = $"重命名{(tag.Kind == "book" ? "书籍" : "影视")}标签「{tag.Name}」";
@@ -71,7 +72,7 @@ public partial class SettingsView : UserControl
                 "无法合并标签", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        CloseTagRename();
+        CloseTagEditor();
         _mergingTag = tag;
         TagMergeTargetPicker.ItemsSource = targets;
         TagMergeTargetPicker.SelectedIndex = 0;
@@ -88,30 +89,21 @@ public partial class SettingsView : UserControl
 
     private void CleanUnusedTags_Click(object sender, RoutedEventArgs e) => UnusedTagsCleanupRequested?.Invoke();
 
-    private void TagMergeEditor_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape) return;
-        CloseTagRename();
-        e.Handled = true;
-    }
-
-    private void CancelTagMerge_Click(object sender, RoutedEventArgs e) => CloseTagRename();
-
     private void ConfirmTagMerge_Click(object sender, RoutedEventArgs e)
     {
         if (_mergingTag is { } source && TagMergeTargetPicker.SelectedItem is WorkTag target)
             TagMergeRequested?.Invoke(source, target);
     }
 
-    private void TagRenameEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void TagEditor_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) CloseTagRename();
+        if (e.Key == Key.Escape) CloseTagEditor();
         else if (e.Key == Key.Enter && TagRenameInput.IsKeyboardFocusWithin) SaveTagName();
         else return;
         e.Handled = true;
     }
 
-    private void CancelTagRename_Click(object sender, RoutedEventArgs e) => CloseTagRename();
+    private void CancelTagEdit_Click(object sender, RoutedEventArgs e) => CloseTagEditor();
     private void SaveTagName_Click(object sender, RoutedEventArgs e) => SaveTagName();
 
     private void SaveTagName()
@@ -121,6 +113,7 @@ public partial class SettingsView : UserControl
 
     public void ShowLibrarySettings(string databasePath)
     {
+        CloseTagEditor();
         _access = new McpAccess(databasePath);
         RefreshMcpSettings(_access);
         SettingsStatus.Visibility = Visibility.Collapsed;

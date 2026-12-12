@@ -11,7 +11,6 @@ public sealed class ThoughtCard(ThoughtSummary value)
     public string AuthorLabel => string.IsNullOrWhiteSpace(Work.Author)
         ? Work.Kind == "book" ? "书籍" : "影视"
         : Work.Author;
-    public string KindGlyph => Work.Kind == "book" ? "书" : "影";
     public string? PrimaryCoverPath => Work.PrimaryCoverPath;
     public string Preview => !string.IsNullOrWhiteSpace(Value.LatestNote)
         ? Value.LatestNote

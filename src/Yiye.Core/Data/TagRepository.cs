@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
 namespace Yiye.Data;
@@ -35,10 +36,20 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         if (await command.ExecuteScalarAsync() is not string kind)
             throw new InvalidOperationException("这部作品已不存在。");
 
+        await AttachInTransactionAsync(connection, transaction, workId, kind, name, name.ToLowerInvariant());
+        await transaction.CommitAsync();
+    }
+
+    internal static async Task AttachInTransactionAsync(SqliteConnection connection, SqliteTransaction transaction,
+        string workId, string kind, string name, string key)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.Parameters.AddWithValue("$work", workId);
         command.Parameters.AddWithValue("$kind", kind);
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
         command.Parameters.AddWithValue("$name", name);
-        command.Parameters.AddWithValue("$key", name.ToLowerInvariant());
+        command.Parameters.AddWithValue("$key", key);
         command.CommandText = """
             INSERT INTO tags (id, kind, name, normalized_name)
             VALUES ($id, $kind, $name, $key)
@@ -48,7 +59,6 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
             ON CONFLICT (work_id, tag_id) DO NOTHING;
             """;
         await command.ExecuteNonQueryAsync();
-        await transaction.CommitAsync();
     }
 
     public async Task DetachAsync(string workId, string tagId)
@@ -75,7 +85,7 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
             if (await command.ExecuteNonQueryAsync() == 0)
                 throw new InvalidOperationException("这个标签已不存在。");
         }
-        catch (Microsoft.Data.Sqlite.SqliteException exception) when (exception.SqliteExtendedErrorCode == 2067)
+        catch (SqliteException exception) when (exception.SqliteExtendedErrorCode == 2067)
         {
             throw new InvalidOperationException("同类作品已有这个标签，请换一个名称或使用合并功能。", exception);
         }
@@ -95,7 +105,7 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         {
             check.Transaction = transaction;
             check.CommandText = "SELECT kind FROM tags WHERE id = $id;";
-            var idParam = check.Parameters.Add("$id", Microsoft.Data.Sqlite.SqliteType.Text);
+            var idParam = check.Parameters.Add("$id", SqliteType.Text);
             idParam.Value = sourceTagId;
             sourceKind = await check.ExecuteScalarAsync() as string;
             idParam.Value = targetTagId;
@@ -142,18 +152,20 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         return await command.ExecuteNonQueryAsync();
     }
 
-    public static string? NormalizeLookupKey(string? rawName)
+    private static string NormalizeName(string rawName) =>
+        string.Join(' ', rawName.Normalize(NormalizationForm.FormC).Trim()
+            .TrimStart('#', '＃').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    internal static string? NormalizeLookupKey(string? rawName)
     {
         if (string.IsNullOrWhiteSpace(rawName)) return null;
-        var normalized = string.Join(' ', rawName.Normalize(NormalizationForm.FormC).Trim()
-            .TrimStart('#', '＃').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return normalized.Length == 0 ? null : normalized.ToLowerInvariant();
+        var name = NormalizeName(rawName);
+        return name.Length == 0 ? null : name.ToLowerInvariant();
     }
 
     private static string ReadName(string rawName)
     {
-        var name = string.Join(' ', rawName.Normalize(NormalizationForm.FormC).Trim()
-            .TrimStart('#', '＃').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var name = NormalizeName(rawName);
         if (name.Length == 0 || new StringInfo(name).LengthInTextElements > 24 || name.Any(char.IsControl))
             throw new ArgumentException("请输入 1 到 24 个字符的标签名称。");
         return name;

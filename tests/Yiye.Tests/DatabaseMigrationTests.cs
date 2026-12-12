@@ -35,8 +35,7 @@ public sealed class DatabaseMigrationTests
     [Fact]
     public async Task CurrentMigration_PreservesLegacyInProgressState()
     {
-        var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = TempDatabase.CreateTestDirectory();
         var databasePath = Path.Combine(root, "records.db");
         try
         {
@@ -61,8 +60,7 @@ public sealed class DatabaseMigrationTests
     [Fact]
     public async Task CurrentMigration_RepairsLegacyExperienceOnceAndAddsAuthorColumn()
     {
-        var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = TempDatabase.CreateTestDirectory();
         var databasePath = Path.Combine(root, "records.db");
         try
         {
@@ -101,8 +99,7 @@ public sealed class DatabaseMigrationTests
     [Fact]
     public async Task CurrentMigration_ClampsAllureAndPreservesRecoveryCopy()
     {
-        var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = TempDatabase.CreateTestDirectory();
         var databasePath = Path.Combine(root, "records.db");
         try
         {
@@ -148,8 +145,7 @@ public sealed class DatabaseMigrationTests
     [Fact]
     public async Task CurrentMigration_ReplacesInvalidExistingRecoveryCopy()
     {
-        var root = Path.Combine(Path.GetTempPath(), "Yiye-Tests-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = TempDatabase.CreateTestDirectory();
         var databasePath = Path.Combine(root, "records.db");
         try
         {

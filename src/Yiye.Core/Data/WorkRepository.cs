@@ -27,43 +27,15 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
         LEFT JOIN experiences e ON e.work_id = w.id
         """;
 
-    private const string WorkOrder = """
-            GROUP BY w.id
-            ORDER BY COALESCE(latest_activity, substr(w.created_at, 1, 10)) DESC, w.created_at DESC, w.id;
-            """;
-
-    public Task<IReadOnlyList<MediaWork>> GetWorksAsync() => ReadWorksAsync(WorkSelect + "\n" + WorkOrder);
-
-    public Task<IReadOnlyList<MediaWork>> SearchWorksAsync(string? query, string? kind, int limit, int offset)
-    {
-        // Select the page before joining experiences for scores or looking up cover files.
-        const string pageSql = """
-            WITH page AS (
-                SELECT w.id FROM works w
-                WHERE ($kind IS NULL OR w.kind = $kind)
-                  AND ($query IS NULL OR contains_ordinal_ignore_case(w.title, $query)
-                       OR contains_ordinal_ignore_case(w.subtitle, $query)
-                       OR contains_ordinal_ignore_case(w.author, $query))
-                ORDER BY COALESCE((SELECT MAX(e.completed_on) FROM experiences e WHERE e.work_id = w.id),
-                                  substr(w.created_at, 1, 10)) DESC, w.created_at DESC, w.id
-                LIMIT $limit OFFSET $offset
-            )
-            """;
-        return ReadWorksAsync(pageSql + "\n" + WorkSelect + "\nWHERE w.id IN (SELECT id FROM page)\n" + WorkOrder, command =>
-        {
-            command.Parameters.AddWithValue("$query", string.IsNullOrEmpty(query) ? DBNull.Value : query);
-            command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
-            BindPage(command, limit, offset);
-        });
-    }
-
-    private async Task<IReadOnlyList<MediaWork>> ReadWorksAsync(string sql, Action<SqliteCommand>? bind = null)
+    public async Task<IReadOnlyList<MediaWork>> GetWorksAsync()
     {
         var works = new List<MediaWork>();
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        bind?.Invoke(command);
+        command.CommandText = WorkSelect + "\n" + """
+            GROUP BY w.id
+            ORDER BY COALESCE(latest_activity, substr(w.created_at, 1, 10)) DESC, w.created_at DESC, w.id;
+            """;
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
@@ -75,7 +47,7 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
     public async Task<MediaWork?> GetWorkAsync(string id)
     {
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = WorkSelect + "\n" + """
             WHERE w.id = $id
             GROUP BY w.id;
@@ -88,7 +60,7 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
     public async Task AddWorkAsync(MediaWork work)
     {
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO works (id, title, subtitle, author, kind, status, total_episodes, created_at, updated_at)
             VALUES ($id, $title, $subtitle, $author, $kind, $status, $totalEpisodes, $createdAt, $updatedAt);
@@ -110,41 +82,27 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
         await using var connection = await OpenAsync();
         await using var transaction = connection.BeginTransaction();
 
-        string? previousKind;
-        await using (var kindCommand = connection.CreateCommand())
+        // The composite foreign keys require detaching old-kind links before changing works.kind.
+        var migratedTags = new List<(string Name, string Key)>();
+        await using (var tags = connection.CreateCommand())
         {
-            kindCommand.Transaction = transaction;
-            kindCommand.CommandText = "SELECT kind FROM works WHERE id = $id;";
-            kindCommand.Parameters.AddWithValue("$id", work.Id);
-            previousKind = await kindCommand.ExecuteScalarAsync() as string;
-        }
-
-        var migratedTags = new List<(string Name, string NormalizedName)>();
-        var kindChanged = previousKind is not null && !string.Equals(previousKind, work.Kind, StringComparison.Ordinal);
-        if (kindChanged)
-        {
-            await using (var readTags = connection.CreateCommand())
+            tags.Transaction = transaction;
+            tags.CommandText = """
+                SELECT t.name, t.normalized_name
+                FROM work_tags wt JOIN tags t ON t.id = wt.tag_id
+                WHERE wt.work_id = $id AND wt.kind <> $kind;
+                """;
+            tags.Parameters.AddWithValue("$id", work.Id);
+            tags.Parameters.AddWithValue("$kind", work.Kind);
+            await using (var reader = await tags.ExecuteReaderAsync())
             {
-                readTags.Transaction = transaction;
-                readTags.CommandText = """
-                    SELECT t.name, t.normalized_name
-                    FROM work_tags wt
-                    JOIN tags t ON t.id = wt.tag_id
-                    WHERE wt.work_id = $id;
-                    """;
-                readTags.Parameters.AddWithValue("$id", work.Id);
-                await using var reader = await readTags.ExecuteReaderAsync();
                 while (await reader.ReadAsync())
                     migratedTags.Add((reader.GetString(0), reader.GetString(1)));
             }
-
             if (migratedTags.Count > 0)
             {
-                await using var clearTags = connection.CreateCommand();
-                clearTags.Transaction = transaction;
-                clearTags.CommandText = "DELETE FROM work_tags WHERE work_id = $id;";
-                clearTags.Parameters.AddWithValue("$id", work.Id);
-                await clearTags.ExecuteNonQueryAsync();
+                tags.CommandText = "DELETE FROM work_tags WHERE work_id = $id AND kind <> $kind;";
+                await tags.ExecuteNonQueryAsync();
             }
         }
 
@@ -165,28 +123,8 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
             await command.ExecuteNonQueryAsync();
         }
 
-        if (kindChanged && migratedTags.Count > 0)
-        {
-            foreach (var (name, normalizedName) in migratedTags)
-            {
-                await using var attach = connection.CreateCommand();
-                attach.Transaction = transaction;
-                attach.CommandText = """
-                    INSERT INTO tags (id, kind, name, normalized_name)
-                    VALUES ($tagId, $kind, $name, $key)
-                    ON CONFLICT (kind, normalized_name) DO NOTHING;
-                    INSERT INTO work_tags (work_id, tag_id, kind)
-                    SELECT $workId, id, kind FROM tags WHERE kind = $kind AND normalized_name = $key
-                    ON CONFLICT (work_id, tag_id) DO NOTHING;
-                    """;
-                attach.Parameters.AddWithValue("$tagId", Guid.NewGuid().ToString("N"));
-                attach.Parameters.AddWithValue("$kind", work.Kind);
-                attach.Parameters.AddWithValue("$name", name);
-                attach.Parameters.AddWithValue("$key", normalizedName);
-                attach.Parameters.AddWithValue("$workId", work.Id);
-                await attach.ExecuteNonQueryAsync();
-            }
-        }
+        foreach (var (name, key) in migratedTags)
+            await TagRepository.AttachInTransactionAsync(connection, transaction, work.Id, work.Kind, name, key);
 
         await transaction.CommitAsync();
     }
@@ -227,7 +165,7 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
         try
         {
             await using var connection = await OpenAsync();
-            var command = connection.CreateCommand();
+            await using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM works WHERE id=$id;";
             command.Parameters.AddWithValue("$id", workId);
             await command.ExecuteNonQueryAsync();

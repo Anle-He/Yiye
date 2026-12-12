@@ -102,7 +102,6 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
 
     public async Task<McpLibraryOverview> GetOverviewAsync(int authorLimit = 8, int topWorksLimit = 5)
     {
-        var clampedAuthors = Math.Clamp(authorLimit, 1, 20);
         var clampedWorks = Math.Clamp(topWorksLimit, 1, 20);
         await using var connection = await OpenAsync();
 
@@ -121,7 +120,9 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
 
         var topBooks = await ReadTopWorksAsync(connection, "book", clampedWorks);
         var topScreens = await ReadTopWorksAsync(connection, "screen", clampedWorks);
-        var topAuthors = await ReadTopAuthorsAsync(connection, clampedAuthors);
+        var authors = await DashboardQueries.ReadTopAuthorsAsync(connection, authorLimit);
+        var topAuthors = authors.Select(author => new McpAuthorSummary(
+            author.Author, author.WorkCount, author.RatingCount, author.Score)).ToArray();
 
         return new McpLibraryOverview(counts, inProgress, topBooks, topScreens, topAuthors);
     }
@@ -533,42 +534,6 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
             command.Parameters.AddWithValue("$kind", kind);
             command.Parameters.AddWithValue("$limit", limit);
         });
-    }
-
-    private static async Task<McpAuthorSummary[]> ReadTopAuthorsAsync(SqliteConnection connection, int limit)
-    {
-        await using var command = connection.CreateCommand();
-        command.CommandText = $$"""
-            WITH rated_works AS (
-                SELECT w.id AS work_id, TRIM(w.author) AS author,
-                       COUNT(*) AS rating_count,
-                       {{WorkSummarySql.AverageRank}} AS work_rank
-                FROM experiences e
-                JOIN works w ON w.id = e.work_id
-                WHERE w.kind = 'book' AND TRIM(COALESCE(w.author, '')) <> ''
-                  AND {{WorkSummarySql.HasCompletedRating}}
-                GROUP BY w.id, TRIM(w.author)
-            )
-            SELECT author, COUNT(*) AS work_count, SUM(rating_count) AS rating_count,
-                   AVG(work_rank) AS author_rank
-            FROM rated_works
-            GROUP BY author
-            ORDER BY author_rank DESC, rating_count DESC, author
-            LIMIT $limit;
-            """;
-        command.Parameters.AddWithValue("$limit", limit);
-        var authors = new List<McpAuthorSummary>();
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            authors.Add(new McpAuthorSummary(
-                reader.GetString(0),
-                reader.GetInt32(1),
-                reader.GetInt32(2),
-                Math.Round(reader.GetDouble(3) * DashboardAuthorRank.ScoreMaximum / RatingScale.RankMaximum,
-                    1, MidpointRounding.AwayFromZero)));
-        }
-        return [.. authors];
     }
 
     private static async Task<McpWorkSummary?> ReadSingleWorkSummaryAsync(SqliteConnection connection, string workId)
