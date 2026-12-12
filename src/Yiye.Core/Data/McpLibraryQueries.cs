@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
@@ -13,7 +14,15 @@ public sealed record McpWorkSummary(
     string Status,
     int CompletedCount,
     double? AggregateRank,
-    DateOnly? LatestActivityOn);
+    DateOnly? LatestActivityOn,
+    string[] Tags);
+
+public sealed record McpTagSummary(
+    string Id,
+    string Name,
+    string Kind,
+    int WorkCount,
+    double? AverageRank);
 
 public sealed record McpLibraryCounts(
     int TotalWorks,
@@ -82,7 +91,11 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                {{WorkSummarySql.RatedCount}} AS rated_count,
                {{WorkSummarySql.DisplayedRank}} AS aggregate_rank,
                MAX(e.completed_on) AS latest_activity,
-               w.created_at
+               w.created_at,
+               (SELECT json_group_array(name)
+                FROM (SELECT t.name FROM work_tags wt
+                      JOIN tags t ON t.id = wt.tag_id
+                      WHERE wt.work_id = w.id ORDER BY t.normalized_name)) AS tags
         FROM works w
         LEFT JOIN experiences e ON e.work_id = w.id
         """;
@@ -99,7 +112,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 {{SummaryProjection}}
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity
+            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
             FROM summaries
             WHERE status = 'in_progress'
             ORDER BY COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, created_at DESC, id
@@ -122,7 +135,8 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         double? minRank,
         string? sort,
         int limit,
-        int offset)
+        int offset,
+        string? tag = null)
     {
         var orderBy = sort switch
         {
@@ -130,6 +144,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
             "title" => "title COLLATE NOCASE ASC, id",
             _ => "COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, created_at DESC, id"
         };
+        var tagKey = TagRepository.NormalizeLookupKey(tag);
 
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
@@ -138,6 +153,12 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 {{SummaryProjection}}
                 WHERE ($kind IS NULL OR w.kind = $kind)
                   AND ($status IS NULL OR {{WorkStatusSql.ForWork("w.id")}} = $status)
+                  AND ($tag IS NULL
+                       OR EXISTS (
+                           SELECT 1 FROM work_tags wt
+                           JOIN tags t ON t.id = wt.tag_id
+                           WHERE wt.work_id = w.id AND t.normalized_name = $tag
+                       ))
                   AND ($completedFrom IS NULL AND $completedTo IS NULL
                        OR EXISTS (
                            SELECT 1 FROM experiences ce
@@ -152,7 +173,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                        OR contains_ordinal_ignore_case(w.author, $query))
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity
+            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
             FROM summaries
             WHERE ($minRank IS NULL OR aggregate_rank >= $minRank)
             ORDER BY {{orderBy}}
@@ -161,6 +182,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         command.Parameters.AddWithValue("$query", string.IsNullOrEmpty(query) ? DBNull.Value : query);
         command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
         command.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value);
+        command.Parameters.AddWithValue("$tag", (object?)tagKey ?? DBNull.Value);
         command.Parameters.AddWithValue("$completedFrom", FormatDate(completedFrom));
         command.Parameters.AddWithValue("$completedTo", FormatDate(completedTo));
         command.Parameters.AddWithValue("$minRank", minRank.HasValue ? minRank.Value : DBNull.Value);
@@ -171,6 +193,45 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         while (await reader.ReadAsync())
         {
             results.Add(ReadWorkSummary(reader));
+        }
+        return results;
+    }
+
+    public async Task<IReadOnlyList<McpTagSummary>> ListTagsAsync(string? kind, int limit, int offset)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $$"""
+            WITH work_ranks AS (
+                SELECT w.id AS work_id, {{WorkSummarySql.DisplayedRank}} AS aggregate_rank
+                FROM works w
+                LEFT JOIN experiences e ON e.work_id = w.id
+                GROUP BY w.id
+            )
+            SELECT t.id, t.name, t.kind,
+                   COUNT(wt.work_id) AS work_count,
+                   ROUND(AVG(wr.aggregate_rank), 1) AS avg_rank
+            FROM tags t
+            LEFT JOIN work_tags wt ON wt.tag_id = t.id
+            LEFT JOIN work_ranks wr ON wr.work_id = wt.work_id
+            WHERE ($kind IS NULL OR t.kind = $kind)
+            GROUP BY t.id
+            ORDER BY work_count DESC, t.normalized_name ASC, t.id
+            LIMIT $limit OFFSET $offset;
+            """;
+        command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
+        BindPage(command, limit, offset);
+
+        var results = new List<McpTagSummary>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            results.Add(new McpTagSummary(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.GetInt32(3),
+                reader.IsDBNull(4) ? null : reader.GetDouble(4)));
         }
         return results;
     }
@@ -462,7 +523,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 WHERE w.kind = $kind
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity
+            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
             FROM summaries
             WHERE aggregate_rank IS NOT NULL
             ORDER BY aggregate_rank DESC, rated_count DESC, latest_activity DESC, title COLLATE NOCASE, id
@@ -519,7 +580,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 WHERE w.id = $id
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity
+            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
             FROM summaries;
             """;
         command.Parameters.AddWithValue("$id", workId);
@@ -553,7 +614,8 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         reader.GetString(5),
         reader.GetInt32(6),
         reader.IsDBNull(7) ? null : reader.GetDouble(7),
-        reader.IsDBNull(8) ? null : DateOnly.Parse(reader.GetString(8), CultureInfo.InvariantCulture));
+        reader.IsDBNull(8) ? null : DateOnly.Parse(reader.GetString(8), CultureInfo.InvariantCulture),
+        reader.IsDBNull(9) ? [] : JsonSerializer.Deserialize<string[]>(reader.GetString(9)) ?? []);
 
     private static object FormatDate(DateOnly? value) =>
         value.HasValue ? value.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : DBNull.Value;

@@ -52,7 +52,7 @@
             </Border>
         </DataTemplate>
         <DataTemplate x:Key="ExpandedArchiveRecord">
-            <StackPanel Margin="12,0,12,8">
+            <StackPanel Margin="0,2,0,12">
                 <TextBlock x:Name="ArchiveNotes" Text="{Binding Notes}" FontSize="16" LineHeight="25"
                            TextWrapping="Wrap" Foreground="{StaticResource TextBrush}">
                     <TextBlock.Style>
@@ -63,7 +63,7 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <Grid x:Name="DimensionScores" Margin="0,12,0,6" MaxWidth="620" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                <Grid x:Name="ArchiveRatingRow" Margin="0,12,0,4" MaxWidth="700" HorizontalAlignment="Left" VerticalAlignment="Top">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -73,45 +73,81 @@
                             </Style.Triggers>
                         </Style>
                     </Grid.Style>
-                    <Grid.Resources>
-                        <Style x:Key="DimensionName" TargetType="TextBlock">
-                            <Setter Property="FontFamily" Value="{StaticResource ExperienceDimensionFont}" />
-                            <Setter Property="FontSize" Value="21" />
-                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-                        </Style>
-                        <Style x:Key="DimensionScore" TargetType="TextBlock">
-                            <Setter Property="FontFamily" Value="Georgia" />
-                            <Setter Property="FontSize" Value="22" />
-                            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
-                            <Setter Property="Typography.NumeralStyle" Value="Lining" />
-                            <Setter Property="Foreground" Value="{StaticResource ScoreBrush}" />
-                            <Setter Property="Margin" Value="0,2,0,0" />
-                        </Style>
-                    </Grid.Resources>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource DimensionName}"><Run Text="All" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="ure" /></TextBlock>
-                        <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Allure, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.AllureMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1">
-                        <TextBlock Style="{StaticResource DimensionName}"><Run Text="Imm" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="ersion" /></TextBlock>
-                        <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Immersion, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Style="{StaticResource DimensionName}"><Run Text="Rat" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="ionality" /></TextBlock>
-                        <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Rationality, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
-                    </StackPanel>
-                    <StackPanel Grid.Column="3">
-                        <TextBlock Style="{StaticResource DimensionName}"><Run Text="Ill" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="umination" /></TextBlock>
-                        <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Illumination, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
-                    </StackPanel>
+                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,1,0" Padding="0,0,18,0" Margin="0,0,20,0">
+                        <StackPanel VerticalAlignment="Center">
+                            <StackPanel>
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasCompleteRating}" Value="False">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
+                                <TextBlock Text="本次评分" FontSize="13" Foreground="{StaticResource MutedStrongBrush}" />
+                                <TextBlock x:Name="ArchiveRankValue" Text="{Binding RankValueLabel}" FontFamily="Georgia"
+                                           FontSize="30" Typography.NumeralStyle="Lining" Foreground="{StaticResource ScoreBrush}" />
+                            </StackPanel>
+                            <TextBlock x:Name="PartialRating" Text="{Binding RatingSummary}" FontSize="13" Foreground="{StaticResource MutedStrongBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasCompleteRating}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                    <Grid x:Name="DimensionScores" Grid.Column="1">
+                        <Grid.Resources>
+                            <Style TargetType="StackPanel"><Setter Property="Margin" Value="0,0,18,0" /></Style>
+                            <Style x:Key="DimensionName" TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="{StaticResource ExperienceDimensionFont}" />
+                                <Setter Property="FontSize" Value="19" />
+                                <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                            </Style>
+                            <Style x:Key="DimensionScore" TargetType="TextBlock">
+                                <Setter Property="FontFamily" Value="Georgia" />
+                                <Setter Property="FontSize" Value="22" />
+                                <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                                <Setter Property="Typography.NumeralStyle" Value="Lining" />
+                                <Setter Property="Foreground" Value="{StaticResource ScoreBrush}" />
+                                <Setter Property="Margin" Value="0,2,0,0" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="115" />
+                            <ColumnDefinition Width="*" MinWidth="115" />
+                            <ColumnDefinition Width="*" MinWidth="115" />
+                            <ColumnDefinition Width="*" MinWidth="115" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource DimensionName}"><Run Text="All" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="ure" /></TextBlock>
+                            <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Allure, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.AllureMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Style="{StaticResource DimensionName}"><Run Text="Imm" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="ersion" /></TextBlock>
+                            <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Immersion, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Style="{StaticResource DimensionName}"><Run Text="Rat" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="ionality" /></TextBlock>
+                            <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Rationality, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3">
+                            <TextBlock Style="{StaticResource DimensionName}"><Run Text="Ill" FontSize="26" Foreground="{StaticResource AccentBrush}" /><Run Text="umination" /></TextBlock>
+                            <TextBlock Style="{StaticResource DimensionScore}"><Run Text="{Binding Illumination, Mode=OneWay, TargetNullValue=—}" /><Run Text="{Binding Source={x:Static models:RatingScale.DimensionMaximum}, Mode=OneWay, StringFormat=' / {0}'}" FontSize="14" Foreground="{StaticResource MutedBrush}" /></TextBlock>
+                        </StackPanel>
+                    </Grid>
                 </Grid>
-                <TextBlock x:Name="IncompleteRating" Margin="0,14,0,0" Text="未评分" FontSize="13" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <TextBlock x:Name="IncompleteRating" Margin="0,8,0,0" Text="未评分" FontSize="13" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Top">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
                             <Setter Property="Visibility" Value="Collapsed" />
@@ -123,9 +159,35 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <Button x:Name="ArchiveEditButton" Content="编辑记录" Tag="{Binding Experience}" Click="EditExperience_Click"
-                        Style="{StaticResource TextButton}" HorizontalAlignment="Left" Margin="-8,6,0,0" Padding="8,4" />
             </StackPanel>
+        </DataTemplate>
+        <Style x:Key="ArchiveDateText" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Georgia" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+            <Setter Property="Typography.NumeralStyle" Value="Lining" />
+            <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <DataTemplate x:Key="LatestArchiveRecord">
+            <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,1" Margin="0,0,0,6">
+                <StackPanel>
+                    <Grid Margin="0,7,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <WrapPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Heading}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Margin="12,0,9,0" Width="1" Height="12" Background="{StaticResource AccentLineBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="LatestArchiveDate" Text="{Binding EndDateLabel}" Style="{StaticResource ArchiveDateText}" />
+                        </WrapPanel>
+                        <Button x:Name="ArchiveEditButton" Grid.Column="1" Content="编辑记录" Tag="{Binding Experience}" Click="EditExperience_Click"
+                                Style="{StaticResource TextButton}" Foreground="{StaticResource AccentStrongBrush}" Margin="10,0,0,0" Padding="8,4" />
+                    </Grid>
+                    <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ExpandedArchiveRecord}" />
+                </StackPanel>
+            </Border>
         </DataTemplate>
         <Style x:Key="ArchiveDisclosureStyle" TargetType="Expander" BasedOn="{StaticResource InlineDisclosure}">
             <Setter Property="Focusable" Value="False" />
@@ -139,48 +201,63 @@
         </Style>
         <DataTemplate DataType="{x:Type presentation:ExperienceArchiveCard}">
             <Border x:Name="ArchiveCard" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,1" Margin="0,0,0,6">
-                <Expander x:Name="ArchiveDisclosure" Style="{StaticResource ArchiveDisclosureStyle}" Padding="0,12"
-                          IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Expanded="Archive_Expanded" Collapsed="Archive_Collapsed"
-                          AutomationProperties.Name="{Binding AccessibleHeading}" AutomationProperties.ItemStatus="{Binding RatingSummary}">
-                    <Expander.Header>
-                        <StackPanel>
-                            <WrapPanel>
-                                <TextBlock Text="{Binding Heading}" Margin="0,0,12,0" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
-                                <TextBlock Text="{Binding EndDateLabel}" FontSize="14" Foreground="{StaticResource MutedStrongBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding RatingSummary}" Margin="12,0,0,0" FontSize="13" VerticalAlignment="Center">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Expander x:Name="ArchiveDisclosure" Style="{StaticResource ArchiveDisclosureStyle}" Padding="0,12"
+                              IsExpanded="{Binding IsExpanded, Mode=TwoWay}" Expanded="Archive_Expanded" Collapsed="Archive_Collapsed"
+                              AutomationProperties.Name="{Binding AccessibleHeading}" AutomationProperties.ItemStatus="{Binding RatingSummary}">
+                        <Expander.Header>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="{Binding Heading}" Margin="0,0,12,0" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" />
+                                    <TextBlock Text="{Binding EndDateLabel}" Style="{StaticResource ArchiveDateText}" />
+                                    <TextBlock Text="{Binding RatingSummary}" Margin="12,0,0,0" FontSize="13" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasCompleteRating}" Value="True">
+                                                        <Setter Property="Foreground" Value="{StaticResource ScoreBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </WrapPanel>
+                                <TextBlock x:Name="ArchivePreview" Text="{Binding NotesPreview}" Margin="0,4,0,0">
                                     <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource RecordPreview}">
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasCompleteRating}" Value="True">
-                                                    <Setter Property="Foreground" Value="{StaticResource ScoreBrush}" />
-                                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                                </DataTrigger>
-                                                <MultiDataTrigger>
-                                                    <MultiDataTrigger.Conditions>
-                                                        <Condition Binding="{Binding HasAnyRating}" Value="False" />
-                                                        <Condition Binding="{Binding IsExpanded}" Value="True" />
-                                                    </MultiDataTrigger.Conditions>
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </MultiDataTrigger>
+                                                <DataTrigger Binding="{Binding HasNotes}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource AncestorType=Expander}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </TextBlock.Style>
                                 </TextBlock>
-                            </WrapPanel>
-                            <TextBlock x:Name="ArchivePreview" Text="{Binding NotesPreview}" Margin="0,4,0,0">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource RecordPreview}">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasNotes}" Value="False"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                            <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource AncestorType=Expander}}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                    </Expander.Header>
-                </Expander>
+                            </StackPanel>
+                        </Expander.Header>
+                    </Expander>
+                    <Button x:Name="ArchiveEditButton" Grid.Column="1" Content="编辑记录" Tag="{Binding Experience}" Click="EditExperience_Click"
+                            Foreground="{StaticResource AccentStrongBrush}" VerticalAlignment="Top" Margin="10,7,0,0" Padding="8,4">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource TextButton}">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
             </Border>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding LatestLabel}" Value="{x:Null}">
@@ -300,6 +377,50 @@
                             <TextBlock x:Name="DetailSubtitleText" Margin="0,6,0,0" FontSize="16" LineHeight="24" Foreground="{StaticResource MutedStrongBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                             <TextBlock x:Name="DetailAuthorText" Margin="0,6,0,0" FontSize="15" FontStyle="Italic"
                                        Foreground="{StaticResource MutedStrongBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
+                            <StackPanel Margin="0,8,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <Button x:Name="AddTagButton" Content="+ 标签" Click="AddTag_Click"
+                                            Style="{StaticResource TagPaperChip}" Background="Transparent" Margin="0,0,6,4"
+                                            VerticalAlignment="Top" AutomationProperties.Name="添加作品标签" />
+                                    <ItemsControl x:Name="WorkTagList" Grid.Column="1">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="#F4EDE3" BorderBrush="#DDD0C0" BorderThickness="1" CornerRadius="5" Margin="0,0,6,4">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Button Content="{Binding Name}" ContentStringFormat="# {0}" Tag="{Binding}" Click="OpenTag_Click"
+                                                                Style="{StaticResource TagPaperChip}" Background="Transparent" BorderThickness="0" />
+                                                        <Button Content="×" Tag="{Binding}" Click="RemoveTag_Click" Style="{StaticResource TagPaperChip}"
+                                                                Background="Transparent" BorderThickness="0" Padding="4,3,6,3"
+                                                                AutomationProperties.Name="{Binding Name, StringFormat='移除标签 {0}'}" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                                <Border x:Name="TagEditor" Visibility="Collapsed" Background="{StaticResource SurfaceSecondaryBrush}"
+                                        BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8"
+                                        Margin="0,2,0,4" MaxWidth="480" HorizontalAlignment="Left" PreviewKeyDown="TagEditor_PreviewKeyDown">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="添加" Click="SubmitTag_Click" Style="{StaticResource TextButton}" />
+                                            <TextBox x:Name="WorkTagInput" MinWidth="180" MaxLength="128" TextChanged="TagInput_TextChanged"
+                                                     md:HintAssist.Hint="输入新标签或查找已有标签" AutomationProperties.Name="标签名称" />
+                                        </DockPanel>
+                                        <ItemsControl x:Name="TagSuggestions" Margin="0,5,0,0">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="{Binding Name}" ContentStringFormat="# {0}" Tag="{Binding Name}" Click="SubmitTag_Click"
+                                                            Style="{StaticResource TagPaperChip}" Margin="0,0,5,4" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
                             <WrapPanel x:Name="HeroActions" Margin="0,10,0,0" HorizontalAlignment="Left">
                                 <Button x:Name="PrimaryExperienceButton" Content="记一次完成" Style="{StaticResource PrimaryButton}"
                                         FocusVisualStyle="{StaticResource DetailPillFocus}" Click="PrimaryExperience_Click"
@@ -404,7 +525,7 @@
                     <Border x:Name="HistoryEmpty" Margin="0" BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,1,0,0" Padding="0,22">
                         <TextBlock Text="还没有完成记录" FontSize="16" Foreground="{StaticResource MutedStrongBrush}" />
                     </Border>
-                    <ContentControl x:Name="LatestCompletedRecord" Focusable="False" />
+                    <ContentControl x:Name="LatestCompletedRecord" Focusable="False" ContentTemplate="{StaticResource LatestArchiveRecord}" />
                     <ToggleButton x:Name="AllHistoryToggle" Style="{StaticResource DisclosureToggle}"
                                   FocusVisualStyle="{StaticResource DetailRowFocus}"
                                   HorizontalAlignment="Left" Margin="0,0,0,6" Checked="AllHistory_Checked" Unchecked="AllHistory_Unchecked" />

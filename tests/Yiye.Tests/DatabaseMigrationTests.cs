@@ -78,7 +78,7 @@ public sealed class DatabaseMigrationTests
             await using (var connection = new SqliteConnection(database.ConnectionString))
             {
                 await connection.OpenAsync();
-                Assert.Equal(4L, await ScalarInt64Async(connection, "PRAGMA user_version;"));
+                Assert.Equal(5L, await ScalarInt64Async(connection, "PRAGMA user_version;"));
                 Assert.Equal(1L, await ScalarInt64Async(connection, "SELECT COUNT(*) FROM pragma_table_info('works') WHERE name='author';"));
                 Assert.Equal(1L, await ScalarInt64Async(connection, "SELECT COUNT(*) FROM works WHERE id='work-active' AND author IS NULL;"));
                 var reset = connection.CreateCommand();
@@ -115,7 +115,7 @@ public sealed class DatabaseMigrationTests
             await using (var current = new SqliteConnection(database.ConnectionString))
             {
                 await current.OpenAsync();
-                Assert.Equal(4L, await ScalarInt64Async(current, "PRAGMA user_version;"));
+                Assert.Equal(5L, await ScalarInt64Async(current, "PRAGMA user_version;"));
                 Assert.Equal(3L, await ScalarInt64Async(current, "SELECT allure FROM experiences WHERE id='experience-1';"));
                 await AssertFixtureContentPreservedAsync(current);
 

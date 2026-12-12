@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
@@ -17,7 +18,11 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
                {{WorkSummarySql.DisplayedRank}} AS aggregate_rank,
                MAX(e.completed_on) AS latest_activity,
                {{WorkSummarySql.PrimaryCover}} AS primary_cover_file,
-               w.author
+               w.author,
+               (SELECT json_group_array(json_object('Id', id, 'Name', name, 'Kind', kind))
+                FROM (SELECT t.id, t.name, t.kind FROM work_tags wt
+                      JOIN tags t ON t.id = wt.tag_id
+                      WHERE wt.work_id = w.id ORDER BY t.normalized_name)) AS tags
         FROM works w
         LEFT JOIN experiences e ON e.work_id = w.id
         """;
@@ -103,19 +108,87 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
     public async Task UpdateWorkMetadataAsync(MediaWork work)
     {
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE works
-            SET title = $title, subtitle = $subtitle, author = $author, kind = $kind, updated_at = $updatedAt
-            WHERE id = $id;
-            """;
-        command.Parameters.AddWithValue("$id", work.Id);
-        command.Parameters.AddWithValue("$title", work.Title);
-        command.Parameters.AddWithValue("$subtitle", (object?)work.Subtitle ?? DBNull.Value);
-        command.Parameters.AddWithValue("$author", work.Kind == "book" ? (object?)work.Author ?? DBNull.Value : DBNull.Value);
-        command.Parameters.AddWithValue("$kind", work.Kind);
-        command.Parameters.AddWithValue("$updatedAt", work.UpdatedAt.ToString("O"));
-        await command.ExecuteNonQueryAsync();
+        await using var transaction = connection.BeginTransaction();
+
+        string? previousKind;
+        await using (var kindCommand = connection.CreateCommand())
+        {
+            kindCommand.Transaction = transaction;
+            kindCommand.CommandText = "SELECT kind FROM works WHERE id = $id;";
+            kindCommand.Parameters.AddWithValue("$id", work.Id);
+            previousKind = await kindCommand.ExecuteScalarAsync() as string;
+        }
+
+        var migratedTags = new List<(string Name, string NormalizedName)>();
+        var kindChanged = previousKind is not null && !string.Equals(previousKind, work.Kind, StringComparison.Ordinal);
+        if (kindChanged)
+        {
+            await using (var readTags = connection.CreateCommand())
+            {
+                readTags.Transaction = transaction;
+                readTags.CommandText = """
+                    SELECT t.name, t.normalized_name
+                    FROM work_tags wt
+                    JOIN tags t ON t.id = wt.tag_id
+                    WHERE wt.work_id = $id;
+                    """;
+                readTags.Parameters.AddWithValue("$id", work.Id);
+                await using var reader = await readTags.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                    migratedTags.Add((reader.GetString(0), reader.GetString(1)));
+            }
+
+            if (migratedTags.Count > 0)
+            {
+                await using var clearTags = connection.CreateCommand();
+                clearTags.Transaction = transaction;
+                clearTags.CommandText = "DELETE FROM work_tags WHERE work_id = $id;";
+                clearTags.Parameters.AddWithValue("$id", work.Id);
+                await clearTags.ExecuteNonQueryAsync();
+            }
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = """
+                UPDATE works
+                SET title = $title, subtitle = $subtitle, author = $author, kind = $kind, updated_at = $updatedAt
+                WHERE id = $id;
+                """;
+            command.Parameters.AddWithValue("$id", work.Id);
+            command.Parameters.AddWithValue("$title", work.Title);
+            command.Parameters.AddWithValue("$subtitle", (object?)work.Subtitle ?? DBNull.Value);
+            command.Parameters.AddWithValue("$author", work.Kind == "book" ? (object?)work.Author ?? DBNull.Value : DBNull.Value);
+            command.Parameters.AddWithValue("$kind", work.Kind);
+            command.Parameters.AddWithValue("$updatedAt", work.UpdatedAt.ToString("O"));
+            await command.ExecuteNonQueryAsync();
+        }
+
+        if (kindChanged && migratedTags.Count > 0)
+        {
+            foreach (var (name, normalizedName) in migratedTags)
+            {
+                await using var attach = connection.CreateCommand();
+                attach.Transaction = transaction;
+                attach.CommandText = """
+                    INSERT INTO tags (id, kind, name, normalized_name)
+                    VALUES ($tagId, $kind, $name, $key)
+                    ON CONFLICT (kind, normalized_name) DO NOTHING;
+                    INSERT INTO work_tags (work_id, tag_id, kind)
+                    SELECT $workId, id, kind FROM tags WHERE kind = $kind AND normalized_name = $key
+                    ON CONFLICT (work_id, tag_id) DO NOTHING;
+                    """;
+                attach.Parameters.AddWithValue("$tagId", Guid.NewGuid().ToString("N"));
+                attach.Parameters.AddWithValue("$kind", work.Kind);
+                attach.Parameters.AddWithValue("$name", name);
+                attach.Parameters.AddWithValue("$key", normalizedName);
+                attach.Parameters.AddWithValue("$workId", work.Id);
+                await attach.ExecuteNonQueryAsync();
+            }
+        }
+
+        await transaction.CommitAsync();
     }
 
     private MediaWork ReadWork(SqliteDataReader reader)
@@ -137,7 +210,8 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
             HasActiveExperience = reader.GetInt32(9) > 0,
             RatedExperienceCount = reader.GetInt32(10),
             AggregateRank = reader.IsDBNull(11) ? null : reader.GetDouble(11),
-            LatestActivityOn = reader.IsDBNull(12) ? null : DateOnly.Parse(reader.GetString(12), CultureInfo.InvariantCulture)
+            LatestActivityOn = reader.IsDBNull(12) ? null : DateOnly.Parse(reader.GetString(12), CultureInfo.InvariantCulture),
+            Tags = JsonSerializer.Deserialize<WorkTag[]>(reader.GetString(15)) ?? []
         };
     }
 

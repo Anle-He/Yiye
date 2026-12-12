@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private readonly LibraryApplication _library;
     private readonly List<MediaWork> _works = [];
+    private IReadOnlyList<TagSummary> _tags = [];
     private int _navigationVersion;
     private string? _selectedWorkId;
     private bool _initialized;
@@ -51,6 +52,13 @@ public partial class MainWindow : Window
         DetailPage.CoversRequested += ManageCovers;
         DetailPage.PrimaryCoverRequested += ChangePrimaryCover;
         DetailPage.BackRequested += GoBack;
+        DetailPage.TagRequested += OpenTagInLibrary;
+        DetailPage.TagAdditionRequested += AddWorkTag;
+        DetailPage.TagRemovalRequested += RemoveWorkTag;
+        SettingsPage.TagRenameRequested += RenameWorkTag;
+        SettingsPage.TagMergeRequested += MergeWorkTag;
+        SettingsPage.TagDeleteRequested += DeleteWorkTag;
+        SettingsPage.UnusedTagsCleanupRequested += CleanUnusedWorkTags;
         DetailPage.ThoughtsRequested += () => { if (DetailPage.Work is { } work) OpenThoughts(work.Id); };
         ThoughtsPage.WorkRequested += OpenThoughts;
         WorkThoughtsPage.BackRequested += GoBack;
@@ -95,6 +103,7 @@ public partial class MainWindow : Window
         await _library.InitializeAsync();
         _works.Clear();
         _works.AddRange(await _library.Works.GetWorksAsync());
+        await RefreshTagCatalogAsync();
         LibraryPage.SetWorks(_works);
         ThoughtsPage.SetWorks(_works);
         DashboardPage.Render(_works, await _library.LoadDashboardAsync());
@@ -201,7 +210,7 @@ public partial class MainWindow : Window
             LibraryPageKind.WorkThoughts => "返回思绪",
             _ => "返回首页"
         }, _detailOrigin != LibraryPageKind.WorkThoughts);
-        DetailPage.Render(detail);
+        DetailPage.Render(detail, _tags);
         DetailPage.RestoreScroll(detailOffset);
         DetailPage.UpdateLayout();
         _coverMotion.Play(CoverTransitionLayer, from, DetailPage.CoverAnchor, image?.Source);
@@ -249,6 +258,7 @@ public partial class MainWindow : Window
             if (change.Work is null) { if (index >= 0) _works.RemoveAt(index); }
             else if (index >= 0) _works[index] = change.Work;
             else _works.Add(change.Work);
+            if (change.Kind is WorkChangeKind.Removed or WorkChangeKind.Metadata) await RefreshTagCatalogAsync();
             LibraryPage.SetWorks(_works);
             ThoughtsPage.SetWorks(_works);
             DashboardPage.Render(_works, await _library.LoadDashboardAsync());
@@ -274,6 +284,7 @@ public partial class MainWindow : Window
     {
         Navigate(LibraryPageKind.Settings);
         SettingsPage.ShowLibrarySettings(_library.DatabasePath);
+        SettingsPage.CloseTagRename();
     }
     private void Home_Click(object sender, RoutedEventArgs e) => ShowHome();
     private void Library_Click(object sender, RoutedEventArgs e) => ShowLibrary();
@@ -317,19 +328,121 @@ public partial class MainWindow : Window
     private void SearchLibrary()
     {
         Navigate(LibraryPageKind.Library);
-        LibraryPage.SetFilter("all", GlobalSearchBox.Text);
+        LibraryPage.SetFilter(LibraryPage.Selection.SelectedTagIds.Count > 0 ? LibraryPage.Selection.Kind : "all", GlobalSearchBox.Text);
         GlobalSearchBox.Focus();
     }
     private void OpenAuthorInLibrary(string author)
     {
         GlobalSearchBox.Text = author;
         Navigate(LibraryPageKind.Library);
+        LibraryPage.ClearFilters();
         LibraryPage.SetFilter("book", author);
     }
     private void ClearLibrarySearch()
     {
         GlobalSearchBox.Clear();
-        LibraryPage.SetFilter("all", string.Empty);
+        LibraryPage.ClearFilters();
+    }
+
+    private void OpenTagInLibrary(WorkTag tag)
+    {
+        GlobalSearchBox.Clear();
+        Navigate(LibraryPageKind.Library);
+        LibraryPage.OpenTagFilter(tag);
+    }
+
+    private async Task RefreshTagCatalogAsync()
+    {
+        _tags = await _library.Tags.GetSummariesAsync();
+        LibraryPage.SetTagCatalog(_tags);
+        SettingsPage.RenderTags(_tags);
+    }
+
+    private async void AddWorkTag(string name)
+    {
+        if (DetailPage.Work is not { } work) return;
+        await MutateAsync(async () =>
+        {
+            await _library.Tags.AttachAsync(work.Id, name);
+            await RefreshWorkTagsAsync(work.Id);
+            DetailPage.CloseTagEditor();
+        }, "无法添加标签");
+    }
+
+    private async void RemoveWorkTag(WorkTag tag)
+    {
+        if (DetailPage.Work is not { } work) return;
+        await MutateAsync(async () =>
+        {
+            await _library.Tags.DetachAsync(work.Id, tag.Id);
+            await RefreshWorkTagsAsync(work.Id);
+        }, "无法移除标签");
+    }
+
+    private async Task RefreshWorkTagsAsync(string workId)
+    {
+        var work = await _library.Works.GetWorkAsync(workId);
+        await RefreshTagCatalogAsync();
+        if (work is null) return;
+        var index = _works.FindIndex(item => item.Id == workId);
+        if (index >= 0) _works[index] = work;
+        LibraryPage.SetWorks(_works);
+        ThoughtsPage.SetWorks(_works);
+        if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == workId)
+            DetailPage.RenderTags(work, _tags);
+    }
+
+    private async void RenameWorkTag(WorkTag tag, string name)
+    {
+        await MutateAsync(async () =>
+        {
+            await _library.Tags.RenameAsync(tag.Id, name);
+            await ReloadWorksAndTagsAsync();
+            SettingsPage.CloseTagRename();
+        }, "无法重命名标签");
+    }
+
+    private async void MergeWorkTag(WorkTag source, WorkTag target)
+    {
+        await MutateAsync(async () =>
+        {
+            await _library.Tags.MergeAsync(source.Id, target.Id);
+            await ReloadWorksAndTagsAsync();
+            SettingsPage.CloseTagRename();
+        }, "无法合并标签");
+    }
+
+    private async void DeleteWorkTag(WorkTag tag)
+    {
+        var answer = MessageBox.Show(this, $"确定删除标签「{tag.Name}」？\n\n仅移除标签及关联，作品本身不受影响。",
+            "删除标签", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+        await MutateAsync(async () =>
+        {
+            await _library.Tags.DeleteAsync(tag.Id);
+            await ReloadWorksAndTagsAsync();
+            SettingsPage.CloseTagRename();
+        }, "无法删除标签");
+    }
+
+    private async void CleanUnusedWorkTags()
+    {
+        await MutateAsync(async () =>
+        {
+            await _library.Tags.DeleteUnusedAsync();
+            await RefreshTagCatalogAsync();
+            SettingsPage.CloseTagRename();
+        }, "无法清理空标签");
+    }
+
+    private async Task ReloadWorksAndTagsAsync()
+    {
+        var works = await _library.Works.GetWorksAsync();
+        _works.Clear();
+        _works.AddRange(works);
+        await RefreshTagCatalogAsync();
+        LibraryPage.SetWorks(_works);
+        ThoughtsPage.SetWorks(_works);
     }
     private async void OpenWork(string workId) => await RunAsync(() => OpenWorkAsync(workId), "无法打开作品");
     private async void OpenThoughts(string workId) => await RunAsync(() => OpenThoughtsAsync(workId), "无法打开思绪");

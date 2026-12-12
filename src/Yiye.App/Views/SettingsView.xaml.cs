@@ -2,7 +2,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Yiye.Data;
+using Yiye.Models;
 
 namespace Yiye.Views;
 
@@ -10,8 +12,112 @@ public partial class SettingsView : UserControl
 {
     private McpAccess? _access;
     private string _codexCommand = string.Empty;
+    private IReadOnlyList<TagSummary> _tags = [];
+    private WorkTag? _editingTag;
+    private WorkTag? _mergingTag;
+    public event Action<WorkTag, string>? TagRenameRequested;
+    public event Action<WorkTag, WorkTag>? TagMergeRequested;
+    public event Action<WorkTag>? TagDeleteRequested;
+    public event Action? UnusedTagsCleanupRequested;
 
     public SettingsView() => InitializeComponent();
+
+    public void RenderTags(IReadOnlyList<TagSummary> tags)
+    {
+        _tags = tags;
+        var bookTags = tags.Where(item => item.Tag.Kind == "book").ToArray();
+        var screenTags = tags.Where(item => item.Tag.Kind == "screen").ToArray();
+        var unusedCount = tags.Count(item => item.WorkCount == 0);
+        SettingsBookTags.ItemsSource = bookTags;
+        SettingsScreenTags.ItemsSource = screenTags;
+        BookTagsPanel.Visibility = bookTags.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ScreenTagsPanel.Visibility = screenTags.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoTagsMessage.Visibility = tags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        CleanUnusedTagsButton.Content = $"清理空标签（{unusedCount}）";
+        CleanUnusedTagsButton.Visibility = unusedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    internal void CloseTagRename()
+    {
+        _editingTag = null;
+        TagRenameEditor.Visibility = Visibility.Collapsed;
+        _mergingTag = null;
+        TagMergeEditor.Visibility = Visibility.Collapsed;
+        TagMergeTargetPicker.ItemsSource = null;
+    }
+
+    private void RenameTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WorkTag tag }) return;
+        CloseTagRename();
+        _editingTag = tag;
+        TagRenameEditor.Visibility = Visibility.Visible;
+        TagRenameLabel.Text = $"重命名{(tag.Kind == "book" ? "书籍" : "影视")}标签「{tag.Name}」";
+        TagRenameInput.Text = tag.Name;
+        TagRenameEditor.BringIntoView();
+        TagRenameInput.Focus();
+        TagRenameInput.SelectAll();
+    }
+
+    private void MergeTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: WorkTag tag }) return;
+        var targets = _tags.Select(item => item.Tag)
+            .Where(candidate => candidate.Kind == tag.Kind && candidate.Id != tag.Id)
+            .ToArray();
+        if (targets.Length == 0)
+        {
+            MessageBox.Show(Window.GetWindow(this), $"当前没有其他{(tag.Kind == "book" ? "书籍" : "影视")}标签可供合并。",
+                "无法合并标签", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        CloseTagRename();
+        _mergingTag = tag;
+        TagMergeTargetPicker.ItemsSource = targets;
+        TagMergeTargetPicker.SelectedIndex = 0;
+        TagMergeLabel.Text = $"将{(tag.Kind == "book" ? "书籍" : "影视")}标签「{tag.Name}」合并到（重叠作品自动去重，原标签将删除）：";
+        TagMergeEditor.Visibility = Visibility.Visible;
+        TagMergeEditor.BringIntoView();
+        TagMergeTargetPicker.Focus();
+    }
+
+    private void DeleteTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: WorkTag tag }) TagDeleteRequested?.Invoke(tag);
+    }
+
+    private void CleanUnusedTags_Click(object sender, RoutedEventArgs e) => UnusedTagsCleanupRequested?.Invoke();
+
+    private void TagMergeEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        CloseTagRename();
+        e.Handled = true;
+    }
+
+    private void CancelTagMerge_Click(object sender, RoutedEventArgs e) => CloseTagRename();
+
+    private void ConfirmTagMerge_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mergingTag is { } source && TagMergeTargetPicker.SelectedItem is WorkTag target)
+            TagMergeRequested?.Invoke(source, target);
+    }
+
+    private void TagRenameEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) CloseTagRename();
+        else if (e.Key == Key.Enter && TagRenameInput.IsKeyboardFocusWithin) SaveTagName();
+        else return;
+        e.Handled = true;
+    }
+
+    private void CancelTagRename_Click(object sender, RoutedEventArgs e) => CloseTagRename();
+    private void SaveTagName_Click(object sender, RoutedEventArgs e) => SaveTagName();
+
+    private void SaveTagName()
+    {
+        if (_editingTag is { } tag) TagRenameRequested?.Invoke(tag, TagRenameInput.Text);
+    }
 
     public void ShowLibrarySettings(string databasePath)
     {

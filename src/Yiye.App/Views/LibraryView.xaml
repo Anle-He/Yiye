@@ -4,6 +4,18 @@
              xmlns:shelf="clr-namespace:Yiye.Controls"
              xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
     <UserControl.Resources>
+        <DataTemplate x:Key="LibraryTagChip">
+            <ToggleButton Content="{Binding Tag.Name}" ContentStringFormat="# {0}" Tag="{Binding Tag}" Margin="0,0,6,4"
+                          Click="ToggleTag_Click" IsChecked="{Binding IsSelected, Mode=OneWay}">
+                <ToggleButton.Style>
+                    <Style TargetType="ToggleButton" BasedOn="{StaticResource TagPaperChip}">
+                        <Style.Triggers>
+                            <Trigger Property="IsChecked" Value="True"><Setter Property="Selector.IsSelected" Value="True" /></Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ToggleButton.Style>
+            </ToggleButton>
+        </DataTemplate>
         <Style x:Key="MonthButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -60,6 +72,8 @@
                     <Button x:Name="AllFilterButton" Content="全部" Tag="all" Click="Filter_Click" Selector.IsSelected="True" Style="{StaticResource FilterButton}" />
                     <Button x:Name="BookFilterButton" Content="书籍" Tag="book" Click="Filter_Click" Margin="4,0" Style="{StaticResource FilterButton}" />
                     <Button x:Name="ScreenFilterButton" Content="影视" Tag="screen" Click="Filter_Click" Style="{StaticResource FilterButton}" />
+                    <ToggleButton x:Name="TagFilterToggle" Content="标签" Click="TagFilterToggle_Click" Visibility="Collapsed"
+                                  Style="{StaticResource TagPaperChip}" Margin="10,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
                 <TextBlock x:Name="LibraryCountText" Grid.Column="1" Foreground="{StaticResource MutedBrush}"
                            FontSize="13" Margin="12,0" VerticalAlignment="Center" />
@@ -77,12 +91,37 @@
                             Style="{StaticResource FilterButton}" ToolTip="按最近一次记录的月份查看作品" AutomationProperties.Name="月份视图" />
                 </StackPanel>
             </Grid>
-            <Grid x:Name="RegularWorksHeader" Grid.Row="1" Margin="0,0,0,8" Visibility="Collapsed">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                <Button x:Name="MonthBackButton" Content="返回月份" Click="CloseLibraryMonth_Click" Style="{StaticResource TextButton}"
-                        Visibility="Collapsed" Margin="-12,0,12,0" />
-                <TextBlock x:Name="LibraryMonthHeading" Grid.Column="1" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource MutedStrongBrush}" />
-            </Grid>
+            <StackPanel Grid.Row="1">
+                <Border x:Name="TagFilterBar" Visibility="Collapsed" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
+                    <DockPanel>
+                        <Button x:Name="ClearTagsButton" DockPanel.Dock="Right" Content="清空标签" Click="ClearTags_Click"
+                                Style="{StaticResource TextButton}" VerticalAlignment="Top" />
+                        <ScrollViewer MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
+                                <DockPanel x:Name="BookTagGroup">
+                                    <TextBlock DockPanel.Dock="Left" Text="书籍" Margin="0,4,10,0" Foreground="{StaticResource MutedStrongBrush}" />
+                                    <ItemsControl x:Name="BookTagChoices" ItemTemplate="{StaticResource LibraryTagChip}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </DockPanel>
+                                <DockPanel x:Name="ScreenTagGroup">
+                                    <TextBlock DockPanel.Dock="Left" Text="影视" Margin="0,4,10,0" Foreground="{StaticResource MutedStrongBrush}" />
+                                    <ItemsControl x:Name="ScreenTagChoices" ItemTemplate="{StaticResource LibraryTagChip}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    </ItemsControl>
+                                </DockPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+                <Grid x:Name="RegularWorksHeader" Margin="0,0,0,8" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Button x:Name="MonthBackButton" Content="返回月份" Click="CloseLibraryMonth_Click" Style="{StaticResource TextButton}"
+                            Visibility="Collapsed" Margin="-12,0,12,0" />
+                    <TextBlock x:Name="LibraryMonthHeading" Grid.Column="1" FontSize="13" VerticalAlignment="Center" Foreground="{StaticResource MutedStrongBrush}" />
+                </Grid>
+            </StackPanel>
             <Grid x:Name="PageViewport" Grid.Row="2" SizeChanged="PageViewport_SizeChanged"
                   PreviewMouseWheel="PageViewport_PreviewMouseWheel" ClipToBounds="True">
                 <Border x:Name="EmptyState" Style="{StaticResource ReadingPanel}" Padding="24">

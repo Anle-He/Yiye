@@ -19,6 +19,7 @@ public sealed class LibraryApplication
         Experiences = new(database);
         Dashboard = new(database);
         Thoughts = new(database);
+        Tags = new(database);
     }
     public WorkRepository Works { get; }
     public ExperienceRepository Experiences { get; }
@@ -26,6 +27,7 @@ public sealed class LibraryApplication
     public string DatabasePath => _database.DatabasePath;
     public DashboardQueries Dashboard { get; }
     public ThoughtsRepository Thoughts { get; }
+    public TagRepository Tags { get; }
     public Task InitializeAsync() => _database.InitializeAsync();
     public async Task<WorkDetail?> LoadWorkAsync(string workId)
     {

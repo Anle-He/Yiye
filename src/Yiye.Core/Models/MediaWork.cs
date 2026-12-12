@@ -17,5 +17,6 @@ public sealed class MediaWork
     public bool HasActiveExperience { get; init; }
     public double? AggregateRank { get; init; }
     public DateOnly? LatestActivityOn { get; init; }
+    public IReadOnlyList<WorkTag> Tags { get; init; } = [];
 
 }

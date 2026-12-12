@@ -246,6 +246,9 @@ public sealed class ThoughtsRepositoryTests
                 VALUES ('legacy-work', '旧版本记录', 'book', 'completed', '2026-09-01', 5, 3, 4, 5, 4, '旧笔记', '2026-09-01T00:00:00Z', '2026-09-01T00:00:00Z');
                 DROP TABLE thought_notes;
                 DROP TABLE work_thoughts;
+                DROP TABLE work_tags;
+                DROP TABLE tags;
+                DROP INDEX idx_works_id_kind;
                 PRAGMA user_version = 3;
                 """;
             seed.Parameters.AddWithValue("$workId", work.Id);
@@ -256,11 +259,11 @@ public sealed class ThoughtsRepositoryTests
         await context.Database.InitializeAsync();
 
         Assert.True(File.Exists(context.Database.MigrationBackupPath));
-        Assert.EndsWith(".pre-v4.bak", context.Database.MigrationBackupPath);
+        Assert.EndsWith(".pre-v5.bak", context.Database.MigrationBackupPath);
         Assert.Equal(before, await SnapshotLegacyDataAsync(context.Database));
         await using (var current = await new SqliteConnectionFactory(context.Database).OpenAsync())
         {
-            Assert.Equal(4L, await ScalarAsync(current, "PRAGMA user_version;"));
+            Assert.Equal(5L, await ScalarAsync(current, "PRAGMA user_version;"));
             Assert.Equal(0L, await ScalarAsync(current, "SELECT COUNT(*) FROM thought_notes;"));
             Assert.Equal(0L, await ScalarAsync(current, "SELECT COUNT(*) FROM work_thoughts;"));
             Assert.Equal(0L, await ScalarAsync(current, "SELECT COUNT(*) FROM pragma_foreign_key_check;"));
@@ -300,6 +303,9 @@ public sealed class ThoughtsRepositoryTests
         await ExecuteAsync(context.Database, """
             DROP TABLE thought_notes;
             DROP TABLE work_thoughts;
+            DROP TABLE work_tags;
+            DROP TABLE tags;
+            DROP INDEX idx_works_id_kind;
             CREATE TABLE thought_notes (id TEXT PRIMARY KEY);
             PRAGMA user_version = 3;
             """);

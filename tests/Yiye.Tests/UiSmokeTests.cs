@@ -15,6 +15,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Yiye.Models;
 using Yiye.Controls;
+using Yiye.Data;
 
 namespace Yiye.Tests;
 
@@ -26,6 +27,7 @@ public sealed class UiSmokeTests
     {
         await using var context = await TempDatabase.CreateAsync();
         await using var coverContext = await TempDatabase.CreateAsync();
+        await using var tagContext = await TempDatabase.CreateAsync();
         Exception? failure = null;
         var thread = new Thread(() =>
         {
@@ -45,6 +47,7 @@ public sealed class UiSmokeTests
                 AssertDetailLayout(context, layoutCover);
                 AssertLibraryCoverLoading(context, layoutCover);
                 AssertStartupCoverPreloadIsReleased(context, layoutCover);
+                AssertWorkTagFlow(tagContext);
                 AssertLibraryLayout(context, layoutCover);
                 AssertMonthFiltering();
                 var addWork = new AddWorkWindow();
@@ -430,18 +433,21 @@ public sealed class UiSmokeTests
             Assert.Null(completion.Notes);
             Assert.Single(window.DetailView.CompletedExperiences);
             var latest = (ContentControl)window.DetailView.FindName("LatestCompletedRecord");
-            var disclosure = Assert.Single(Descendants(latest).OfType<Expander>());
-            Assert.False(disclosure.IsExpanded);
+            Assert.Empty(Descendants(latest).OfType<Expander>());
+            var editRecord = Assert.Single(Descendants(latest).OfType<Button>(), button => button.Name == "ArchiveEditButton");
+            var date = Assert.Single(Descendants(latest).OfType<TextBlock>(), text => text.Name == "LatestArchiveDate");
+            Assert.Equal("2026.10.02", date.Text);
+            Assert.Equal("Georgia", date.FontFamily.Source);
+            Assert.Equal(16, date.FontSize);
+            var dateBounds = date.TransformToAncestor(latest).TransformBounds(new Rect(date.RenderSize));
+            var editBounds = editRecord.TransformToAncestor(latest).TransformBounds(new Rect(editRecord.RenderSize));
+            Assert.True(dateBounds.Right < editBounds.Left && editBounds.Top <= dateBounds.Top && editBounds.Bottom >= dateBounds.Bottom);
             var thoughtsAction = (Button)window.DetailView.FindName("OpenThoughtsButton");
             Assert.True(completionAction.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
             Assert.Same(thoughtsAction, Keyboard.FocusedElement);
             Assert.True(thoughtsAction.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next)));
-            Assert.True(Keyboard.FocusedElement is ToggleButton && disclosure.IsKeyboardFocusWithin,
-                $"Tab from the thoughts action should reach the latest record header. Actual focus: {(Keyboard.FocusedElement as FrameworkElement)?.Name}.");
-            Assert.Contains(Descendants(disclosure).OfType<TextBlock>(), label => label.IsVisible && label.Text == "已评 1/4 项");
-            Assert.DoesNotContain(Descendants(latest).OfType<Grid>(), grid => grid.Name == "DimensionScores" && grid.IsVisible);
-            disclosure.IsExpanded = true;
-            window.UpdateLayout();
+            Assert.Same(editRecord, Keyboard.FocusedElement);
+            Assert.Contains(Descendants(latest).OfType<TextBlock>(), label => label.IsVisible && label.Text == "已评 1/4 项");
             Assert.Contains(Descendants(latest).OfType<Grid>(), grid => grid.Name == "DimensionScores" && grid.IsVisible);
             SaveSnapshot(window, "first-use-partial-rating.png");
 
@@ -614,7 +620,6 @@ public sealed class UiSmokeTests
             var allHistory = (System.Windows.Controls.Primitives.ToggleButton)window.DetailView.FindName("AllHistoryToggle");
             var latest = (ContentControl)window.DetailView.FindName("LatestCompletedRecord");
             allHistory.IsChecked = true;
-            Assert.Single(Descendants(latest).OfType<Expander>()).IsExpanded = true;
             window.UpdateLayout();
             Assert.True(detailScroll.ScrollableHeight > 300);
             detailScroll.ScrollToVerticalOffset(300);
@@ -629,7 +634,7 @@ public sealed class UiSmokeTests
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(LibraryPageKind.Detail, window.CurrentPage);
             Assert.True(allHistory.IsChecked);
-            Assert.True(Assert.Single(Descendants(latest).OfType<Expander>()).IsExpanded);
+            Assert.Contains(Descendants(latest).OfType<TextBlock>(), note => note.Name == "ArchiveNotes" && note.IsVisible);
             Assert.InRange(Math.Abs(detailScroll.VerticalOffset - detailOffset), 0, 1);
         }
         finally { window.Close(); }
@@ -1817,6 +1822,126 @@ public sealed class UiSmokeTests
         finally { host.Close(); }
     }
 
+    private static void AssertWorkTagFlow(TempDatabase context)
+    {
+        var repository = new TagRepository(context.Database);
+        var book = new MediaWork { Title = "带标签的书", Kind = "book" };
+        var secondBook = new MediaWork { Title = "同主题的书", Kind = "book" };
+        var film = new MediaWork { Title = "同主题的影视", Kind = "screen" };
+        foreach (var work in new[] { book, secondBook, film }) context.Works.AddWorkAsync(work).GetAwaiter().GetResult();
+        foreach (var (work, score) in new[] { (book, 2), (secondBook, 4), (film, 3) })
+            context.Experiences.AddExperienceAsync(new MediaExperience
+            {
+                WorkId = work.Id, CompletedOn = new DateOnly(2026, 11, 7),
+                Allure = 2, Immersion = score, Rationality = score, Illumination = score
+            }).GetAwaiter().GetResult();
+        repository.AttachAsync(secondBook.Id, "建筑美学").GetAwaiter().GetResult();
+        var window = new MainWindow(new LibraryApplication(context.Database));
+        void Open(MediaWork work)
+        {
+            window.OpenWorkAsync(work.Id).GetAwaiter().GetResult();
+            window.UpdateLayout();
+        }
+        Button TagButton(FrameworkElement root, string name) =>
+            Assert.Single(Descendants(root).OfType<Button>(), item => item.Tag is WorkTag tag &&
+                tag.Name == name && Equals(item.Content, name));
+        Border CoverGrade(string workId)
+        {
+            var item = Assert.Single(Descendants((FrameworkElement)Find(window, "WorkList")).OfType<ListBoxItem>(),
+                element => element.DataContext is WorkCard work && work.Id == workId);
+            return Assert.Single(Descendants(item).OfType<Border>(), element => element.Name == "CoverTagGrade");
+        }
+        void AddTag(string name, bool fromSuggestion = false)
+        {
+            ClickVisible((Button)Find(window, "AddTagButton"));
+            var input = (TextBox)Find(window, "WorkTagInput");
+            input.Text = name;
+            window.UpdateLayout();
+            var editor = (FrameworkElement)Find(window, "TagEditor");
+            var action = fromSuggestion
+                ? Assert.Single(Descendants(editor).OfType<Button>(), button => Equals(button.Tag, name))
+                : Assert.Single(Descendants(editor).OfType<Button>(), button => Equals(button.Content, "添加"));
+            ClickVisible(action);
+            DrainDispatcher(window.Dispatcher);
+            window.UpdateLayout();
+            Assert.Contains(window.DetailView.Work!.Tags, tag => tag.Name == name);
+        }
+
+        try
+        {
+            window.InitializeLibraryAsync().GetAwaiter().GetResult();
+            window.Show();
+            Open(book);
+            AddTag("建筑美学", fromSuggestion: true);
+            AddTag("会重读");
+            Open(film);
+            AddTag("建筑美学");
+            ClickVisible(TagButton((FrameworkElement)Find(window, "WorkTagList"), "建筑美学"));
+            Assert.Equal("screen", window.LibraryView.Selection.Kind);
+            Assert.Equal(film.Id, Assert.Single(window.LibraryView.VisibleWorks).Id);
+            window.UpdateLayout();
+            string GradeText(Border grade) => Assert.Single(Descendants(grade).OfType<TextBlock>()).Text;
+            Assert.Equal("S", GradeText(CoverGrade(film.Id)));
+
+            Open(book);
+            ClickVisible(TagButton((FrameworkElement)Find(window, "WorkTagList"), "建筑美学"));
+            Assert.Equal("book", window.LibraryView.Selection.Kind);
+            Assert.Equal(2, window.LibraryView.VisibleWorks.Count);
+            window.UpdateLayout();
+            var bookGrade = CoverGrade(book.Id);
+            Assert.True(bookGrade.IsVisible);
+            Assert.Equal("C", GradeText(bookGrade));
+            Assert.Equal("S", GradeText(CoverGrade(secondBook.Id)));
+            Assert.Contains("共 2 部", Assert.IsType<string>(bookGrade.ToolTip));
+            SaveSnapshot(window, "work-tags-with-grades.png");
+            window.LibraryView.SetMonthView(true);
+            window.LibraryView.OpenMonth("2026-11");
+            window.UpdateLayout();
+            Assert.False(CoverGrade(book.Id).IsVisible);
+            window.LibraryView.SetMonthView(false);
+            window.UpdateLayout();
+            var choice = Assert.Single(Descendants((FrameworkElement)Find(window, "BookTagChoices")).OfType<ToggleButton>(),
+                item => item.Tag is WorkTag tag && tag.Name == "会重读");
+            choice.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.Equal(book.Id, Assert.Single(window.LibraryView.VisibleWorks).Id);
+            Assert.True(choice.IsChecked);
+            window.UpdateLayout();
+            Assert.False(CoverGrade(book.Id).IsVisible);
+            SaveSnapshot(window, "work-tags-filter.png");
+            ClickVisible((Button)Find(window, "ClearTagsButton"));
+            Assert.Empty(window.LibraryView.Selection.SelectedTagIds);
+            Assert.Equal(2, window.LibraryView.VisibleWorks.Count(item => item.Id == book.Id || item.Id == secondBook.Id));
+            window.UpdateLayout();
+            Assert.False(CoverGrade(book.Id).IsVisible);
+
+            ClickVisible((Button)window.FindName("SettingsButton"));
+            window.UpdateLayout();
+            var settings = (FrameworkElement)window.FindName("SettingsPage");
+            var organizer = Assert.Single(Descendants(settings).OfType<Expander>(),
+                item => Equals(item.Header, "标签整理"));
+            organizer.IsExpanded = true;
+            window.UpdateLayout();
+            var rename = Assert.Single(Descendants((FrameworkElement)settings.FindName("SettingsBookTags")).OfType<Button>(),
+                item => item.Tag is WorkTag tag && tag.Name == "建筑美学" && Equals(item.Content, "重命名"));
+            ClickVisible(rename);
+            ((TextBox)settings.FindName("TagRenameInput")).Text = "空间美学";
+            window.UpdateLayout();
+            ClickVisible(Assert.Single(Descendants((FrameworkElement)settings.FindName("TagRenameEditor")).OfType<Button>(),
+                item => Equals(item.Content, "保存名称")));
+            DrainDispatcher(window.Dispatcher);
+            Open(book);
+            var remove = Assert.Single(Descendants((FrameworkElement)Find(window, "WorkTagList")).OfType<Button>(),
+                item => item.Tag is WorkTag tag && tag.Name == "空间美学" && Equals(item.Content, "×"));
+            ClickVisible(remove);
+            DrainDispatcher(window.Dispatcher);
+            Assert.DoesNotContain(window.DetailView.Work!.Tags, tag => tag.Name == "空间美学");
+            Open(film);
+            Assert.Equal("建筑美学", Assert.Single(window.DetailView.Work!.Tags).Name);
+            SaveSnapshot(window, "work-tags-detail.png");
+        }
+        finally { window.Close(); }
+    }
+
     private static void AssertLibraryLayout(TempDatabase context, string coverPath)
     {
         var window = new MainWindow(new LibraryApplication(context.Database));
@@ -2142,25 +2267,28 @@ public sealed class UiSmokeTests
             host.UpdateLayout();
             var latest = (ContentControl)Find(window, "LatestCompletedRecord");
             Assert.Equal(experiences[^1].Id, Assert.IsType<ExperienceArchiveCard>(latest.Content).Experience.Id);
-            var latestDisclosure = Assert.Single(Descendants(latest).OfType<Expander>());
-            Assert.False(latestDisclosure.IsExpanded);
+            Assert.Empty(Descendants(latest).OfType<Expander>());
+            Assert.Contains(Descendants(latest).OfType<TextBlock>(), note => note.Name == "ArchiveNotes" && note.IsVisible);
             Assert.Equal(2, history.Items.Count);
             Assert.Equal("全部记录（200）", allHistory.Content);
-            latestDisclosure.IsExpanded = true;
             allHistory.IsChecked = true;
             host.UpdateLayout();
             Assert.Equal(experiences.Length + 1, history.Items.Count);
-            Assert.InRange(Descendants(history).OfType<Expander>().Count(expander => expander.Name == "ArchiveDisclosure"), 1, 30);
             Assert.True(scroll.ScrollableHeight > 0, "Long records should expand into the page's scroll area.");
             scroll.ScrollToTop();
             host.UpdateLayout();
             Assert.Equal(0, scroll.VerticalOffset);
+            history.ScrollIntoView(history.Items[2]);
+            DrainDispatcher(host.Dispatcher);
+            host.UpdateLayout();
+            Assert.InRange(Descendants(history).OfType<Expander>().Count(expander => expander.Name == "ArchiveDisclosure"), 1, 30);
+            var historyOffset = scroll.VerticalOffset;
             var first = Assert.IsType<ListBoxItem>(history.ItemContainerGenerator.ContainerFromIndex(2));
             first.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
             { RoutedEvent = Mouse.MouseWheelEvent });
             DrainDispatcher(host.Dispatcher);
             host.UpdateLayout();
-            Assert.True(scroll.VerticalOffset > 0, "The wheel over a record must scroll the detail page.");
+            Assert.True(scroll.VerticalOffset > historyOffset, "The wheel over a record must scroll the detail page.");
             scroll.ScrollToBottom();
             DrainDispatcher(host.Dispatcher);
             host.UpdateLayout();
@@ -2169,7 +2297,6 @@ public sealed class UiSmokeTests
             var lastDisclosure = Assert.Single(Descendants(last).OfType<Expander>());
             Assert.False(lastDisclosure.IsExpanded);
             lastDisclosure.IsExpanded = true;
-            Assert.False(window.DetailView.CompletedExperiences[0].IsExpanded);
             host.UpdateLayout();
             var edit = Assert.Single(Descendants(last).OfType<Button>());
             edit.BringIntoView();
@@ -2180,6 +2307,9 @@ public sealed class UiSmokeTests
             Assert.True(edit.IsEnabled && edit.Focusable);
             AssertWithin(edit, scroll);
             AssertScrollAccess(scroll);
+            scroll.ScrollToTop();
+            host.UpdateLayout();
+            Assert.Contains(Descendants(latest).OfType<TextBlock>(), note => note.Name == "ArchiveNotes" && note.IsVisible);
             allHistory.IsChecked = false;
             Assert.False(window.DetailView.CompletedExperiences[^1].IsExpanded);
             Assert.Equal(2, history.Items.Count);
@@ -2314,6 +2444,7 @@ public sealed class UiSmokeTests
         }
 
         Grid Scores() => Assert.IsType<Grid>(template.FindName("DimensionScores", presenter));
+        Grid RatingRow() => Assert.IsType<Grid>(template.FindName("ArchiveRatingRow", presenter));
         TextBlock IncompleteMessage() => Assert.IsType<TextBlock>(template.FindName("IncompleteRating", presenter));
         string[] Values() => Descendants(Scores()).OfType<TextBlock>()
             .Select(text => new TextRange(text.ContentStart, text.ContentEnd).Text).ToArray();
@@ -2330,10 +2461,38 @@ public sealed class UiSmokeTests
             Illumination = 4,
             Notes = "一段需要在较窄卡片中换行展示的完成总结，评分与日期也应完整留在卡片内。"
         });
-        Assert.Equal(Visibility.Visible, Scores().Visibility);
+        Assert.Equal(Visibility.Visible, RatingRow().Visibility);
+        var rank = Assert.IsType<TextBlock>(template.FindName("ArchiveRankValue", presenter));
+        Assert.True(rank.TransformToAncestor(presenter).TransformBounds(new Rect(rank.RenderSize)).Right
+            <= Scores().TransformToAncestor(presenter).TransformBounds(new Rect(Scores().RenderSize)).Left);
         Assert.Equal(Visibility.Collapsed, IncompleteMessage().Visibility);
         Assert.Equal(["Allure", "3 / 3", "Immersion", "5 / 5", "Rationality", "4 / 5", "Illumination", "4 / 5"], Values());
         SaveSnapshot(presenter, "experience-ratings.png");
+
+        var latestRecord = new ContentPresenter
+        {
+            ContentTemplate = (DataTemplate)mainWindow.DetailView.Resources["LatestArchiveRecord"],
+            Content = new ExperienceArchiveCard
+            {
+                ArchiveNumber = 1, LatestLabel = "最近读完",
+                Experience = new MediaExperience
+                {
+                    WorkId = "ui-rating", CompletedOn = new DateOnly(2026, 11, 7),
+                    Allure = 2, Immersion = 3, Rationality = 3, Illumination = 4
+                }
+            },
+            Width = 880
+        };
+        var latestSurface = new Border
+        {
+            Background = (Brush)mainWindow.FindResource("SurfaceBrush"),
+            Padding = new Thickness(16),
+            Child = latestRecord
+        };
+        latestSurface.Measure(new Size(latestRecord.Width + 32, double.PositiveInfinity));
+        latestSurface.Arrange(new Rect(latestSurface.DesiredSize));
+        latestSurface.UpdateLayout();
+        SaveSnapshot(latestSurface, "reading-record-latest.png");
 
         presenter.Width = 650;
         presenter.Measure(new Size(presenter.Width, double.PositiveInfinity));
@@ -2350,13 +2509,13 @@ public sealed class UiSmokeTests
         SaveSnapshot(presenter, "experience-ratings-narrow.png");
 
         Display(new MediaExperience { WorkId = "ui-rating", Allure = 3 });
-        Assert.Equal(Visibility.Visible, Scores().Visibility);
+        Assert.Equal(Visibility.Visible, RatingRow().Visibility);
         Assert.Equal(Visibility.Collapsed, IncompleteMessage().Visibility);
         Assert.Equal(["Allure", "3 / 3", "Immersion", "— / 5", "Rationality", "— / 5", "Illumination", "— / 5"], Values());
         SaveSnapshot(presenter, "experience-partial-rating.png");
 
         Display(new MediaExperience { WorkId = "ui-rating" });
-        Assert.Equal(Visibility.Collapsed, Scores().Visibility);
+        Assert.Equal(Visibility.Collapsed, RatingRow().Visibility);
         Assert.Equal(Visibility.Visible, IncompleteMessage().Visibility);
         Assert.Equal("未评分", IncompleteMessage().Text);
 

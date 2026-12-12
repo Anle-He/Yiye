@@ -48,7 +48,7 @@ public sealed class McpProtocolTests
         {
             var list = await session.RequestAsync("tools/list");
             var tools = list.GetProperty("tools").EnumerateArray().ToArray();
-            Assert.Equal(7, tools.Length);
+            Assert.Equal(8, tools.Length);
             Assert.All(tools, tool => Assert.True(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean()));
 
             var match = Assert.Single(McpClientSession.Data(await session.CallAsync("search_works", new { query = "走读者", kind = "book", limit = 1 }))
@@ -138,6 +138,10 @@ public sealed class McpProtocolTests
 
         var thoughts = new ThoughtsRepository(fixture.Database);
         await thoughts.SaveOriginAsync(completedBook.Id, "因为朋友推荐科幻主题");
+        var tags = new TagRepository(fixture.Database);
+        await tags.AttachAsync(completedBook.Id, "硬科幻");
+        await tags.AttachAsync(completedBook.Id, "会重读");
+        await tags.AttachAsync(topFilm.Id, "硬科幻");
         await thoughts.AddNoteAsync(new ThoughtNote
         {
             WorkId = completedBook.Id, Content = "第三章讨论了时间悖论", Location = "第 3 章", LoggedOn = new DateOnly(2026, 1, 20)
@@ -178,6 +182,17 @@ public sealed class McpProtocolTests
             .GetProperty("items").EnumerateArray().ToArray();
         Assert.Single(ratedWorks);
         Assert.Equal(completedBook.Id, ratedWorks[0].GetProperty("id").GetString());
+        Assert.Equal(2, ratedWorks[0].GetProperty("tags").GetArrayLength());
+
+        var taggedBooks = McpClientSession.Data(await session.CallAsync("search_works", new { kind = "book", tag = "#硬科幻" }))
+            .GetProperty("items").EnumerateArray().ToArray();
+        Assert.Single(taggedBooks);
+        Assert.Equal(completedBook.Id, taggedBooks[0].GetProperty("id").GetString());
+
+        var bookTags = McpClientSession.Data(await session.CallAsync("list_tags", new { kind = "book" }))
+            .GetProperty("items").EnumerateArray().ToArray();
+        Assert.Equal(2, bookTags.Length);
+        Assert.Contains(bookTags, item => item.GetProperty("name").GetString() == "硬科幻" && item.GetProperty("workCount").GetInt32() == 1);
 
         var febCompleted = McpClientSession.Data(await session.CallAsync("search_works", new { completedFrom = "2026-02-01", completedTo = "2026-02-28" }))
             .GetProperty("items").EnumerateArray().ToArray();
@@ -237,7 +252,7 @@ public sealed class McpProtocolTests
 
         await using var session = await McpClientSession.StartAsync(fixture.Database.DatabasePath);
         var list = await session.RequestAsync("tools/list");
-        Assert.Equal(7, list.GetProperty("tools").EnumerateArray().Count());
+        Assert.Equal(8, list.GetProperty("tools").EnumerateArray().Count());
 
         var disabledCall = await session.CallAsync("get_library_overview", new { });
         Assert.True(disabledCall.GetProperty("isError").GetBoolean());

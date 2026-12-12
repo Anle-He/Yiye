@@ -5,6 +5,7 @@ namespace Yiye.Presentation;
 public sealed class WorkCard(MediaWork value)
 {
     public MediaWork Value { get; } = value;
+    public WorkTagStanding? TagStanding { get; init; }
     public string Id => Value.Id;
     public string Title => Value.Title;
     public string? Subtitle => Value.Subtitle;
@@ -29,4 +30,7 @@ public sealed class WorkCard(MediaWork value)
         _ => "铜星"
     };
     public string AggregateRatingMarkLabel => $"{AggregateScoreTierLabel}（{AggregateRankLabel}）";
+    public string CoverRatingMarkLabel => TagStanding is { } standing
+        ? $"{AggregateRatingMarkLabel}。{standing.AccessibleLabel}"
+        : AggregateRatingMarkLabel;
 }

@@ -4,7 +4,7 @@ namespace Yiye.Data;
 
 internal sealed class DatabaseMigrator(Database database)
 {
-    internal const int CurrentSchemaVersion = 4;
+    internal const int CurrentSchemaVersion = 5;
     private string DatabasePath => database.DatabasePath;
     private string DataDirectory => database.DataDirectory;
     private string MigrationBackupPath => database.MigrationBackupPath;
@@ -152,6 +152,40 @@ internal sealed class DatabaseMigrator(Database database)
         {
             await MigrateToVersion4Async(connection);
         }
+        if (schemaVersion < 5)
+        {
+            await MigrateToVersion5Async(connection);
+        }
+    }
+
+    private static async Task MigrateToVersion5Async(SqliteConnection connection)
+    {
+        await using var transaction = connection.BeginTransaction();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            CREATE UNIQUE INDEX idx_works_id_kind ON works(id, kind);
+            CREATE TABLE tags (
+                id TEXT PRIMARY KEY NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('book', 'screen')),
+                name TEXT NOT NULL,
+                normalized_name TEXT NOT NULL,
+                UNIQUE (kind, normalized_name),
+                UNIQUE (id, kind)
+            );
+            CREATE TABLE work_tags (
+                work_id TEXT NOT NULL,
+                tag_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                PRIMARY KEY (work_id, tag_id),
+                FOREIGN KEY (work_id, kind) REFERENCES works(id, kind) ON DELETE CASCADE,
+                FOREIGN KEY (tag_id, kind) REFERENCES tags(id, kind) ON DELETE CASCADE
+            );
+            CREATE INDEX idx_work_tags_tag_id ON work_tags(tag_id);
+            PRAGMA user_version = 5;
+            """;
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private static async Task<HashSet<string>> GetColumnNamesAsync(SqliteConnection connection, string tableName)

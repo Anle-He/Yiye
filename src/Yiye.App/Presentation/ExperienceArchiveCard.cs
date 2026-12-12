@@ -27,7 +27,8 @@ public sealed class ExperienceArchiveCard : INotifyPropertyChanged
     public string EndDateLabel => CompletionDate.ToString("yyyy.MM.dd");
     public string Heading => LatestLabel ?? $"第 {ArchiveNumber} 次";
     public string AccessibleHeading => $"{Heading} {EndDateLabel}";
-    public string? RankLabel => Experience.Rank is { } rank ? $"本次评分 {rank:0.0}" : null;
+    public string? RankValueLabel => Experience.Rank?.ToString("0.0");
+    public string? RankLabel => RankValueLabel is { } rank ? $"本次评分 {rank}" : null;
     public bool HasCompleteRating => Experience.HasCompleteRating;
     public bool HasAnyRating => RatedDimensions > 0;
     public string RatingSummary => RankLabel ?? (HasAnyRating ? $"已评 {RatedDimensions}/4 项" : "未评分");

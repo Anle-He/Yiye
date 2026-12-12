@@ -33,6 +33,7 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
         [Description("Include works with a completion on or before this date (YYYY-MM-DD).")] string? completedTo = null,
         [Description("Minimum aggregate rank, from 0 to 3.9.")] double? minRank = null,
         [Description("Sort order: recent (default), rating, or title.")] string? sort = null,
+        [Description("Exact tag name filter (case-insensitive). Omit for all.")] string? tag = null,
         [Description("Number of results, from 1 to 50.")] int limit = 10,
         [Description("Offset from nextOffset, or 0 to start.")] int offset = 0) =>
         ReadPageAsync(limit, offset, async () =>
@@ -46,8 +47,19 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
             var (from, to) = ParseDateRange(completedFrom, completedTo);
 
             var works = await _queries.SearchWorksAsync(
-                query?.Trim(), kind, status, from, to, minRank, sort, limit + 1, offset);
+                query?.Trim(), kind, status, from, to, minRank, sort, limit + 1, offset, tag);
             return ToPage(works, Describe, limit, offset);
+        });
+
+    public Task<Page<McpTagSummary>> ListTagsAsync(
+        [Description("book or screen. Omit for both.")] string? kind = null,
+        [Description("Number of tags, from 1 to 50.")] int limit = 20,
+        [Description("Offset from nextOffset, or 0 to start.")] int offset = 0) =>
+        ReadPageAsync(limit, offset, async () =>
+        {
+            ValidateKind(kind);
+            var tags = await _queries.ListTagsAsync(kind, limit + 1, offset);
+            return ToPage(tags, static tag => tag, limit, offset);
         });
 
     public Task<Page<McpRecordDetail>> SearchRecordsAsync(
@@ -200,7 +212,7 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
 
     private static WorkSummary Describe(McpWorkSummary work) => new(
         work.Id, work.Title, work.Subtitle, work.Author, work.Kind, work.Status,
-        work.CompletedCount, work.AggregateRank, work.LatestActivityOn);
+        work.CompletedCount, work.AggregateRank, work.LatestActivityOn, work.Tags);
 
     private static Page<T> ToPage<TRow, T>(IReadOnlyList<TRow> rows, Func<TRow, T> project, int limit, int offset) =>
         new(rows.Take(limit).Select(project).ToArray(), rows.Count > limit ? offset + limit : null);
@@ -208,7 +220,7 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
 
 internal sealed record Page<T>(T[] Items, int? NextOffset);
 internal sealed record WorkSummary(string Id, string Title, string? Subtitle, string? Author, string Kind, string? Status,
-    int CompletedCount, double? AggregateRank, DateOnly? LatestActivityOn);
+    int CompletedCount, double? AggregateRank, DateOnly? LatestActivityOn, string[] Tags);
 internal sealed record RecordSummary(string Id, DateOnly? StartedOn, DateOnly? CompletedOn, string? Notes, double? Rank,
     int? Allure, int? Immersion, int? Rationality, int? Illumination, int ProgressEntryCount);
 internal sealed record NoteSummary(string Id, DateOnly LoggedOn, string? Location, string Content);

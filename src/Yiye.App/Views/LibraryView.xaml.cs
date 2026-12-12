@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -32,6 +33,8 @@ public partial class LibraryView : UserControl
     private readonly List<BitmapSource> _startupCovers = [];
     private CancellationTokenSource? _startupCoverPreload;
     private bool _startupCoversConsumed;
+    private TagFilterChoice[] _bookTags = [];
+    private TagFilterChoice[] _screenTags = [];
 
     public bool IsMonthView { get; private set; }
     public int PageIndex { get; private set; }
@@ -128,7 +131,7 @@ public partial class LibraryView : UserControl
         Selection.Expand(null);
         PageIndex = 0;
         _monthOverviewPageIndex = 0;
-        RefreshMonths();
+        ApplyFilters();
     }
 
     public void SetFilter(string kind, string query)
@@ -139,16 +142,96 @@ public partial class LibraryView : UserControl
         ApplyFilters();
     }
 
+    public void SetTagCatalog(IReadOnlyList<TagSummary> catalog)
+    {
+        var active = catalog.Where(item => item.WorkCount > 0).Select(item => item.Tag).ToArray();
+        Selection.RetainTags(active.Select(tag => tag.Id));
+        _bookTags = active.Where(tag => tag.Kind == "book").Select(tag => new TagFilterChoice(tag)).ToArray();
+        _screenTags = active.Where(tag => tag.Kind == "screen").Select(tag => new TagFilterChoice(tag)).ToArray();
+        BookTagChoices.ItemsSource = _bookTags;
+        ScreenTagChoices.ItemsSource = _screenTags;
+        RefreshTagFilter();
+    }
+
+    public void OpenTagFilter(WorkTag tag)
+    {
+        Selection.ClearTags();
+        Selection.SetFilter(tag.Kind, string.Empty);
+        Selection.ToggleTag(tag);
+        TagFilterToggle.IsChecked = true;
+        ApplyTagSelection();
+    }
+
+    public void ClearFilters()
+    {
+        Selection.ClearTags();
+        SetFilter("all", string.Empty);
+    }
+
+    private void TagFilterToggle_Click(object sender, RoutedEventArgs e) => RefreshTagFilter();
+
+    private void ToggleTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: WorkTag tag }) return;
+        Selection.ToggleTag(tag);
+        ApplyTagSelection();
+    }
+
+    private void ClearTags_Click(object sender, RoutedEventArgs e)
+    {
+        Selection.ClearTags();
+        ApplyTagSelection();
+    }
+
+    private void ApplyTagSelection()
+    {
+        PageIndex = 0;
+        _monthOverviewPageIndex = 0;
+        ApplyFilters();
+    }
+
+    private void RefreshTagFilter()
+    {
+        var hasBookTags = Selection.Kind != "screen" && _bookTags.Length > 0;
+        var hasScreenTags = Selection.Kind != "book" && _screenTags.Length > 0;
+        var available = hasBookTags || hasScreenTags;
+        BookTagGroup.Visibility = hasBookTags ? Visibility.Visible : Visibility.Collapsed;
+        ScreenTagGroup.Visibility = hasScreenTags ? Visibility.Visible : Visibility.Collapsed;
+        TagFilterToggle.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+        TagFilterBar.Visibility = available && TagFilterToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        var count = Selection.SelectedTagIds.Count;
+        TagFilterToggle.Content = count == 0 ? "标签" : $"标签（{count}）";
+        ClearTagsButton.IsEnabled = count > 0;
+        foreach (var choice in _bookTags.Concat(_screenTags))
+            choice.SetSelected(Selection.SelectedTagIds.Contains(choice.Tag.Id));
+    }
+
+    private sealed class TagFilterChoice(WorkTag tag) : INotifyPropertyChanged
+    {
+        public WorkTag Tag { get; } = tag;
+        public bool IsSelected { get; private set; }
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public void SetSelected(bool selected)
+        {
+            if (IsSelected == selected) return;
+            IsSelected = selected;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
+        }
+    }
+
     private void ApplyFilters()
     {
         _coverMotion.Cancel();
         VisibleWorks.Clear();
-        foreach (var work in Selection.Filter(_works)) VisibleWorks.Add(work);
+        foreach (var work in Selection.Filter(_works, showTagStandings: !IsMonthView)) VisibleWorks.Add(work);
+        RefreshTagFilter();
         RefreshMonths();
         LibraryCountText.Text = VisibleWorks.Count == 0 ? string.Empty : $"{VisibleWorks.Count} 部作品";
         var kind = Selection.Kind;
         EmptyTitle.Text = _works.Count == 0 ? "还没有作品"
-            : kind != "all" && Selection.Query.Length == 0 ? (kind == "book" ? "还没有书籍" : "还没有影视")
+            : kind != "all" && Selection.Query.Length == 0 && Selection.SelectedTagIds.Count == 0
+                ? (kind == "book" ? "还没有书籍" : "还没有影视")
             : "没有找到匹配的作品";
         EmptyAddWorkButton.Visibility = _works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyClearFilterButton.Visibility = _works.Count > 0 && VisibleWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -272,11 +355,11 @@ public partial class LibraryView : UserControl
     public void OpenMonth(string key)
     {
         _coverMotion.Cancel();
+        if (!IsMonthView) SetMonthView(true);
         var first = LibraryMonths.FirstOrDefault(month => month.Key == key)?.Works.FirstOrDefault();
         var image = first is null ? null : CoverMotion.Find(MonthList, first.Id);
         var from = CoverMotion.Bounds(image, MonthTransitionLayer);
         _monthOverviewPageIndex = IsMonthOverview ? PageIndex : 0;
-        IsMonthView = true;
         Selection.Expand(key);
         PageIndex = 0;
         RefreshMonths();

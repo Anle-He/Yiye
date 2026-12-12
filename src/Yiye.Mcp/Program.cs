@@ -27,7 +27,12 @@ await using var server = McpServer.Create(new StreamServerTransport(Console.Open
             McpServerTool.Create(tools.SearchWorksAsync, new()
             {
                 Name = "search_works", ReadOnly = true, UseStructuredContent = true,
-                Description = "Search or filter works by title/subtitle/author, kind, status, completion date range, minimum rating, and sort order. Omit filters to browse recent works."
+                Description = "Search or filter works by title/subtitle/author, kind, status, tag, completion date range, minimum rating, and sort order. Omit filters to browse recent works."
+            }),
+            McpServerTool.Create(tools.ListTagsAsync, new()
+            {
+                Name = "list_tags", ReadOnly = true, UseStructuredContent = true,
+                Description = "List book or screen tags with work counts and average aggregate ranks."
             }),
             McpServerTool.Create(tools.SearchRecordsAsync, new()
             {

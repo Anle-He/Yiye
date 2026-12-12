@@ -22,6 +22,7 @@ public partial class WorkDetailView : UserControl
     private readonly DispatcherTimer _loadingTimer;
     private ExperienceArchiveCard? _expandedRecord;
     private CoverChoice[] _coverChoices = [];
+    private IReadOnlyList<TagSummary> _tagCatalog = [];
 
     public MediaWork? Work { get; private set; }
     public ObservableCollection<ExperienceArchiveCard> CompletedExperiences { get; } = [];
@@ -34,6 +35,9 @@ public partial class WorkDetailView : UserControl
     public event Action<WorkCover>? PrimaryCoverRequested;
     public event Action? BackRequested;
     public event Action? ThoughtsRequested;
+    public event Action<WorkTag>? TagRequested;
+    public event Action<WorkTag>? TagRemovalRequested;
+    public event Action<string>? TagAdditionRequested;
     public FrameworkElement? CoverAnchor => DetailCovers.PrimaryCover;
     public ImageSource? CoverImageSource => DetailCovers.PrimaryImageSource;
     public bool IsCompact { get; private set; }
@@ -80,6 +84,7 @@ public partial class WorkDetailView : UserControl
         ClearCompletionFeedback();
         _loadingTimer.Stop();
         Work = null;
+        CloseTagEditor();
         LatestCompletedRecord.Content = LatestPendingRecord.Content = null;
         _olderPendingRecords.Collection = _olderRecords.Collection = null;
         CompletedExperiences.Clear();
@@ -88,11 +93,12 @@ public partial class WorkDetailView : UserControl
         DetailEmpty.Visibility = Visibility.Collapsed;
         _loadingTimer.Start();
     }
-    public void Render(WorkDetail detail)
+    public void Render(WorkDetail detail, IReadOnlyList<TagSummary>? tagCatalog = null)
     {
         if (_renderedWorkId != detail.Work.Id) ResetDisclosures();
         _renderedWorkId = detail.Work.Id;
         RenderCovers(detail.Work, detail.Covers);
+        RenderTags(detail.Work, tagCatalog ?? []);
         var work = new WorkCard(detail.Work);
         var allExperiences = detail.Experiences;
         DetailKickerText.Visibility = work.Kind == "screen" ? Visibility.Visible : Visibility.Collapsed;
@@ -138,7 +144,7 @@ public partial class WorkDetailView : UserControl
                 Experience = completed[index],
                 ArchiveNumber = completed.Count - index,
                 LatestLabel = index == 0 ? (work.Kind == "book" ? "最近读完" : "最近看完") : null,
-                IsExpanded = completed[index].Id == expandedRecordId
+                IsExpanded = index > 0 && completed[index].Id == expandedRecordId
             };
             if (card.IsExpanded) _expandedRecord = card;
             CompletedExperiences.Add(card);
@@ -173,6 +179,74 @@ public partial class WorkDetailView : UserControl
 
         ChangeCoverToggle.Visibility = covers.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (covers.Count < 2) ChangeCoverToggle.IsChecked = false;
+    }
+
+    public void RenderTags(MediaWork work, IReadOnlyList<TagSummary> catalog)
+    {
+        Work = work;
+        _tagCatalog = catalog;
+        WorkTagList.ItemsSource = work.Tags;
+        RefreshTagSuggestions();
+    }
+
+    internal void CloseTagEditor()
+    {
+        TagEditor.Visibility = Visibility.Collapsed;
+        WorkTagInput.Clear();
+    }
+
+    private void AddTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (TagEditor.Visibility == Visibility.Visible)
+        {
+            CloseTagEditor();
+            return;
+        }
+        TagEditor.Visibility = Visibility.Visible;
+        RefreshTagSuggestions();
+        WorkTagInput.Focus();
+    }
+
+    private void TagEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            CloseTagEditor();
+            AddTagButton.Focus();
+        }
+        else if (e.Key == Key.Enter && WorkTagInput.IsKeyboardFocusWithin) SubmitTag(WorkTagInput.Text);
+        else return;
+        e.Handled = true;
+    }
+
+    private void TagInput_TextChanged(object sender, TextChangedEventArgs e) => RefreshTagSuggestions();
+
+    private void RefreshTagSuggestions()
+    {
+        if (Work is not { } work || TagEditor.Visibility != Visibility.Visible) return;
+        var query = WorkTagInput.Text.Trim().TrimStart('#', '＃').Trim();
+        TagSuggestions.ItemsSource = _tagCatalog.Select(item => item.Tag)
+            .Where(tag => tag.Kind == work.Kind && !work.Tags.Any(existing => existing.Id == tag.Id) &&
+                tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+            .Take(8).ToArray();
+    }
+
+    private void SubmitTag_Click(object sender, RoutedEventArgs e) =>
+        SubmitTag((sender as Button)?.Tag as string ?? WorkTagInput.Text);
+
+    private void SubmitTag(string name)
+    {
+        if (!string.IsNullOrWhiteSpace(name)) TagAdditionRequested?.Invoke(name);
+    }
+
+    private void OpenTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: WorkTag tag }) TagRequested?.Invoke(tag);
+    }
+
+    private void RemoveTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: WorkTag tag }) TagRemovalRequested?.Invoke(tag);
     }
     private void CoverChoice_Click(object sender, RoutedEventArgs e)
     {
@@ -230,7 +304,7 @@ public partial class WorkDetailView : UserControl
     private void AllHistory_Checked(object sender, RoutedEventArgs e) => ShowOlderRecords();
     private void AllHistory_Unchecked(object sender, RoutedEventArgs e)
     {
-        if (_expandedRecord is { } record && !ReferenceEquals(record, LatestCompletedRecord.Content))
+        if (_expandedRecord is { } record)
         {
             _expandedRecord = null;
             record.IsExpanded = false;

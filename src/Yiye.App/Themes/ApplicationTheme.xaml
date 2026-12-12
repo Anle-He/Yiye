@@ -34,6 +34,22 @@
                 <GradientStop Color="#D5D6B9" Offset="0.085" />
                 <GradientStop Color="#C7CAAA" Offset="1" />
             </LinearGradientBrush>
+            <LinearGradientBrush x:Key="TagRibbonSBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#C4912B" Offset="0" />
+                <GradientStop Color="#9E6F18" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="TagRibbonABrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#B3563D" Offset="0" />
+                <GradientStop Color="#8E3D28" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="TagRibbonBBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#8A745E" Offset="0" />
+                <GradientStop Color="#6F5B48" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="TagRibbonCBrush" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#BDB4A8" Offset="0" />
+                <GradientStop Color="#A3998D" Offset="1" />
+            </LinearGradientBrush>
             <FontFamily x:Key="YiyeSerifFont">Source Han Serif SC, Noto Serif SC, Songti SC, STSong, SimSun</FontFamily>
             <FontFamily x:Key="ExperienceDimensionFont">Monotype Corsiva, Gabriola, Palatino Linotype</FontFamily>
 
@@ -171,6 +187,38 @@
                 <Setter Property="md:TextFieldAssist.TextFieldCornerRadius" Value="6" />
             </Style>
 
+            <Style x:Key="TagPaperChip" TargetType="ButtonBase">
+                <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
+                <Setter Property="Background" Value="#F4EDE3" />
+                <Setter Property="BorderBrush" Value="#DDD0C0" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="8,3" />
+                <Setter Property="MinHeight" Value="24" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ButtonBase">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentLineBrush}" />
+                    </Trigger>
+                    <Trigger Property="Selector.IsSelected" Value="True">
+                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                        <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource AccentLineBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+                </Style.Triggers>
+            </Style>
+
             <Style x:Key="FilterButton" TargetType="Button" BasedOn="{StaticResource TextButton}">
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -276,9 +324,31 @@
                                         RenderOptions.BitmapScalingMode="HighQuality">
                         <controls:FoilCover.Effect><DropShadowEffect Color="#45372D" BlurRadius="5" ShadowDepth="1" Opacity="0.20" /></controls:FoilCover.Effect>
                     </controls:FoilCover>
+                    <Border x:Name="CoverTagGrade" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Margin="6,0,0,0" Width="19" Height="24"
+                            ToolTip="{Binding TagStanding.AccessibleLabel}"
+                            AutomationProperties.Name="{Binding TagStanding.AccessibleLabel}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding TagStanding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Border.Effect>
+                            <DropShadowEffect Color="#2B2723" BlurRadius="4" ShadowDepth="1.5" Direction="270" Opacity="0.26" />
+                        </Border.Effect>
+                        <Grid>
+                            <Path x:Name="CoverTagRibbonPath" Data="M 0,0 H 19 V 24 L 9.5,19 L 0,24 Z"
+                                  Fill="{StaticResource TagRibbonSBrush}" />
+                            <TextBlock Text="{Binding TagStanding.Grade}" FontFamily="Georgia" FontSize="11.5" FontWeight="Bold"
+                                       Foreground="#FFFBF2" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,3,0,0" />
+                        </Grid>
+                    </Border>
                     <Border x:Name="CoverRatingBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Margin="0,0,5,5" Padding="6,2" CornerRadius="3" Background="#F2FFFFFF"
-                            BorderBrush="#60FFFFFF" BorderThickness="1" ToolTip="{Binding AggregateRatingMarkLabel}">
+                            BorderBrush="#60FFFFFF" BorderThickness="1" ToolTip="{Binding CoverRatingMarkLabel}"
+                            AutomationProperties.Name="{Binding CoverRatingMarkLabel}">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Style.Triggers>
@@ -316,6 +386,9 @@
                     <Setter TargetName="ShelfFallbackIcon" Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
                     <Setter TargetName="ShelfFallbackIcon" Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
                 </DataTrigger>
+                <DataTrigger Binding="{Binding TagStanding.Grade}" Value="A"><Setter TargetName="CoverTagRibbonPath" Property="Fill" Value="{StaticResource TagRibbonABrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding TagStanding.Grade}" Value="B"><Setter TargetName="CoverTagRibbonPath" Property="Fill" Value="{StaticResource TagRibbonBBrush}" /></DataTrigger>
+                <DataTrigger Binding="{Binding TagStanding.Grade}" Value="C"><Setter TargetName="CoverTagRibbonPath" Property="Fill" Value="{StaticResource TagRibbonCBrush}" /></DataTrigger>
                 <DataTrigger Binding="{Binding AggregateScoreTier}" Value="gold"><Setter TargetName="CoverRatingStar" Property="Foreground" Value="#B88520" /></DataTrigger>
                 <DataTrigger Binding="{Binding AggregateScoreTier}" Value="silver"><Setter TargetName="CoverRatingStar" Property="Foreground" Value="#78848C" /></DataTrigger>
             </DataTemplate.Triggers>
