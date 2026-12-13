@@ -1,49 +1,28 @@
-# Yiye working agreement
+# Working on Yiye
 
-## Current product mode
+Yiye is a personal, local-first Windows journal for books, films, and series. Prioritize local use and updates. Keep accounts, cloud sync, telemetry, social features, recommendations, and online dependencies out unless explicitly requested.
 
-- Yiye is currently a personal, local-first Windows application under active iteration.
-- Optimize the local development and update loop before adding public distribution infrastructure.
-- Do not push, open or merge pull requests, create tags, or publish GitHub releases unless the user explicitly asks in the current conversation.
-- Keep accounts, cloud sync, telemetry, social features, recommendations, and online dependencies outside the product unless explicitly requested.
+## Scope
 
-## Workspace and installed application
+- Set the working directory explicitly to the active checkout root. Check `git status` before and after editing. Preserve unrelated changes and keep machine-specific paths out of tracked files.
+- Limit edits to the task. Push, open or merge pull requests, create tags, or publish releases only when the user explicitly requests that action in the current conversation.
 
-- Treat the repository root as the source workspace.
-- Set the working directory explicitly to the active Yiye checkout for local commands. If the desktop inspection tool cannot start from the configured workspace, run the WPF smoke test from the active checkout and report desktop verification separately.
-- Resolve the installed application directory from the current environment or user instruction.
-- Keep machine-specific absolute paths out of tracked files; use repository-relative paths, environment variables, or local-only notes.
-- Treat source, installed program files, and user data as three separate concerns.
-- Before replacing installed program files, confirm that all running instances of the application are closed.
+## Protect the library
 
-## User data
+- Resolve `records.db` and `covers/` through [DataPaths](src/Yiye.Core/Data/DataPaths.cs). Account for environment overrides and legacy libraries. Keep live data out of the checkout, build output, and installation.
+- Use temporary libraries for tests. Before an [isolated run](README.md#试用源码版) with `YIYE_DATA_DIR`, confirm the desktop app is closed. A second launch activates the running instance.
+- Back up affected data before migrations or destructive operations. Verify migrations on a copy of the existing library, including covers.
 
-- The default data root is `%LOCALAPPDATA%\Yiye`. Resolve the active library through the application's data-path configuration.
-- The SQLite library is `records.db`. Covers live below the resolved data root.
-- Builds, installer runs, and local updates must preserve that directory.
-- Never move the live database or covers into the repository, publish output, or installation directory.
-- Back up data before any schema migration or destructive data operation, and verify the migration against existing local data.
+## Verification
 
-## Local build and deployment
+- Run `dotnet test .\Yiye.slnx -c Release --filter "Category!=Manual&Category!=LocalData"`.
+- For UI changes, also run the [WPF smoke test](docs/ARCHITECTURE.md#验证). It covers layout, navigation, and detail-page rating typography.
+- Report smoke tests and desktop inspection separately. State what ran and the exact error or limitation for any blocked check.
 
-- Use a framework-dependent, multi-file `win-x64` publish for the current local installation.
-- Keep `PublishSingleFile=false` and `SelfContained=false` in the local installer build. This machine already has the required .NET 10 Desktop Runtime.
-- The Inno Setup `[Files]` entry must include the complete publish directory, including subdirectories.
-- Build with `scripts\build-installer.ps1`; publish output belongs in `artifacts\win-x64`.
-- For a local update, copy the complete publish output to the configured installation directory, not only `Yiye.App.exe`.
-- Do not judge completion from a successful compile alone. Launch the exact installed executable and verify that it stays running with Windows Smart App Control enabled.
-- After launch verification, check the Code Integrity operational log for a new Yiye block when startup behavior is ambiguous.
-- Public distribution is a separate milestone. Revisit trusted code signing, packaging, runtime inclusion, and update delivery before the next public release.
+## Local updates
 
-## Verification baseline
+1. Follow the [build steps](docs/RELEASE.md#本地构建). Use `scripts\build-installer.ps1` for `win-x64` with `SelfContained=false` and `PublishSingleFile=false`. Check that the target has the .NET 10 Desktop Runtime.
+2. Resolve the install directory from the environment or user instructions. Confirm all desktop instances are closed before updating. Inno Setup must deploy the full `artifacts\win-x64` tree, including desktop binaries, manifests, dependencies, and [versioned MCP files](docs/ARCHITECTURE.md#mcp-启动).
+3. Compare installed files with the publish output. Launch the installed `Yiye.App.exe` and verify it stays responsive and shows the existing library on the dashboard. Leave Smart App Control unchanged and report its observed state. If startup is unclear, check the Code Integrity log for new Yiye blocks.
 
-- Run `dotnet test .\Yiye.slnx -c Release --filter "Category!=Manual&Category!=LocalData"` for focused automated coverage.
-- Verify the generated publish directory contains `Yiye.App.exe`, `Yiye.App.dll`, its dependency manifest, runtime configuration, and required application dependencies.
-- Verify the installed application opens the current dashboard and reads the existing local library.
-- Report only checks that actually ran, including exact failures or environmental blocks.
-
-## Editing discipline
-
-- Preserve unrelated local changes and inspect `git status` before and after edits.
-- Prefer narrow changes tied to the requested behavior.
-- Keep the application centered on works, reading/viewing sessions, progress notes, completion records, covers, and local reflection.
+Revisit signing, packaging, runtime inclusion, and update delivery before a public release.
