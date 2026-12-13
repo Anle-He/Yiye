@@ -4,14 +4,15 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
-using Yiye.Operations;
-using Yiye.Models;
-using Yiye.Presentation;
-using System.Windows.Media;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using Yiye.Models;
+using Yiye.Operations;
+using Yiye.Presentation;
+
 namespace Yiye.Views;
 
 public partial class WorkDetailView : UserControl
@@ -266,14 +267,14 @@ public partial class WorkDetailView : UserControl
     private void Thoughts_Click(object sender, RoutedEventArgs e) => ThoughtsRequested?.Invoke();
     private void Detail_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        IsCompact = e.NewSize.Width < 900;
+        IsCompact = PageLayout.IsCompact(e.NewSize);
         var compact = IsCompact;
         DetailBody.Padding = compact ? new Thickness(16) : new Thickness(22, 20, 22, 20);
         CoverViewport.Width = compact ? 92 : 120;
         CoverViewport.Height = compact ? 128 : 165;
         DetailTitleText.FontSize = compact ? 28 : 30;
-        DetailTitleText.LineHeight = compact ? 30 : 32;
-        DetailBody.Margin = compact ? new Thickness(20, 10, 20, 8) : new Thickness(24, 16, 24, 16);
+        DetailTitleText.LineHeight = compact ? 32 : 34;
+        DetailBody.Margin = compact ? new Thickness(20, 10, 20, 8) : new Thickness(24, 10, 24, 16);
     }
     private void ResetDisclosures()
     {

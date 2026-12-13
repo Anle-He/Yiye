@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -8,6 +7,7 @@ using System.Windows.Media.Animation;
 using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
+
 namespace Yiye.Views;
 
 public partial class DashboardView : UserControl
@@ -22,48 +22,42 @@ public partial class DashboardView : UserControl
     private FrameworkElement? ActiveAuthor => _preferKeyboardAuthor
         ? _focusedAuthor ?? _hoveredAuthor
         : _hoveredAuthor ?? _focusedAuthor;
-    public ObservableCollection<ShowcaseCard> DashboardTopBooks { get; } = [];
-    public ObservableCollection<ShowcaseCard> DashboardTopScreens { get; } = [];
-    public ObservableCollection<ShowcaseCard> DashboardRecentWorks { get; } = [];
-    public ObservableCollection<AuthorCard> DashboardTopAuthors { get; } = [];
+    public DashboardOverview Overview { get; private set; } = new(0, 0);
+
     public event Action<string>? WorkRequested;
     public event Action<string>? AuthorRequested;
     public event Action? AddWorkRequested;
-    public DashboardView() { InitializeComponent(); DataContext = this; }
+
+    public DashboardView()
+    {
+        InitializeComponent();
+        DataContext = Overview;
+    }
+
     public void Render(IReadOnlyList<MediaWork> works, DashboardShowcase showcase)
     {
-        DashboardHero.Visibility = works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var overview = DashboardOverview.FromCompletedWorks(showcase.CompletedWorks);
-        DashboardCollectionHeader.Visibility = overview.CompletedWorkCount > 0 ? Visibility.Visible : Visibility.Collapsed;
-        DashboardBookCountText.Text = overview.BookCount.ToString();
-        DashboardScreenCountText.Text = overview.ScreenCount.ToString();
-        var ratio = $"书籍 {overview.BookShare:P0}  影视 {overview.ScreenShare:P0}";
-        DashboardCollectionHeader.ToolTip = ratio;
-        AutomationProperties.SetName(DashboardCollectionHeader, $"读过 {overview.BookCount} 本书，看过 {overview.ScreenCount} 部影视");
-        AutomationProperties.SetHelpText(DashboardCollectionHeader, ratio);
-        static IEnumerable<DashboardShowcaseItem> Ranked(IEnumerable<DashboardShowcaseItem> items) => items.Where(item => item.AggregateRank is not null)
-            .OrderByDescending(item => item.AggregateRank).ThenByDescending(item => item.RatingCount).ThenByDescending(item => item.LatestCompletedOn).Take(3);
-        DashboardTopBooks.Clear();
-        foreach (var item in Ranked(showcase.CompletedWorks.Where(item => item.Kind == "book"))) DashboardTopBooks.Add(new(item, DashboardTopBooks.Count + 1));
-        DashboardTopScreens.Clear();
-        foreach (var item in Ranked(showcase.CompletedWorks.Where(item => item.Kind == "screen"))) DashboardTopScreens.Add(new(item, DashboardTopScreens.Count + 1));
-        DashboardRecentWorks.Clear();
+        _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
         _recentCoverAccents.Clear();
+        Overview = DashboardOverview.FromCompletedWorks(showcase.CompletedWorks, showcase.TopAuthors);
+        DataContext = Overview;
         UpdateCountRules();
-        var recent = showcase.CompletedWorks.Where(item => item.CompletionCount > 0)
-            .OrderByDescending(item => item.LatestCompletedOn).DistinctBy(item => item.WorkId).Take(6).ToArray();
-        for (var index = 0; index < recent.Length; index++)
-            DashboardRecentWorks.Add(new(recent[index], index + 1, isLast: index == recent.Length - 1));
-        var hasRecentWorks = DashboardRecentWorks.Count > 0;
+        UpdateAuthorScore();
+
+        DashboardHero.Visibility = works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardCollectionHeader.Visibility = Overview.CompletedWorkCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardBookCountText.Text = Overview.BookCount.ToString();
+        DashboardScreenCountText.Text = Overview.ScreenCount.ToString();
+        var ratio = $"书籍 {Overview.BookShare:P0}  影视 {Overview.ScreenShare:P0}";
+        DashboardCollectionHeader.ToolTip = ratio;
+        AutomationProperties.SetName(DashboardCollectionHeader, $"读过 {Overview.BookCount} 本书，看过 {Overview.ScreenCount} 部影视");
+        AutomationProperties.SetHelpText(DashboardCollectionHeader, ratio);
+
+        var hasRecentWorks = Overview.RecentWorks.Count > 0;
         RecentWorkPicker.Visibility = hasRecentWorks ? Visibility.Visible : Visibility.Collapsed;
         DashboardRecentEmptyState.Visibility = hasRecentWorks ? Visibility.Collapsed : Visibility.Visible;
-        _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
-        UpdateAuthorScore();
-        DashboardTopAuthors.Clear();
-        foreach (var item in AuthorCard.CreateShelf(showcase.TopAuthors)) DashboardTopAuthors.Add(item);
-        DashboardBookRanking.Visibility = DashboardTopBooks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        DashboardScreenRanking.Visibility = DashboardTopScreens.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        DashboardAuthorRanking.Visibility = DashboardTopAuthors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardBookRanking.Visibility = Overview.TopBooks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardScreenRanking.Visibility = Overview.TopScreens.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardAuthorRanking.Visibility = Overview.TopAuthors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateRankingColumns();
         DashboardShowcasePanel.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -71,7 +65,7 @@ public partial class DashboardView : UserControl
     private void RecentCover_SourceChanged(object? sender, EventArgs e)
     {
         if (sender is not FoilCover { DataContext: ShowcaseCard card } cover ||
-            !DashboardRecentWorks.Contains(card)) return;
+            !Overview.RecentWorks.Contains(card)) return;
 
         if (CoverAccent.FromImage(cover.Source) is { } accent)
             _recentCoverAccents[card] = accent;
@@ -88,7 +82,7 @@ public partial class DashboardView : UserControl
 
     private Brush? FindAccent(string kind)
     {
-        foreach (var work in DashboardRecentWorks)
+        foreach (var work in Overview.RecentWorks)
         {
             if (work.Kind == kind && _recentCoverAccents.TryGetValue(work, out var accent))
                 return accent;
@@ -228,13 +222,10 @@ public partial class DashboardView : UserControl
         var id = ((sender as FrameworkElement)?.Tag as ShowcaseCard)?.WorkId;
         if (id is not null) WorkRequested?.Invoke(id);
     }
+
     private void Dashboard_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        UpdateDensity();
-    }
-    private void UpdateDensity()
-    {
-        var compact = ActualHeight is > 0 and < 600 || ActualWidth is > 0 and < 996;
+        var compact = PageLayout.IsCompact(e.NewSize);
         Tag = compact ? "Compact" : "Regular";
         DashboardContent.Margin = compact ? new Thickness(28, 8, 28, 12) : new Thickness(28, 14, 28, 20);
         BookHeading.Margin = ScreenHeading.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 9);

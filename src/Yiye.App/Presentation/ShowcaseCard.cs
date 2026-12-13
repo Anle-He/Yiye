@@ -10,21 +10,7 @@ public sealed class ShowcaseCard(DashboardShowcaseItem value, int position = 0, 
     public bool IsLast => isLast;
     public string WorkId => value.WorkId;
     public string Title => value.Title;
-    public string CoverTitle
-    {
-        get
-        {
-            var title = value.Title;
-            var elements = StringInfo.ParseCombiningCharacters(title);
-            if (elements.Length < 2) return title;
-
-            // Leave at least two characters together at the end of a wrapped cover title.
-            var last = elements[^1];
-            return char.IsWhiteSpace(title, last) || char.IsWhiteSpace(title, elements[^2])
-                ? title
-                : title.Insert(last, "\u2060");
-        }
-    }
+    public string CoverTitle => CoverText.KeepLastPair(Title);
     public string? Author => value.Author;
     public string Kind => value.Kind;
     public string? PrimaryCoverPath => value.PrimaryCoverPath;

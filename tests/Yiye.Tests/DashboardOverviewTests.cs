@@ -32,4 +32,27 @@ public sealed class DashboardOverviewTests
         Assert.Equal(0, overview.ScreenShare);
     }
 
+    [Fact]
+    public void DashboardKeepsUnratedWorksOnTimelineAndRanksEachKindSeparately()
+    {
+        var items = Enumerable.Range(1, 7).Select(index => new DashboardShowcaseItem
+        {
+            WorkId = index.ToString(), Kind = index == 4 ? "screen" : "book",
+            LatestCompletedOn = new DateOnly(2026, 2, index), CompletionCount = 1,
+            AggregateRank = index == 7 ? null : index == 1 ? 4.5 : 3.5,
+            RatingCount = index == 2 ? 2 : 1
+        }).ToList();
+        items.Add(items[0]);
+        items.Add(new DashboardShowcaseItem { WorkId = "unfinished", AggregateRank = 5 });
+
+        var overview = DashboardOverview.FromCompletedWorks(items);
+
+        Assert.Equal(7, overview.CompletedWorkCount);
+        Assert.Equal(["7", "6", "5", "4", "3", "2"], overview.RecentWorks.Select(work => work.WorkId));
+        Assert.True(overview.RecentWorks.First().IsLead);
+        Assert.True(overview.RecentWorks.Last().IsLast);
+        Assert.Single(overview.RecentWorks, work => work.IsLast);
+        Assert.Equal(["1", "2", "6"], overview.TopBooks.Select(work => work.WorkId));
+        Assert.Equal("4", Assert.Single(overview.TopScreens).WorkId);
+    }
 }

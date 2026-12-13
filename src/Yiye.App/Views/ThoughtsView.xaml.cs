@@ -10,6 +10,7 @@ public partial class ThoughtsView : UserControl
 {
     private IReadOnlyList<MediaWork> _works = [];
     private IReadOnlyList<ThoughtSummary> _summaries = [];
+    private bool _pickerNeedsRefresh;
 
     public event Action<string>? WorkRequested;
     public double ScrollOffset => ThoughtsScroll.VerticalOffset;
@@ -26,16 +27,24 @@ public partial class ThoughtsView : UserControl
         return true;
     }
 
-    public void SetWorks(IEnumerable<MediaWork> works)
+    public void SetWorks(IReadOnlyList<MediaWork> works)
     {
-        var selectedId = (WorkPicker.SelectedItem as MediaWork)?.Id;
-        _works = works.OrderBy(work => work.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
-        WorkPicker.ItemsSource = _works;
-        WorkPicker.SelectedItem = _works.FirstOrDefault(work => work.Id == selectedId);
+        _works = works;
+        _pickerNeedsRefresh = true;
         if (_works.Count == 0) WorkPickerPanel.Visibility = Visibility.Collapsed;
+        if (WorkPickerPanel.Visibility == Visibility.Visible) RefreshPicker();
         ChooseWorkButton.Visibility = _works.Count > 0 && WorkPickerPanel.Visibility != Visibility.Visible
             ? Visibility.Visible : Visibility.Collapsed;
-        ApplyFilter();
+    }
+
+    // The title-sorted picker is optional. Defer sorting until the user opens it.
+    private void RefreshPicker()
+    {
+        if (!_pickerNeedsRefresh) return;
+        var selectedId = (WorkPicker.SelectedItem as MediaWork)?.Id;
+        WorkPicker.ItemsSource = _works.OrderBy(work => work.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        WorkPicker.SelectedItem = selectedId is null ? null : _works.FirstOrDefault(work => work.Id == selectedId);
+        _pickerNeedsRefresh = false;
     }
 
     public void Render(IEnumerable<ThoughtSummary> summaries)
@@ -86,6 +95,7 @@ public partial class ThoughtsView : UserControl
 
     private void ChooseWork_Click(object sender, RoutedEventArgs e)
     {
+        RefreshPicker();
         WorkPickerPanel.Visibility = Visibility.Visible;
         ChooseWorkButton.Visibility = Visibility.Collapsed;
         ThoughtsScroll.ScrollToTop();

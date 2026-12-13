@@ -8,6 +8,7 @@ public sealed class WorkCard(MediaWork value)
     public WorkTagStanding? TagStanding { get; init; }
     public string Id => Value.Id;
     public string Title => Value.Title;
+    public string CoverTitle => CoverText.KeepLastPair(Title);
     public string? Subtitle => Value.Subtitle;
     public string? Author => Value.Author;
     public string Kind => Value.Kind;

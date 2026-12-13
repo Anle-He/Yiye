@@ -4,34 +4,33 @@
              xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
              xmlns:behaviors="clr-namespace:Yiye.Behaviors"
              Foreground="{StaticResource TextBrush}">
-    <UserControl.Resources>
-        <Style x:Key="ThoughtCardButton" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
-            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Padding" Value="22" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="CardSurface" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
-                                BorderBrush="Transparent" BorderThickness="1" CornerRadius="16">
-                            <ContentPresenter HorizontalAlignment="Stretch" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="CardSurface" Property="Background" Value="{StaticResource SurfaceHoverBrush}" /></Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="CardSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
-                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="CardSurface" Property="Opacity" Value="0.8" /></Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-    </UserControl.Resources>
     <Grid Background="{StaticResource PageBrush}" Margin="28,16,28,24">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Button x:Name="ChooseWorkButton" Content="选择作品" Style="{StaticResource PrimaryButton}"
-                Click="ChooseWork_Click" HorizontalAlignment="Right" Margin="0,0,0,18" Visibility="Collapsed" />
+        <Grid MaxWidth="1040" Margin="0,0,8,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="思绪" Style="{StaticResource PageTitle}" VerticalAlignment="Center" />
+                <TextBlock x:Name="CountText" Style="{StaticResource MetaText}" Margin="15,5,0,0" />
+            </StackPanel>
+            <Border x:Name="SearchPanel" Grid.Column="1" Style="{StaticResource SearchSurface}" Width="310" HorizontalAlignment="Left" Margin="24,0,0,0">
+                <DockPanel>
+                    <md:PackIcon DockPanel.Dock="Left" Kind="Magnify" Width="18" Height="18" Margin="10,0,8,0"
+                                 Foreground="{StaticResource MutedStrongBrush}" VerticalAlignment="Center" />
+                    <Button x:Name="SearchClearButton" DockPanel.Dock="Right" Style="{StaticResource QuietIconButton}" Width="28" Height="28"
+                            Margin="0,0,4,0" Visibility="Collapsed" Click="SearchClear_Click"
+                            ToolTip="清空搜索（Esc）" AutomationProperties.Name="清空搜索">
+                        <md:PackIcon Kind="Close" Width="16" Height="16" />
+                    </Button>
+                    <TextBox x:Name="SearchBox" Style="{StaticResource SearchInput}" md:HintAssist.Hint="搜索思绪（Ctrl+F）"
+                             TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
+                             AutomationProperties.Name="搜索思绪中的作品、作者或正文" />
+                </DockPanel>
+            </Border>
+            <Button x:Name="ChooseWorkButton" Grid.Column="2" Content="选择作品" Style="{StaticResource SecondaryButton}"
+                    Click="ChooseWork_Click" Margin="12,0,0,0" Height="36" Visibility="Collapsed" />
+        </Grid>
         <ScrollViewer x:Name="ThoughtsScroll" Grid.Row="1" behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel MaxWidth="1040" Margin="0,0,8,0" HorizontalAlignment="Stretch">
                 <Border x:Name="WorkPickerPanel" Style="{StaticResource ReadingPanel}" Margin="0,0,0,18" Visibility="Collapsed">
@@ -60,20 +59,6 @@
                                 Margin="8,0,0,0" Click="ClosePicker_Click" />
                     </Grid>
                 </Border>
-                <Grid x:Name="SearchPanel" Margin="0,0,0,16">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                    <Grid>
-                        <TextBox x:Name="SearchBox" md:HintAssist.Hint="搜索思绪（Ctrl+F）" TextChanged="SearchBox_TextChanged"
-                                 KeyDown="SearchBox_KeyDown" Padding="12,9,36,9"
-                                 AutomationProperties.Name="搜索思绪中的作品、作者或正文" />
-                        <Button x:Name="SearchClearButton" Style="{StaticResource QuietIconButton}" Width="28" Height="28"
-                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0"
-                                Visibility="Collapsed" Click="SearchClear_Click" ToolTip="清空搜索（Esc）" AutomationProperties.Name="清空搜索">
-                            <md:PackIcon Kind="Close" Width="16" Height="16" />
-                        </Button>
-                    </Grid>
-                    <TextBlock x:Name="CountText" Grid.Column="1" Margin="18,0,0,0" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-                </Grid>
                 <Border x:Name="EmptyState" Style="{StaticResource ReadingPanel}" Padding="32,44" Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Control Template="{StaticResource YiyeEmptyThoughtsIllustration}" Style="{StaticResource YiyeDecorativeGlyph}" Width="100" Height="72" HorizontalAlignment="Center" Foreground="{StaticResource AccentStrongBrush}" Margin="0,0,0,12" />
@@ -83,7 +68,7 @@
                 <ItemsControl x:Name="ThoughtList">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Tag="{Binding Id}" Click="OpenThought_Click" Style="{StaticResource ThoughtCardButton}"
+                            <Button Tag="{Binding Id}" Click="OpenThought_Click" Style="{StaticResource PaperCardButton}"
                                     Margin="0,0,0,12" AutomationProperties.Name="{Binding OpenLabel}">
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="58" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -103,9 +88,9 @@
                                         <Image Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=200}" Stretch="Uniform" />
                                     </Grid>
                                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
-                                        <TextBlock Text="{Binding Title}" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding AuthorLabel}" Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding PreviewLabel}" FontSize="12" Foreground="{StaticResource AccentBrush}" Margin="0,18,0,5" />
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" FontSize="20" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding AuthorLabel}" Style="{StaticResource MetaText}" Margin="0,5,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding PreviewLabel}" FontSize="13" Foreground="{StaticResource AccentBrush}" Margin="0,14,0,4" />
                                         <TextBlock Text="{Binding Preview}" FontSize="15" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                                    LineHeight="26" LineStackingStrategy="BlockLineHeight" MaxHeight="78" />
                                         <WrapPanel Margin="0,16,0,0">

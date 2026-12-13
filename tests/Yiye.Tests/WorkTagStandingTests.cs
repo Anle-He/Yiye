@@ -86,6 +86,24 @@ public sealed class WorkTagStandingTests
         Assert.Null(Assert.Single(selection.Filter(library)).TagStanding);
     }
 
+    [Theory]
+    [InlineData("#")]
+    [InlineData("＃")]
+    public void TagOnlySearchExcludesTitlesAndKeepsTheCurrentKind(string prefix)
+    {
+        var titled = new MediaWork { Title = BookTag.Name, Kind = "book" };
+        var tagged = Rated(2.3, BookTag);
+        var works = new[] { titled, tagged, Rated(3.9, ScreenTag) };
+        var selection = new LibrarySelection();
+        selection.SetFilter("book", BookTag.Name);
+        Assert.Equal(2, selection.Filter(works).Count);
+
+        selection.SetFilter("book", $"{prefix} {BookTag.Name}");
+        var card = Assert.Single(selection.Filter(works));
+        Assert.Equal(tagged.Id, card.Id);
+        Assert.Null(card.TagStanding);
+    }
+
     private static MediaWork Rated(double? score, params WorkTag[] tags) =>
         new() { Title = "测试作品", Kind = tags[0].Kind, AggregateRank = score, Tags = tags };
 }

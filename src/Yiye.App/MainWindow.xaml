@@ -1,105 +1,120 @@
-<Window x:Class="Yiye.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes" xmlns:views="clr-namespace:Yiye.Views" xmlns:local="clr-namespace:Yiye"
- Title="一页 Yiye" Width="1280" Height="800" MinWidth="980" MinHeight="640"
- WindowStartupLocation="CenterScreen" Style="{StaticResource MaterialDesignWindow}"
- Icon="Assets/app-icon.ico" FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
- FontSize="15" Foreground="{StaticResource TextBrush}" Background="{StaticResource PageBrush}"
- UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
- <Window.Resources>
-  <Style x:Key="ShellNavigationButton" TargetType="Button">
-   <Setter Property="Padding" Value="9,6"/>
-   <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}"/>
-   <Setter Property="FontSize" Value="13"/>
-   <Setter Property="FontWeight" Value="Medium"/>
-   <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border x:Name="Surface" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}">
-     <ContentPresenter VerticalAlignment="Center"/>
-    </Border>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/></Trigger>
-     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/></Trigger>
-     <Trigger Property="Selector.IsSelected" Value="True">
-      <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-      <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}"/>
-     </Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate></Setter.Value></Setter>
-  </Style>
-  <Style x:Key="ShellNavigationIcon" TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
-   <Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/>
-   <Setter Property="Margin" Value="0,0,5,0"/><Setter Property="VerticalAlignment" Value="Center"/>
-   <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-  </Style>
- </Window.Resources>
- <Grid Background="{StaticResource PageBrush}">
-  <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-  <Grid x:Name="ShellToolbar" Margin="28,0,28,0">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <Border x:Name="ShellToolbarDivider" Grid.ColumnSpan="3" VerticalAlignment="Bottom" Margin="0,0,0,5"
-           BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1" IsHitTestVisible="False"/>
-   <StackPanel x:Name="ShellNavigation" Orientation="Horizontal" VerticalAlignment="Center">
-    <Button x:Name="HomeButton" Style="{StaticResource ShellNavigationButton}" Click="Home_Click" Selector.IsSelected="True" AutomationProperties.Name="首页">
-     <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeHomeGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="首页"/></StackPanel>
-    </Button>
-    <Button x:Name="LibraryButton" Style="{StaticResource ShellNavigationButton}" Click="Library_Click" AutomationProperties.Name="作品库">
-     <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeLibraryGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="作品库"/></StackPanel>
-    </Button>
-    <Button x:Name="ThoughtsButton" Style="{StaticResource ShellNavigationButton}" Click="Thoughts_Click" AutomationProperties.Name="思绪">
-     <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeThoughtsGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="思绪"/></StackPanel>
-    </Button>
-    <Button x:Name="SettingsButton" Style="{StaticResource ShellNavigationButton}" Click="Settings_Click" AutomationProperties.Name="设置">
-     <StackPanel Orientation="Horizontal"><Control Template="{StaticResource YiyeSettingsGlyph}" Style="{StaticResource ShellNavigationIcon}"/><TextBlock Text="设置"/></StackPanel>
-    </Button>
-   </StackPanel>
-   <Border Grid.Column="1" Width="254" Height="36" Margin="10,0,8,0" HorizontalAlignment="Right" VerticalAlignment="Center"
-           Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="7">
-    <DockPanel KeyboardNavigation.TabNavigation="Local">
-     <Button DockPanel.Dock="Left" Style="{StaticResource QuietIconButton}" Width="36" Click="GlobalSearch_Click"
-             ToolTip="搜索（Enter）" AutomationProperties.Name="搜索" KeyboardNavigation.TabIndex="2">
-      <md:PackIcon Kind="Magnify" Width="18" Height="18"/>
-     </Button>
-     <Button x:Name="GlobalSearchClearButton" DockPanel.Dock="Right" Style="{StaticResource QuietIconButton}" Width="28" Height="28" KeyboardNavigation.TabIndex="1"
-             Click="GlobalSearchClear_Click" Visibility="Collapsed" ToolTip="清空搜索（Esc）" AutomationProperties.Name="清空搜索">
-      <md:PackIcon Kind="Close" Width="16" Height="16"/>
-     </Button>
-     <TextBox x:Name="GlobalSearchBox" KeyDown="GlobalSearch_KeyDown" TextChanged="GlobalSearch_TextChanged" KeyboardNavigation.TabIndex="0"
-              FontSize="13" Padding="0,7,4,7" Background="Transparent" BorderThickness="0" AutomationProperties.Name="搜索作品或作者">
-      <TextBox.Template>
-       <ControlTemplate TargetType="TextBox">
-        <Grid>
-         <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
-         <TextBlock x:Name="Placeholder" Text="搜索作品或作者（Ctrl+F）" Margin="{TemplateBinding Padding}" Foreground="{StaticResource MutedBrush}"
-                    IsHitTestVisible="False" Visibility="Collapsed" TextTrimming="CharacterEllipsis"/>
+<Window x:Class="Yiye.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+        xmlns:views="clr-namespace:Yiye.Views" xmlns:local="clr-namespace:Yiye"
+        Title="一页 Yiye" Width="1280" Height="800" MinWidth="980" MinHeight="640"
+        WindowStartupLocation="CenterScreen" Style="{StaticResource MaterialDesignWindow}"
+        Icon="Assets/app-icon.ico" FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        FontSize="15" Foreground="{StaticResource TextBrush}" Background="{StaticResource PageBrush}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Window.Resources>
+        <ResourceDictionary Source="Themes/Shell.xaml" />
+    </Window.Resources>
+    <Grid Background="{StaticResource PageBrush}">
+        <Grid.RowDefinitions><RowDefinition Height="64" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+        <Grid x:Name="ShellToolbar" Margin="28,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="ShellToolbarDivider" Grid.ColumnSpan="4" VerticalAlignment="Bottom"
+                    Background="{StaticResource DividerBrush}" Height="1" IsHitTestVisible="False" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
+                <Control Template="{StaticResource StudyLamp}" Style="{StaticResource YiyeDecorativeGlyph}" Width="31" Height="31" />
+                <TextBlock Text="一页" FontFamily="{StaticResource YiyeSerifFont}" FontSize="20" FontWeight="Bold"
+                           Margin="9,0,0,0" VerticalAlignment="Center" />
+                <Border Width="1" Height="22" Background="{StaticResource TagBorderBrush}" Margin="20,0,14,0" />
+            </StackPanel>
+            <StackPanel x:Name="ShellNavigation" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="HomeButton" Tag="{x:Static local:LibraryPageKind.Home}" Style="{StaticResource ShellNavigationButton}"
+                        Click="Section_Click" Selector.IsSelected="True" AutomationProperties.Name="首页">
+                    <StackPanel Orientation="Horizontal">
+                        <Control Template="{StaticResource YiyeHomeGlyph}" Style="{StaticResource ShellNavigationIcon}" />
+                        <TextBlock Text="首页" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="LibraryButton" Tag="{x:Static local:LibraryPageKind.Library}" Style="{StaticResource ShellNavigationButton}"
+                        Click="Section_Click" AutomationProperties.Name="作品库">
+                    <StackPanel Orientation="Horizontal">
+                        <Control Template="{StaticResource YiyeLibraryGlyph}" Style="{StaticResource ShellNavigationIcon}" />
+                        <TextBlock Text="作品库" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="ThoughtsButton" Tag="{x:Static local:LibraryPageKind.Thoughts}" Style="{StaticResource ShellNavigationButton}"
+                        Click="Section_Click" AutomationProperties.Name="思绪">
+                    <StackPanel Orientation="Horizontal">
+                        <Control Template="{StaticResource YiyeThoughtsGlyph}" Style="{StaticResource ShellNavigationIcon}" />
+                        <TextBlock Text="思绪" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SettingsButton" Tag="{x:Static local:LibraryPageKind.Settings}" Style="{StaticResource ShellNavigationButton}"
+                        Click="Section_Click" AutomationProperties.Name="设置">
+                    <StackPanel Orientation="Horizontal">
+                        <Control Template="{StaticResource YiyeSettingsGlyph}" Style="{StaticResource ShellNavigationIcon}" />
+                        <TextBlock Text="设置" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+            <Border Grid.Column="2" Width="280" Margin="12,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                    Style="{StaticResource SearchSurface}">
+                <DockPanel KeyboardNavigation.TabNavigation="Local">
+                    <Button DockPanel.Dock="Left" Style="{StaticResource QuietIconButton}" Width="36" Click="GlobalSearch_Click"
+                            ToolTip="搜索（Enter）" AutomationProperties.Name="搜索" KeyboardNavigation.TabIndex="2">
+                        <md:PackIcon Kind="Magnify" Width="18" Height="18" />
+                    </Button>
+                    <Button x:Name="GlobalSearchClearButton" DockPanel.Dock="Right" Style="{StaticResource QuietIconButton}"
+                            Width="28" Height="28" Margin="0,0,3,0" KeyboardNavigation.TabIndex="1" Click="GlobalSearchClear_Click"
+                            Visibility="Collapsed" ToolTip="清空搜索（Esc）" AutomationProperties.Name="清空搜索">
+                        <md:PackIcon Kind="Close" Width="16" Height="16" />
+                    </Button>
+                    <Border DockPanel.Dock="Right" Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="4"
+                            Padding="5,2" VerticalAlignment="Center" Margin="0,0,7,0" IsHitTestVisible="False">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Text, ElementName=GlobalSearchBox}" Value="" />
+                                            <Condition Binding="{Binding Visibility, ElementName=ThoughtsPage}" Value="Collapsed" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBlock Text="Ctrl+F" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                    </Border>
+                    <TextBox x:Name="GlobalSearchBox" KeyDown="GlobalSearch_KeyDown" TextChanged="GlobalSearch_TextChanged"
+                             KeyboardNavigation.TabIndex="0" Style="{StaticResource SearchInput}"
+                             md:HintAssist.Hint="搜索作品、作者或标签" AutomationProperties.Name="搜索作品、作者或标签" />
+                </DockPanel>
+            </Border>
+            <Button x:Name="GlobalAddWorkButton" Grid.Column="3" Click="GlobalAddWork_Click" AutomationProperties.Name="添加作品"
+                    Style="{StaticResource PrimaryButton}" Height="36" Padding="14,5">
+                <StackPanel Orientation="Horizontal">
+                    <md:PackIcon Kind="Plus" Width="18" Height="18" VerticalAlignment="Center" />
+                    <TextBlock Text="添加作品" Margin="6,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
         </Grid>
-        <ControlTemplate.Triggers>
-         <Trigger Property="Text" Value=""><Setter TargetName="Placeholder" Property="Visibility" Value="Visible"/></Trigger>
-        </ControlTemplate.Triggers>
-       </ControlTemplate>
-      </TextBox.Template>
-     </TextBox>
-    </DockPanel>
-   </Border>
-   <Button x:Name="GlobalAddWorkButton" Grid.Column="2" Click="GlobalAddWork_Click" AutomationProperties.Name="添加作品"
-           Style="{StaticResource PrimaryButton}" Height="36" Padding="14,5" FontSize="13" md:ButtonAssist.CornerRadius="7">
-    <StackPanel Orientation="Horizontal"><md:PackIcon Kind="Plus" Width="18" Height="18" VerticalAlignment="Center"/><TextBlock Text="添加作品" Margin="8,0,0,0" VerticalAlignment="Center"/></StackPanel>
-   </Button>
-  </Grid>
-  <Grid Grid.Row="1">
-   <views:DashboardView x:Name="DashboardPage"/>
-   <views:LibraryView x:Name="LibraryPage" Visibility="Collapsed"/>
-   <views:WorkDetailView x:Name="DetailPage" Visibility="Collapsed"/>
-   <views:ThoughtsView x:Name="ThoughtsPage" Visibility="Collapsed"/>
-   <views:WorkThoughtsView x:Name="WorkThoughtsPage" Visibility="Collapsed"/>
-   <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed"/>
-  </Grid>
-  <Grid x:Name="ReadingOverlay" Grid.RowSpan="2" Panel.ZIndex="5" Visibility="Collapsed" Background="Transparent">
-   <Grid.RowDefinitions><RowDefinition Height="64"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-   <ScrollViewer x:Name="ReadingOverlayScroll" Grid.Row="1" Margin="0,24,36,0"
-                 HorizontalAlignment="Right" VerticalAlignment="Top" Focusable="False"
-                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <local:ReadingCompletionPopover x:Name="ReadingPopover" Margin="16,10,18,16"/>
-   </ScrollViewer>
-  </Grid>
-  <Canvas x:Name="CoverTransitionLayer" Grid.RowSpan="2" IsHitTestVisible="False" Panel.ZIndex="10" ClipToBounds="True"/>
- </Grid>
+        <Grid Grid.Row="1">
+            <views:DashboardView x:Name="DashboardPage" />
+            <views:LibraryView x:Name="LibraryPage" Visibility="Collapsed" />
+            <views:WorkDetailView x:Name="DetailPage" Visibility="Collapsed" />
+            <views:ThoughtsView x:Name="ThoughtsPage" Visibility="Collapsed" />
+            <views:WorkThoughtsView x:Name="WorkThoughtsPage" Visibility="Collapsed" />
+            <views:SettingsView x:Name="SettingsPage" Visibility="Collapsed" />
+        </Grid>
+        <Grid x:Name="ReadingOverlay" Grid.RowSpan="2" Panel.ZIndex="5" Visibility="Collapsed" Background="Transparent">
+            <Grid.RowDefinitions><RowDefinition Height="64" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <ScrollViewer x:Name="ReadingOverlayScroll" Grid.Row="1" Margin="0,24,36,0"
+                          HorizontalAlignment="Right" VerticalAlignment="Top" Focusable="False"
+                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <local:ReadingCompletionPopover x:Name="ReadingPopover" Margin="16,10,18,16" />
+            </ScrollViewer>
+        </Grid>
+        <Canvas x:Name="CoverTransitionLayer" Grid.RowSpan="2" IsHitTestVisible="False" Panel.ZIndex="10" ClipToBounds="True" />
+    </Grid>
 </Window>

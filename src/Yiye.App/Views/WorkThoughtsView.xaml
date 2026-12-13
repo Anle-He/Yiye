@@ -5,9 +5,9 @@
              Foreground="{StaticResource TextBrush}">
     <Grid Background="{StaticResource PageBrush}" Margin="28,16,28,24">
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid Margin="0,0,0,16">
+        <Grid Margin="0,0,8,12" MaxWidth="960">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Button x:Name="BackButton" Content="返回思绪" Style="{StaticResource TextButton}" Margin="-12,0,12,0" Click="Back_Click" />
+            <Button x:Name="BackButton" Content="返回思绪" Style="{StaticResource BackButtonStyle}" Margin="-8,0,12,0" Click="Back_Click" />
             <WrapPanel x:Name="WorkActions" Grid.Column="1" HorizontalAlignment="Right">
                 <Button x:Name="WorkDetailButton" Content="作品详情" Style="{StaticResource TextButton}" Margin="0,0,6,4" Click="Work_Click" />
                 <Button Content="导出思绪" Style="{StaticResource TextButton}" Margin="0,0,12,4" Click="Export_Click" />
@@ -28,15 +28,15 @@
                         <Image x:Name="WorkCover" Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=200}" Stretch="Uniform" />
                     </Grid>
                     <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="WorkTitle" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap" LineHeight="34" />
-                        <TextBlock x:Name="WorkAuthor" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="WorkTitle" Style="{StaticResource PageTitle}" TextWrapping="Wrap" LineHeight="34" />
+                        <TextBlock x:Name="WorkAuthor" Style="{StaticResource MetaText}" FontSize="14" Margin="0,6,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Grid>
-                <Border Style="{StaticResource ReadingPanel}" Padding="18" Margin="0,0,0,18">
+                <Border Style="{StaticResource ReadingPanel}" Background="{StaticResource SurfaceSecondaryBrush}" Padding="20,14,20,17" Margin="0,0,0,18">
                     <StackPanel>
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBlock x:Name="OriginHeading" Text="缘起" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock x:Name="OriginHeading" Text="缘起" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
                             <Button x:Name="EditOriginButton" Grid.Column="1" Content="写下缘起" Style="{StaticResource TextButton}" Click="Origin_Click" />
                         </Grid>
                         <TextBlock x:Name="OriginText" Margin="0,8,0,0" TextWrapping="Wrap" FontSize="15" LineHeight="27" />
@@ -44,8 +44,8 @@
                 </Border>
                 <Grid x:Name="NotesHeader" Margin="0,0,0,10">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="随记" FontSize="18" FontWeight="SemiBold" />
-                    <TextBlock x:Name="NoteCountText" Grid.Column="1" Foreground="{StaticResource MutedBrush}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Text="随记" Style="{StaticResource SectionTitle}" />
+                    <TextBlock x:Name="NoteCountText" Grid.Column="1" Style="{StaticResource MetaText}" Margin="10,2,0,0" />
                 </Grid>
                 <Border x:Name="NotesEmpty" Style="{StaticResource ReadingPanel}" Padding="24,30">
                     <TextBlock Text="暂无随记" FontSize="17" />
@@ -58,7 +58,8 @@
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                                            <TextBlock Text="{Binding DateLabel}" Foreground="{StaticResource MutedStrongBrush}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding DateLabel}" Foreground="{StaticResource AccentStrongBrush}"
+                                                       FontFamily="Georgia" FontSize="16" Typography.NumeralStyle="Lining" Typography.NumeralAlignment="Tabular" />
                                             <TextBlock Text="{Binding LocationLabel}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" FontSize="13" Margin="0,5,0,0">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">

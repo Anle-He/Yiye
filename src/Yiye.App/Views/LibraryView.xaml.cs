@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
@@ -10,15 +12,11 @@ using Yiye.Controls;
 using Yiye.Converters;
 using Yiye.Models;
 using Yiye.Presentation;
+
 namespace Yiye.Views;
 
 public partial class LibraryView : UserControl
 {
-    private const double WorkTileWidth = 118;
-    private const double WorkRowHeight = 208;
-    private const double WorkGroupOverhead = 64;
-    private const double MonthTileWidth = 220;
-    private const double MonthRowHeight = 232;
     private const int StartupCoverLimit = 16;
     private const int StartupCoverBudget = 16 * 1024 * 1024;
     private IReadOnlyList<MediaWork> _works = [];
@@ -29,7 +27,7 @@ public partial class LibraryView : UserControl
     private long _lastWheelPageTick;
     private readonly CoverMotion _coverMotion = new();
     private readonly ListCollectionView _pageWorksView;
-    private readonly List<IReadOnlyList<WorkCard>> _workPages = [];
+    private readonly ShelfPagination _workPages = new();
     private readonly List<BitmapSource> _startupCovers = [];
     private CancellationTokenSource? _startupCoverPreload;
     private bool _startupCoversConsumed;
@@ -42,9 +40,10 @@ public partial class LibraryView : UserControl
     public string ReturnLabel => Selection.ExpandedMonthKey is { } key && LibraryMonths.FirstOrDefault(month => month.Key == key) is { } month
         ? $"返回 {month.Label}" : "返回作品库";
     public LibrarySelection Selection { get; } = new();
-    public ObservableCollection<WorkCard> VisibleWorks { get; } = [];
-    public ObservableCollection<LibraryMonth> LibraryMonths { get; } = [];
-    public ObservableCollection<WorkCard> ExpandedMonthWorks { get; } = [];
+    private IReadOnlyList<LibraryMonth>? _months;
+    public IReadOnlyList<WorkCard> VisibleWorks { get; private set; } = [];
+    public IReadOnlyList<LibraryMonth> LibraryMonths => _months ??= LibraryMonth.Group(VisibleWorks);
+    public IReadOnlyList<WorkCard> ExpandedMonthWorks { get; private set; } = [];
     public ObservableCollection<WorkCard> PageWorks { get; } = [];
     public ObservableCollection<LibraryMonth> PageMonths { get; } = [];
     public event Action<string>? WorkRequested;
@@ -78,7 +77,12 @@ public partial class LibraryView : UserControl
             StopStartupCoverPreload();
             _startupCovers.Clear();
         };
-        SizeChanged += (_, _) => _coverMotion.Cancel();
+        SizeChanged += (_, e) =>
+        {
+            _coverMotion.Cancel();
+            // Reserve a full row beneath the month header, even with many tags.
+            TagFilterScroll.MaxHeight = PageLayout.IsCompact(e.NewSize) ? 56 : 112;
+        };
     }
 
     public void SetWorks(IReadOnlyList<MediaWork> works)
@@ -167,7 +171,7 @@ public partial class LibraryView : UserControl
 
     private void ToggleTag_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Primitives.ToggleButton { Tag: WorkTag tag }) return;
+        if (sender is not ToggleButton { Tag: WorkTag tag }) return;
         Selection.ToggleTag(tag);
         ResetPagingAndApplyFilters();
     }
@@ -194,11 +198,24 @@ public partial class LibraryView : UserControl
         ScreenTagGroup.Visibility = hasScreenTags ? Visibility.Visible : Visibility.Collapsed;
         TagFilterToggle.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         TagFilterBar.Visibility = available && TagFilterToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        var count = Selection.SelectedTagIds.Count;
-        TagFilterToggle.Content = count == 0 ? "标签" : $"标签（{count}）";
-        ClearTagsButton.IsEnabled = count > 0;
+        var selected = new List<string>();
         foreach (var choice in _bookTags.Concat(_screenTags))
+        {
             choice.SetSelected(Selection.SelectedTagIds.Contains(choice.Tag.Id));
+            if (choice.IsSelected) selected.Add(choice.Tag.Name);
+        }
+        var count = selected.Count;
+        TagFilterLabel.Text = count switch
+        {
+            0 => "标签",
+            1 when TagFilterToggle.IsChecked != true => selected[0],
+            _ => $"标签（{count}）"
+        };
+        var description = count == 0 ? "按标签筛选作品" : $"已选标签 {string.Join("、", selected)}";
+        AutomationProperties.SetName(TagFilterToggle, description);
+        Selector.SetIsSelected(TagFilterToggle, count > 0);
+        TagFilterToggle.ToolTip = description;
+        ClearTagsButton.IsEnabled = count > 0;
     }
 
     private sealed class TagFilterChoice(WorkTag tag) : INotifyPropertyChanged
@@ -218,8 +235,8 @@ public partial class LibraryView : UserControl
     private void ApplyFilters()
     {
         _coverMotion.Cancel();
-        VisibleWorks.Clear();
-        foreach (var work in Selection.Filter(_works, showTagStandings: !IsMonthView)) VisibleWorks.Add(work);
+        VisibleWorks = Selection.Filter(_works, showTagStandings: !IsMonthView);
+        _months = null;
         RefreshTagFilter();
         RefreshMonths();
         LibraryCountText.Text = VisibleWorks.Count == 0 ? string.Empty : $"{VisibleWorks.Count} 部作品";
@@ -231,9 +248,9 @@ public partial class LibraryView : UserControl
         EmptyAddWorkButton.Visibility = _works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyClearFilterButton.Visibility = _works.Count > 0 && VisibleWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         foreach (var button in new[] { AllFilterButton, BookFilterButton, ScreenFilterButton })
-            System.Windows.Controls.Primitives.Selector.SetIsSelected(button, Equals(button.Tag, Selection.Kind));
+            Selector.SetIsSelected(button, Equals(button.Tag, Selection.Kind));
         foreach (var button in new[] { RecentSortButton, RatingSortButton })
-            System.Windows.Controls.Primitives.Selector.SetIsSelected(button, Equals(button.Tag, Selection.SortOrder));
+            Selector.SetIsSelected(button, Equals(button.Tag, Selection.SortOrder));
     }
 
     public void RefreshMonths()
@@ -241,17 +258,16 @@ public partial class LibraryView : UserControl
         _refreshing = true;
         try
         {
-            LibraryMonths.Clear();
-            foreach (var month in LibraryMonth.Group(VisibleWorks)) LibraryMonths.Add(month);
-            var expanded = IsMonthView ? LibraryMonths.FirstOrDefault(month => month.Key == Selection.ExpandedMonthKey) : null;
-            ExpandedMonthWorks.Clear();
-            if (expanded is not null) foreach (var work in expanded.Works) ExpandedMonthWorks.Add(work);
-            else Selection.Expand(null);
+            var expanded = IsMonthView && Selection.ExpandedMonthKey is { } key
+                ? LibraryMonths.FirstOrDefault(month => month.Key == key) : null;
+            ExpandedMonthWorks = expanded?.Works ?? [];
+            if (expanded is null) Selection.Expand(null);
+            _workPages.SetItems(IsMonthOverview ? [] : CurrentWorks);
             MonthBackButton.Visibility = expanded is null ? Visibility.Collapsed : Visibility.Visible;
             RegularWorksHeader.Visibility = expanded is null ? Visibility.Collapsed : Visibility.Visible;
             LibraryMonthHeading.Text = expanded is null ? string.Empty : $"{expanded.Label}（{expanded.CountLabel}）";
-            System.Windows.Controls.Primitives.Selector.SetIsSelected(CoverViewButton, !IsMonthView);
-            System.Windows.Controls.Primitives.Selector.SetIsSelected(MonthViewButton, IsMonthView);
+            Selector.SetIsSelected(CoverViewButton, !IsMonthView);
+            Selector.SetIsSelected(MonthViewButton, IsMonthView);
             SortPanel.Visibility = IsMonthView ? Visibility.Collapsed : Visibility.Visible;
         }
         finally { _refreshing = false; }
@@ -263,38 +279,21 @@ public partial class LibraryView : UserControl
         var firstWorkId = keepFirstWork ? PageWorks.FirstOrDefault()?.Id : null;
         var width = PageViewport.ActualWidth > 0 ? PageViewport.ActualWidth : 1100;
         var height = PageViewport.ActualHeight > 0 ? PageViewport.ActualHeight : 530;
-        _workPages.Clear();
         if (IsMonthOverview)
         {
-            var columns = Math.Max(1, (int)(width / MonthTileWidth));
-            var rows = Math.Max(1, (int)(height / MonthRowHeight));
-            _monthPageSize = columns * rows;
-            PageCount = Math.Max(1, (int)Math.Ceiling((double)LibraryMonths.Count / _monthPageSize));
+            var nextPageSize = ShelfPagination.MonthsPerPage(width, height);
+            if (keepFirstWork && nextPageSize == _monthPageSize) return;
+            if (keepFirstWork) PageIndex = PageIndex * _monthPageSize / nextPageSize;
+            _monthPageSize = nextPageSize;
+            PageCount = Math.Max(1, (LibraryMonths.Count + _monthPageSize - 1) / _monthPageSize);
         }
         else
         {
-            // These measurements match the compact item and group templates in LibraryView.xaml.
-            var columns = Math.Max(1, (int)((width - 28) / WorkTileWidth));
-            var page = new List<WorkCard>();
-            var counts = new Dictionary<string, int>();
-            foreach (var work in CurrentWorks.OrderBy(work => work.Kind == "book" ? 0 : 1))
-            {
-                counts[work.Kind] = counts.GetValueOrDefault(work.Kind) + 1;
-                var neededHeight = counts.Sum(group => WorkGroupOverhead + Math.Ceiling((double)group.Value / columns) * WorkRowHeight);
-                if (page.Count > 0 && neededHeight > height)
-                {
-                    _workPages.Add(page.ToArray());
-                    page.Clear();
-                    counts.Clear();
-                    counts[work.Kind] = 1;
-                }
-                page.Add(work);
-            }
-            if (page.Count > 0) _workPages.Add(page.ToArray());
-            PageCount = Math.Max(1, _workPages.Count);
+            if (!_workPages.Resize(width, height) && keepFirstWork) return;
+            PageCount = _workPages.Count;
             if (firstWorkId is not null)
             {
-                var containingPage = _workPages.FindIndex(pageWorks => pageWorks.Any(work => work.Id == firstWorkId));
+                var containingPage = _workPages.PageOf(firstWorkId);
                 if (containingPage >= 0) PageIndex = containingPage;
             }
         }
@@ -317,7 +316,7 @@ public partial class LibraryView : UserControl
         _refreshing = true;
         try
         {
-            ReplacePageItems(PageWorks, !IsMonthOverview && _workPages.Count > 0 ? _workPages[PageIndex] : []);
+            ReplacePageItems(PageWorks, IsMonthOverview ? [] : _workPages[PageIndex]);
             ReplacePageItems(PageMonths, IsMonthOverview ? LibraryMonths.Skip(PageIndex * _monthPageSize).Take(_monthPageSize) : []);
             WorkList.SelectedItem = null;
             MonthOverview.Visibility = IsMonthOverview && PageMonths.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -372,7 +371,7 @@ public partial class LibraryView : UserControl
 
     public void RestorePosition(string workId)
     {
-        var containingPage = _workPages.FindIndex(page => page.Any(work => work.Id == workId));
+        var containingPage = _workPages.PageOf(workId);
         SetPage(containingPage >= 0 ? containingPage : _rememberedPageIndex);
         WorkList.UpdateLayout();
         if (VisualTreeSearch.Find<ListBoxItem>(WorkList, item => item.DataContext is WorkCard work && work.Id == workId) is { } container)

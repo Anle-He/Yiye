@@ -8,11 +8,11 @@ public sealed class ScoreRing : FrameworkElement
     private const double GapDegrees = 7.6;
     private static readonly Pen[] SegmentPens =
     [
-        CreatePen(0xF0, 0x52, 0x66),
-        CreatePen(0xF7, 0xB9, 0x28),
-        CreatePen(0x2E, 0xBF, 0x80),
-        CreatePen(0x34, 0x8F, 0xF2),
-        CreatePen(0x98, 0x56, 0xE7)
+        CreatePen(0xAE, 0x4D, 0x37),
+        CreatePen(0xBE, 0x85, 0x34),
+        CreatePen(0x78, 0x7B, 0x48),
+        CreatePen(0x45, 0x74, 0x76),
+        CreatePen(0x88, 0x59, 0x65)
     ];
     private static readonly (double Fraction, double Offset)[] Fold =
     [

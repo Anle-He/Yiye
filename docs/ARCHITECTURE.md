@@ -9,15 +9,33 @@
 | `Yiye.Mcp` | 本机查询服务器，负责查询权限、会话生命周期和 MCP 请求结果 |
 | `Yiye.Tests` | 使用合成数据库验证业务行为，单独运行 WPF 窗口冒烟测试 |
 
-## 页面与视觉约定
+## 页面和操作
 
-`App` 负责单实例激活和依赖初始化，`MainWindow` 负责公共顶栏及页面导航。各页面通过事件请求打开作品或编辑记录。`LibraryApplication` 串行执行作品、完成记录和思绪写入，并用 `WorkChange` 把受影响的作品摘要交还给页面。异步详情刷新使用导航版本，离开页面后丢弃旧结果。
+`App` 处理单实例激活，创建本地数据库和主窗口。`MainWindow.xaml.cs` 连接页面事件，处理全局快捷键、窗口生命周期和忙碌状态。`Shell/` 下的分部类负责导航、目录刷新、作品操作和思绪编辑。下列状态和规则可以脱离窗口单独测试。
 
-公共色彩、表单和作品卡片模板在 `Themes/ApplicationTheme.xaml`，图标及刻度轮样式有独立资源。用陶土色突显主要操作，暖灰背景和浅色面板给封面和作品标题留出对比度。焦点样式须支持键盘定位，鼠标操作后的页面应保持清楚。
+| 组件 | 负责的决定 |
+| --- | --- |
+| `LibraryNavigation` | 从哪里进入作品、返回哪个页面、恢复哪一段滚动位置。每次切页更新版本，迟到的加载结果不能覆盖新页面。 |
+| `WorkCatalog` | 维护按最近活动排列的作品摘要。增量更新沿用数据库的日期、创建时间和 ID 顺序，补记或删除后与重新打开资料库一致。 |
+| `LibrarySelection`、`WorkTagStanding` | 先按书影类别和标签确定范围，再计算单标签档位，最后应用关键词和排序。关键词、翻页不改变同组名次。 |
+| `ShelfPagination` | 每次改变结果时将书籍和影视分别排好。窗口缩放时根据列数、行高和分组标题高度重新划分页段，复用原有卡片。 |
+| `DashboardOverview` | 根据已完成的作品生成计数、最近六部和各类高分前三。没有评分的作品可以出现在时间线。 |
 
-首页和作品库通过 `ShelfCoverLoading` 在后台加载封面，共用解码缓存。首页空闲时预加载作品库首屏，最多 16 张、16 MiB。作品库首次显示后释放预加载时保留的引用。替换封面后按最新路径更新，不应改变封面槽位尺寸。首页的三列榜单标题和首行起点保持对齐。`AuthorShelfPanel` 在空间不足时优先保留靠前的书脊，悬停和焦点位移动画需预留顶部空间。`CoverMotion` 衔接月份、列表与详情之间的封面过渡，遵循系统动画设置。
+`LibraryApplication` 串行执行作品、完成记录、标签、主封面和思绪的写入。`WorkChange` 指明受影响的作品和变更类型。只改标签时刷新标签和作品列表，保留详情页中已展开的记录。随记写入失败时可带着原草稿重试。若写入成功后页面刷新失败，应用会提示已保存，避免重复提交。
 
-`WorkDetailView` 把资料与记录放在同一面板，评分环按 `RatingScale.RankMaximum` 归一化。`ReadingCompletionPopover` 处理新阅读的日期和评分。观看、编辑与历史补记沿用独立窗口，显示相关历史进度和已有笔记。
+## 界面和主题
+
+`Themes/Palette.xaml` 定义色彩、字体和封面底纹，`ApplicationTheme.xaml` 组合公共控件、标题、文本框和表单样式。`Shell.xaml`、`Dashboard.xaml`、`Shelf.xaml` 分别由主窗口、首页和作品库加载。图标及刻度轮有各自的资源字典。顶栏、搜索和筛选以陶土色表示当前选择，书籍和影视用不同图标辅助区分。`PageLayout` 依据工具栏下方的实际空间切换首页与详情的紧凑布局。
+
+首页与作品库通过 `ShelfCoverLoading` 共用解码缓存。首页空闲时预加载作品库首屏，最多 16 张、16 MiB。首次显示后释放预加载保留的引用。`CoverText` 只处理缺封面时显示的标题，末尾两个字保持在一起，搜索、朗读和存储仍使用原文。`CoverMotion` 衔接月份、列表与详情之间的封面过渡，遵循系统动画设置。`AuthorShelfPanel` 在空间不足时优先展示靠前的书脊，预留焦点和悬停上移的空间。
+
+`WorkDetailView` 的评分环按 `RatingScale.RankMaximum` 归一化。评分项名称单独使用 `ExperienceDimensionFont`，依次回退到 Monotype Corsiva、Gabriola 和 Palatino Linotype。常规字号 19，前三个字母 26，分项数值使用 Georgia 22 和 14。作品综合分和本次评分使用 Georgia 25 和 30。`ReadingCompletionPopover` 处理新阅读的日期和评分，观看、编辑与历史补记沿用独立窗口。
+
+### 设计参考
+
+- [PowerToys 设置导航服务](https://github.com/microsoft/PowerToys/blob/main/src/settings-ui/Settings.UI/Services/NavigationService.cs) 集中处理切页和返回。一页把返回关系保存在 `LibraryNavigation`，动画与焦点交给 WPF 页面处理。
+- [Playnite 桌面模式](https://api.playnite.link/docs/manual/gettingStarted/playniteDesktopMode.html) 区分顶栏、筛选区和作品网格。一页将类别、标签和排序与封面或月份视图分组，窄窗口下允许标签独立滚动。
+- [MaterialDesignInXamlToolkit 的资源字典说明](https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit/wiki/FAQ) 展示了按控件加载样式的方式。一页在应用级共享基础资源，在对应页面加载专用模板。
 
 ## 存储与查询
 
@@ -25,8 +43,8 @@
 
 - `WorkRepository` 负责作品元数据和摘要，`ExperienceRepository` 负责体验和历史进度。体验写入与状态刷新在同一事务，状态派生共用 `WorkStatusSql`。
 - `TagRepository` 管理标签与作品的关联。`tags` 在同一类别内按规范化名称去重，`work_tags` 用复合外键保证标签与作品类别一致。作品改类时，`WorkRepository` 在同一事务里解除原关联、更新类别并在新类别下复用或新建同名标签。
-- `ThoughtsRepository` 负责缘起与随记，随记及思绪更新时间在同一事务提交。桌面读全量思绪，MCP 分页由 `McpLibraryQueries` 处理。
-- `DashboardQueries` 为首页和 MCP 提供同一份作者排行查询。作品库由 `LibrarySelection` 按类别和标签筛选，`WorkTagStanding` 在关键词搜索和分页前计算[标签内分档](PRODUCT.md#阅读与观看)。
+- `ThoughtsRepository` 负责缘起与随记，随记及思绪更新时间在同一事务提交。桌面与 MCP 共用最近一则随记的选取规则，按记录日期、创建时间、ID 依次判定。桌面按时间正序读取全文，MCP 按时间倒序分页。
+- `DashboardQueries` 为首页和 MCP 提供同一份作者排行查询。`WorkSummarySql` 统一作品的评分表达式和标签顺序。[标签内分档规则](PRODUCT.md#阅读与观看)只应用于作品库单标签封面视图。
 - `CoverRepository` 负责导入、重排、文件暂存和失败恢复。删除作品与封面写入使用相同的目录锁。封面处理规则见[封面导入说明](INTERACTION.md#封面)。
 
 `DatabaseMigrator` 按 `PRAGMA user_version` 执行迁移。`DatabaseBackup` 校验迁移前副本。第 5 版新增标签和作品关联表。历史 `media_entries` 是支持旧资料库升级的输入。升级启用 WAL，同版本重新打开时保留现有 journal mode。
@@ -45,11 +63,11 @@ MCP 使用独立的只读数据库连接，SQL 负责筛选和分页，查询会
 
 ## 验证
 
-常规测试覆盖主要仓储、评分与状态、封面文件恢复、兼容迁移、思绪导出和 MCP 权限及生命周期。
+常规测试覆盖导航、作品排序、分页、评分与状态、封面恢复、兼容迁移、思绪导出、桌面与 MCP 查询结果的一致性，以及 MCP 权限及生命周期。
 
 ```powershell
 dotnet test .\Yiye.slnx -c Release --filter "Category!=Manual&Category!=LocalData"
 dotnet test .\Yiye.slnx -c Release --no-build --filter "Category=Manual"
 ```
 
-常规测试保持无头。手动冒烟在独立进程中运行单一 WPF `Application`，检查常用操作、焦点恢复、不出界、不重叠和滚动可达。可用 `YIYE_UI_SNAPSHOT_DIR` 输出截图检查字号、留白、截断和其他样式。需要真实资料时使用临时库副本。
+常规测试保持无头。手动冒烟在独立进程中运行单一 WPF `Application`，各场景位于 `tests/Yiye.Tests/Ui/`。测试检查操作、焦点恢复、滚动和控件边界，并读取实际渲染的评分项字体、字号和前三个字母的强调样式。可用 `YIYE_UI_SNAPSHOT_DIR` 输出截图检查字号、留白、截断和其他样式。需要真实资料时使用临时库副本。

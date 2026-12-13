@@ -14,22 +14,43 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
         if (work is null) return null;
 
         await using var connection = await OpenAsync();
-        var originCommand = connection.CreateCommand();
+        var (origin, notes) = await ReadThreadAsync(connection, workId);
+        return new(work, origin, notes);
+    }
+
+    // A single latest row supplies content, date and location even when several notes share a day.
+    internal const string SummarySelect = """
+        SELECT t.work_id, t.origin, t.updated_at, latest.logged_on, latest.location, latest.content,
+               (SELECT COUNT(*) FROM thought_notes n WHERE n.work_id = t.work_id) AS note_count
+        FROM work_thoughts t
+        LEFT JOIN thought_notes latest ON latest.id = (
+            SELECT n.id FROM thought_notes n WHERE n.work_id = t.work_id
+            ORDER BY n.logged_on DESC, n.created_at DESC, n.id DESC LIMIT 1
+        )
+        WHERE t.origin IS NOT NULL OR latest.id IS NOT NULL
+        """;
+
+    internal static async Task<(string? Origin, IReadOnlyList<ThoughtNote> Notes)> ReadThreadAsync(
+        SqliteConnection connection, string workId, bool newestFirst = false, int? limit = null, int offset = 0)
+    {
+        await using var originCommand = connection.CreateCommand();
         originCommand.CommandText = "SELECT origin FROM work_thoughts WHERE work_id = $workId;";
         originCommand.Parameters.AddWithValue("$workId", workId);
         var origin = await originCommand.ExecuteScalarAsync() as string;
 
-        var notesCommand = connection.CreateCommand();
-        notesCommand.CommandText = """
+        var order = newestFirst ? "logged_on DESC, created_at DESC, id DESC" : "logged_on, created_at, id";
+        await using var command = connection.CreateCommand();
+        command.CommandText = $$"""
             SELECT id, work_id, content, location, logged_on, created_at, updated_at
             FROM thought_notes WHERE work_id = $workId
-            ORDER BY logged_on, created_at, id;
+            ORDER BY {{order}} LIMIT $limit OFFSET $offset;
             """;
-        notesCommand.Parameters.AddWithValue("$workId", workId);
+        command.Parameters.AddWithValue("$workId", workId);
+        BindPage(command, limit, offset);
         var notes = new List<ThoughtNote>();
-        await using var reader = await notesCommand.ExecuteReaderAsync();
+        await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync()) notes.Add(ReadNote(reader));
-        return new(work, origin, notes);
+        return (origin, notes);
     }
 
     public async Task<List<ThoughtSummary>> GetSummariesAsync() =>
@@ -40,17 +61,11 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
         var works = knownWorks.ToDictionary(work => work.Id, StringComparer.Ordinal);
         var summaries = new List<ThoughtSummary>();
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT t.work_id, t.origin,
-                   (SELECT n.content FROM thought_notes n WHERE n.work_id = t.work_id
-                    ORDER BY n.logged_on DESC, n.created_at DESC, n.id DESC LIMIT 1),
-                   (SELECT COUNT(*) FROM thought_notes n WHERE n.work_id = t.work_id),
-                   t.updated_at
-            FROM work_thoughts t
-            WHERE t.origin IS NOT NULL
-               OR EXISTS (SELECT 1 FROM thought_notes n WHERE n.work_id = t.work_id)
-            ORDER BY t.updated_at DESC, t.work_id;
+        await using var command = connection.CreateCommand();
+        command.CommandText = $$"""
+            SELECT work_id, origin, content, note_count, updated_at
+            FROM ({{SummarySelect}})
+            ORDER BY updated_at DESC, work_id;
             """;
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
@@ -68,7 +83,7 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
     public async Task SaveOriginAsync(string workId, string? origin)
     {
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
             INSERT INTO work_thoughts (work_id, origin, updated_at)
             VALUES ($workId, $origin, $updatedAt)
@@ -86,7 +101,7 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
         ValidateNote(note);
         await using var connection = await OpenAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO thought_notes (id, work_id, content, location, logged_on, created_at, updated_at)
@@ -104,7 +119,7 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
         ValidateNote(note);
         await using var connection = await OpenAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             UPDATE thought_notes
@@ -122,7 +137,7 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
     {
         await using var connection = await OpenAsync();
         await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync();
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = "DELETE FROM thought_notes WHERE id = $id AND work_id = $workId;";
         command.Parameters.AddWithValue("$id", noteId);
@@ -135,7 +150,7 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
     private static async Task TouchWorkThoughtsAsync(
         SqliteConnection connection, SqliteTransaction transaction, string workId, DateTimeOffset updatedAt)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO work_thoughts (work_id, origin, updated_at) VALUES ($workId, NULL, $updatedAt)

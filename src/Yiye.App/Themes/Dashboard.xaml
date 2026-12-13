@@ -1,0 +1,131 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <SolidColorBrush x:Key="DashboardScreenScoreSurface" Color="#EBEBDD" />
+    <SolidColorBrush x:Key="RecentTimelineLineBrush" Color="#BDA790" />
+    <SolidColorBrush x:Key="RecentTimelineDotBrush" Color="#AC9178" />
+    <LinearGradientBrush x:Key="DashboardShelfBrush" StartPoint="0,1" EndPoint="0.84,0">
+        <GradientStop Color="#EFDCC7" Offset="0" />
+        <GradientStop Color="#F5E8D9" Offset="0.54" />
+        <GradientStop Color="#F7EEE0" Offset="1" />
+    </LinearGradientBrush>
+
+    <Style x:Key="DashboardCountValue" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="28" />
+        <Setter Property="FontFamily" Value="Georgia" />
+        <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        <Setter Property="Typography.NumeralStyle" Value="Lining" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+
+    <Style x:Key="DashboardCountUnit" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="VerticalAlignment" Value="Bottom" />
+        <Setter Property="Margin" Value="5,0,0,4" />
+        <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
+    </Style>
+
+    <Style x:Key="DashboardRowButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Top" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{StaticResource SurfaceHoverBrush}" /></Trigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding Kind}" Value="screen" />
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Background" Value="{StaticResource ScoreSoftBrush}" />
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="DashboardSectionHeading" TargetType="TextBlock" BasedOn="{StaticResource SectionTitle}">
+        <Setter Property="FontSize" Value="21" />
+        <Setter Property="LineHeight" Value="25" />
+        <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+    </Style>
+
+    <Style x:Key="DashboardSectionIcon" TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
+        <Setter Property="Width" Value="20" />
+        <Setter Property="Height" Value="20" />
+        <Setter Property="Margin" Value="0,0,7,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+
+    <!-- The artwork sits in the space above the shorter covers and never participates in hit testing. -->
+    <DrawingBrush x:Key="EveningHills" ViewboxUnits="Absolute" Viewbox="0,0,760,120" Stretch="Uniform" AlignmentY="Center">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <DrawingGroup.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#00FFFFFF" Offset="0" />
+                        <GradientStop Color="White" Offset="0.23" />
+                        <GradientStop Color="White" Offset="0.78" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                </DrawingGroup.OpacityMask>
+                <GeometryDrawing Brush="#20E58E56">
+                    <GeometryDrawing.Geometry><EllipseGeometry Center="493,45" RadiusX="30" RadiusY="30" /></GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#B3D87948">
+                    <GeometryDrawing.Geometry><EllipseGeometry Center="493,45" RadiusX="23" RadiusY="23" /></GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#E6F8ECDC" Geometry="M408,48 Q480,46 500,48 Q466,50 408,48 M485,54 Q528,51 551,53 L485,55 Z" />
+                <GeometryDrawing Brush="#62D7AD8B"
+                                 Geometry="M0,82 Q90,78 148,52 Q172,40 204,55 Q226,66 255,57 Q295,42 328,55
+                                           Q389,75 432,70 Q472,68 522,52 Q548,46 593,65 Q665,76 760,58 V97 H0 Z" />
+                <GeometryDrawing Brush="#7AB2AD8C"
+                                 Geometry="M0,84 Q68,68 98,62 Q130,56 158,70 Q186,80 249,67 Q291,57 320,70
+                                           Q379,94 481,75 Q502,71 532,60 Q550,55 567,46 Q596,27 618,34
+                                           Q650,50 687,58 Q739,69 760,73 V95 H0 Z" />
+                <GeometryDrawing Brush="#99F6EADB" Geometry="M100,93 C205,64 289,96 427,75 Q402,83 306,86 Q302,89 464,88 L400,98 H100 Z" />
+                <GeometryDrawing Brush="#84918767"
+                                 Geometry="M0,84 C76,94 133,52 205,69 Q247,77 282,86 Q305,92 350,95 H0 Z
+                                           M403,95 C472,94 531,85 581,68 Q628,46 677,70 Q729,85 760,78 V95 Z" />
+                <GeometryDrawing Brush="#94B69A76"
+                                 Geometry="M64,98 H298 Q223,102 64,98 M342,98 H760 Q582,102 342,98
+                                           M249,105 H488 Q342,108 249,105 M469,111 H607 Q564,114 469,111" />
+                <GeometryDrawing Brush="#AF775945"
+                                 Geometry="M336,34 Q342,31 346,35 Q351,29 359,31 Q351,31 346,38 Q342,34 336,34 Z
+                                           M372,24 Q376,23 380,25 Q384,20 390,21 Q384,22 380,28 Q376,25 372,24 Z
+                                           M384,42 Q387,41 390,43 Q393,39 398,40 Q393,41 390,45 Q386,42 384,42 Z" />
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
+    <Style x:Key="ShelfLandscape" TargetType="Border">
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="VerticalAlignment" Value="Top" />
+        <Setter Property="Background" Value="{StaticResource EveningHills}" />
+        <Setter Property="Height" Value="117" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
+                <Setter Property="Height" Value="90" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

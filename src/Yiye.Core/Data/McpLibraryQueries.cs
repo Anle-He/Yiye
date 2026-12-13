@@ -1,86 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using Yiye.Models;
 
 namespace Yiye.Data;
-
-public sealed record McpWorkSummary(
-    string Id,
-    string Title,
-    string? Subtitle,
-    string? Author,
-    string Kind,
-    string Status,
-    int CompletedCount,
-    double? AggregateRank,
-    DateOnly? LatestActivityOn,
-    string[] Tags);
-
-public sealed record McpTagSummary(
-    string Id,
-    string Name,
-    string Kind,
-    int WorkCount,
-    double? AverageRank);
-
-public sealed record McpLibraryCounts(
-    int TotalWorks,
-    int BookCount,
-    int ScreenCount,
-    int CompletedWorkCount,
-    int CompletedBookCount,
-    int CompletedScreenCount,
-    int InProgressWorkCount,
-    int PlannedWorkCount,
-    int CompletedRecordCount,
-    int WorksWithThoughtsCount);
-
-public sealed record McpAuthorSummary(string Author, int WorkCount, int RatingCount, double Score);
-
-public sealed record McpLibraryOverview(
-    McpLibraryCounts Counts,
-    McpWorkSummary[] InProgressWorks,
-    McpWorkSummary[] TopBooks,
-    McpWorkSummary[] TopScreens,
-    McpAuthorSummary[] TopAuthors);
-
-public sealed record McpRecordDetail(
-    string RecordId,
-    string WorkId,
-    string WorkTitle,
-    string? WorkSubtitle,
-    string? WorkAuthor,
-    string WorkKind,
-    DateOnly? StartedOn,
-    DateOnly? CompletedOn,
-    double? Rank,
-    int? Allure,
-    int? Immersion,
-    int? Rationality,
-    int? Illumination,
-    string? Notes,
-    int ProgressEntryCount);
-
-public sealed record McpWorkThoughts(
-    McpWorkSummary Work,
-    string? Origin,
-    IReadOnlyList<ThoughtNote> Notes);
-
-public sealed record McpThoughtHit(
-    string WorkId,
-    string WorkTitle,
-    string? WorkSubtitle,
-    string? WorkAuthor,
-    string WorkKind,
-    string MatchType,
-    string? NoteId,
-    DateOnly? LoggedOn,
-    string? Location,
-    string? Content,
-    string? Origin,
-    int? NoteCount,
-    DateTimeOffset UpdatedAt);
 
 public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
 {
@@ -91,13 +13,17 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                {{WorkSummarySql.RatedCount}} AS rated_count,
                {{WorkSummarySql.DisplayedRank}} AS aggregate_rank,
                MAX(e.completed_on) AS latest_activity,
-               w.created_at,
-               (SELECT json_group_array(name)
-                FROM (SELECT t.name FROM work_tags wt
-                      JOIN tags t ON t.id = wt.tag_id
-                      WHERE wt.work_id = w.id ORDER BY t.normalized_name)) AS tags
+               w.created_at
         FROM works w
         LEFT JOIN experiences e ON e.work_id = w.id
+        """;
+
+    // Column order matches ReadWorkSummary. Fetch tag names only for the selected rows.
+    private const string ReadSummaryColumns = $$"""
+        SELECT w.id, w.title, w.subtitle, w.author, w.kind, w.status, w.completed_count,
+               w.aggregate_rank, w.latest_activity,
+               (SELECT json_group_array(name) FROM ({{WorkSummarySql.OrderedTags}})) AS tags
+        FROM summaries w
         """;
 
     public async Task<McpLibraryOverview> GetOverviewAsync(int authorLimit = 8, int topWorksLimit = 5)
@@ -111,8 +37,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 {{SummaryProjection}}
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
-            FROM summaries
+            {{ReadSummaryColumns}}
             WHERE status = 'in_progress'
             ORDER BY COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, created_at DESC, id
             LIMIT 20;
@@ -148,8 +73,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         var tagKey = TagRepository.NormalizeLookupKey(tag);
 
         await using var connection = await OpenAsync();
-        await using var command = connection.CreateCommand();
-        command.CommandText = $$"""
+        return await ReadWorkSummariesAsync(connection, $$"""
             WITH summaries AS (
                 {{SummaryProjection}}
                 WHERE ($kind IS NULL OR w.kind = $kind)
@@ -174,28 +98,21 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                        OR contains_ordinal_ignore_case(w.author, $query))
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
-            FROM summaries
+            {{ReadSummaryColumns}}
             WHERE ($minRank IS NULL OR aggregate_rank >= $minRank)
             ORDER BY {{orderBy}}
             LIMIT $limit OFFSET $offset;
-            """;
-        command.Parameters.AddWithValue("$query", string.IsNullOrEmpty(query) ? DBNull.Value : query);
-        command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
-        command.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value);
-        command.Parameters.AddWithValue("$tag", (object?)tagKey ?? DBNull.Value);
-        command.Parameters.AddWithValue("$completedFrom", FormatDate(completedFrom));
-        command.Parameters.AddWithValue("$completedTo", FormatDate(completedTo));
-        command.Parameters.AddWithValue("$minRank", minRank.HasValue ? minRank.Value : DBNull.Value);
-        BindPage(command, limit, offset);
-
-        var results = new List<McpWorkSummary>();
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+            """, command =>
         {
-            results.Add(ReadWorkSummary(reader));
-        }
-        return results;
+            command.Parameters.AddWithValue("$query", string.IsNullOrEmpty(query) ? DBNull.Value : query);
+            command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
+            command.Parameters.AddWithValue("$status", (object?)status ?? DBNull.Value);
+            command.Parameters.AddWithValue("$tag", (object?)tagKey ?? DBNull.Value);
+            command.Parameters.AddWithValue("$completedFrom", FormatDate(completedFrom));
+            command.Parameters.AddWithValue("$completedTo", FormatDate(completedTo));
+            command.Parameters.AddWithValue("$minRank", minRank.HasValue ? minRank.Value : DBNull.Value);
+            BindPage(command, limit, offset);
+        });
     }
 
     public async Task<IReadOnlyList<McpTagSummary>> ListTagsAsync(string? kind, int limit, int offset)
@@ -318,37 +235,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         var work = await ReadSingleWorkSummaryAsync(connection, workId);
         if (work is null) return null;
 
-        await using var originCommand = connection.CreateCommand();
-        originCommand.CommandText = "SELECT origin FROM work_thoughts WHERE work_id = $workId;";
-        originCommand.Parameters.AddWithValue("$workId", workId);
-        var origin = await originCommand.ExecuteScalarAsync() as string;
-
-        await using var notesCommand = connection.CreateCommand();
-        notesCommand.CommandText = """
-            SELECT id, work_id, content, location, logged_on, created_at, updated_at
-            FROM thought_notes
-            WHERE work_id = $workId
-            ORDER BY logged_on DESC, created_at DESC, id DESC
-            LIMIT $limit OFFSET $offset;
-            """;
-        notesCommand.Parameters.AddWithValue("$workId", workId);
-        BindPage(notesCommand, limit, offset);
-
-        var notes = new List<ThoughtNote>();
-        await using var reader = await notesCommand.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            notes.Add(new ThoughtNote
-            {
-                Id = reader.GetString(0),
-                WorkId = reader.GetString(1),
-                Content = reader.GetString(2),
-                Location = reader.IsDBNull(3) ? null : reader.GetString(3),
-                LoggedOn = DateOnly.Parse(reader.GetString(4), CultureInfo.InvariantCulture),
-                CreatedAt = DateTimeOffset.Parse(reader.GetString(5), CultureInfo.InvariantCulture),
-                UpdatedAt = DateTimeOffset.Parse(reader.GetString(6), CultureInfo.InvariantCulture)
-            });
-        }
+        var (origin, notes) = await ThoughtsRepository.ReadThreadAsync(connection, workId, newestFirst: true, limit, offset);
         return new McpWorkThoughts(work, origin, notes);
     }
 
@@ -366,23 +253,13 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
 
         if (!hasFilter)
         {
-            command.CommandText = """
+            command.CommandText = $$"""
                 SELECT w.id, w.title, w.subtitle, w.author, w.kind,
-                       'summary' AS match_type,
-                       NULL AS note_id,
-                       (SELECT n.logged_on FROM thought_notes n WHERE n.work_id = t.work_id
-                        ORDER BY n.logged_on DESC, n.created_at DESC, n.id DESC LIMIT 1) AS logged_on,
-                       (SELECT n.location FROM thought_notes n WHERE n.work_id = t.work_id
-                        ORDER BY n.logged_on DESC, n.created_at DESC, n.id DESC LIMIT 1) AS location,
-                       (SELECT n.content FROM thought_notes n WHERE n.work_id = t.work_id
-                        ORDER BY n.logged_on DESC, n.created_at DESC, n.id DESC LIMIT 1) AS content,
-                       t.origin,
-                       (SELECT COUNT(*) FROM thought_notes n WHERE n.work_id = t.work_id) AS note_count,
-                       t.updated_at
-                FROM work_thoughts t
+                       'summary' AS match_type, NULL AS note_id,
+                       t.logged_on, t.location, t.content, t.origin, t.note_count, t.updated_at
+                FROM ({{ThoughtsRepository.SummarySelect}}) t
                 JOIN works w ON w.id = t.work_id
                 WHERE ($kind IS NULL OR w.kind = $kind)
-                  AND (t.origin IS NOT NULL OR EXISTS (SELECT 1 FROM thought_notes n WHERE n.work_id = t.work_id))
                 ORDER BY t.updated_at DESC, w.id
                 LIMIT $limit OFFSET $offset;
                 """;
@@ -524,8 +401,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 WHERE w.kind = $kind
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
-            FROM summaries
+            {{ReadSummaryColumns}}
             WHERE aggregate_rank IS NOT NULL
             ORDER BY aggregate_rank DESC, rated_count DESC, latest_activity DESC, title COLLATE NOCASE, id
             LIMIT $limit;
@@ -545,8 +421,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                 WHERE w.id = $id
                 GROUP BY w.id
             )
-            SELECT id, title, subtitle, author, kind, status, completed_count, aggregate_rank, latest_activity, tags
-            FROM summaries;
+            {{ReadSummaryColumns}};
             """;
         command.Parameters.AddWithValue("$id", workId);
         await using var reader = await command.ExecuteReaderAsync();

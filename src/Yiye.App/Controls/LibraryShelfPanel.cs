@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Yiye.Presentation;
 
 namespace Yiye.Controls;
 
@@ -17,7 +18,7 @@ public sealed class LibraryShelfPanel : Panel
     }
     private double _rowHeight;
 
-    private int Columns(double width) => Math.Max(1, (int)(width / MinimumTileWidth));
+    private int Columns(double width) => ShelfPagination.Columns(width, MinimumTileWidth);
 
     protected override Size MeasureOverride(Size availableSize)
     {
