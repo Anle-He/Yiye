@@ -30,10 +30,9 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
         var works = new List<MediaWork>();
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
-        // Keep this ORDER BY in sync with WorkCatalog.RecentOrder for binary insertion after edits.
-        command.CommandText = WorkSelect + "\n" + """
+        command.CommandText = WorkSelect + "\n" + $$"""
             GROUP BY w.id
-            ORDER BY COALESCE(latest_activity, substr(w.created_at, 1, 10)) DESC, w.created_at DESC, w.id;
+            ORDER BY {{WorkOrdering.RecentSql("w")}};
             """;
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())

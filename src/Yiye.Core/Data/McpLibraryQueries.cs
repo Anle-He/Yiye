@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Yiye.Models;
 
 namespace Yiye.Data;
 
@@ -39,7 +40,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
             )
             {{ReadSummaryColumns}}
             WHERE status = 'in_progress'
-            ORDER BY COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, created_at DESC, id
+            ORDER BY {{WorkOrdering.RecentSql()}}
             LIMIT 20;
             """);
 
@@ -68,7 +69,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         {
             "rating" => "aggregate_rank IS NULL ASC, aggregate_rank DESC, rated_count DESC, COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, id",
             "title" => "title COLLATE NOCASE ASC, id",
-            _ => "COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, created_at DESC, id"
+            _ => WorkOrdering.RecentSql()
         };
         var tagKey = TagRepository.NormalizeLookupKey(tag);
 
