@@ -18,6 +18,14 @@ public sealed class LibraryShelfPanel : Panel
     }
     private double _rowHeight;
 
+    public static readonly DependencyProperty IsMixedProperty = DependencyProperty.Register(
+        nameof(IsMixed), typeof(bool), typeof(LibraryShelfPanel));
+    public bool IsMixed
+    {
+        get => (bool)GetValue(IsMixedProperty);
+        set => SetValue(IsMixedProperty, value);
+    }
+
     private int Columns(double width) => ShelfPagination.Columns(width, MinimumTileWidth);
 
     protected override Size MeasureOverride(Size availableSize)

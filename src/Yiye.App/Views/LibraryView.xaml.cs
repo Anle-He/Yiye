@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -26,7 +25,6 @@ public partial class LibraryView : UserControl
     private int _monthPageSize = 1;
     private long _lastWheelPageTick;
     private readonly CoverMotion _coverMotion = new();
-    private readonly ListCollectionView _pageWorksView;
     private readonly ShelfPagination _workPages = new();
     private readonly List<BitmapSource> _startupCovers = [];
     private CancellationTokenSource? _startupCoverPreload;
@@ -57,12 +55,7 @@ public partial class LibraryView : UserControl
     public LibraryView()
     {
         InitializeComponent();
-        _pageWorksView = new ListCollectionView(PageWorks);
-        var grouping = new PropertyGroupDescription(nameof(WorkCard.KindLabel));
-        grouping.GroupNames.Add("书籍");
-        grouping.GroupNames.Add("影视");
-        _pageWorksView.GroupDescriptions.Add(grouping);
-        WorkList.ItemsSource = _pageWorksView;
+        WorkList.ItemsSource = PageWorks;
         DataContext = this;
         IsVisibleChanged += (_, args) =>
         {
@@ -289,7 +282,11 @@ public partial class LibraryView : UserControl
         }
         else
         {
-            if (!_workPages.Resize(width, height) && keepFirstWork) return;
+            var padding = ShelfSurface.Padding;
+            var border = ShelfSurface.BorderThickness;
+            var shelfWidth = width - padding.Left - padding.Right - border.Left - border.Right;
+            var shelfHeight = height - padding.Top - padding.Bottom - border.Top - border.Bottom;
+            if (!_workPages.Resize(shelfWidth, shelfHeight) && keepFirstWork) return;
             PageCount = _workPages.Count;
             if (firstWorkId is not null)
             {

@@ -16,6 +16,7 @@ public sealed class WorkCard(MediaWork value)
     public double? AggregateRank => Value.AggregateRank;
     public DateOnly? LatestActivityOn => Value.LatestActivityOn;
 
+    public bool HasAuthor => Kind == "book" && !string.IsNullOrWhiteSpace(Author);
     public string KindLabel => Kind == "book" ? "书籍" : "影视";
     public string AggregateRankLabel => AggregateRank is null
         ? "暂无评分"

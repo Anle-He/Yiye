@@ -8,10 +8,10 @@ public sealed class ShelfPaginationTests
     [Theory]
     [InlineData(1, 1)]
     [InlineData(924, 452)]
-    [InlineData(1224, 543)]
-    [InlineData(1224, 544)]
+    [InlineData(1180, 415)]
+    [InlineData(1180, 416)]
     [InlineData(2150, 1160)]
-    public void MixedLibraryKeepsEachGroupInOrderAndEveryWorkReachable(double width, double height)
+    public void PagingPreservesTheGlobalOrderAndEveryWorkIsReachable(double width, double height)
     {
         var works = Enumerable.Range(1, 263)
             .Select(index => Card(index, index % 3 == 0 ? "screen" : "book")).ToArray();
@@ -19,7 +19,7 @@ public sealed class ShelfPaginationTests
         pages.SetItems(works);
         Assert.True(pages.Resize(width, height));
         Assert.False(pages.Resize(width, height));
-        Assert.Equal(works.OrderBy(work => work.Kind), Enumerable.Range(0, pages.Count).SelectMany(page => pages[page]));
+        Assert.Equal(works, Enumerable.Range(0, pages.Count).SelectMany(page => pages[page]));
         for (var page = 0; page < pages.Count; page++)
         {
             Assert.NotEmpty(pages[page]);
@@ -29,20 +29,41 @@ public sealed class ShelfPaginationTests
     }
 
     [Fact]
-    public void GroupHeadingsAndPartialRowsConsumeSpaceBeforeAnotherKindFits()
+    public void FourteenBooksAndFiveScreensFitOnOneTenColumnShelf()
     {
         var pages = new ShelfPagination();
-        var cards = new[] { Card(1), Card(2, "screen"), Card(3, "screen"), Card(4, "screen") };
+        var cards = Enumerable.Range(0, 19).Select(i => Card(i, i < 14 ? "book" : "screen")).ToArray();
         pages.SetItems(cards);
-        // Two columns. Each group needs 64 units and at least one 208-unit row.
-        pages.Resize(264, 543);
-        Assert.Single(pages[0]);
-        pages.Resize(264, 544);
-        Assert.Equal(cards[..3], pages[0]);
-        Assert.Same(cards[3], Assert.Single(pages[1]));
-        pages.Resize(264, 752);
-        Assert.Equal(cards, pages[0]);
+        pages.Resize(1180, 416);
         Assert.Equal(1, pages.Count);
+        Assert.Equal(cards, pages[0]);
+
+        pages.Resize(1179, 416);
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(cards[..18], pages[0]);
+        Assert.Same(cards[18], Assert.Single(pages[1]));
+        Assert.Equal(1, pages.PageOf(cards[18].Id));
+        pages.Resize(1180, 416);
+        Assert.Equal(0, pages.PageOf(cards[18].Id));
+    }
+
+    [Fact]
+    public void RatingSortPutsTheHighestRatedWorkFirstAcrossKinds()
+    {
+        var selection = new LibrarySelection();
+        var works = new[]
+        {
+            new MediaWork { Title = "未评分", Kind = "book" },
+            new MediaWork { Title = "书", Kind = "book", AggregateRank = 3.3 },
+            new MediaWork { Title = "电影", Kind = "screen", AggregateRank = 3.7 },
+            new MediaWork { Title = "剧集", Kind = "screen", AggregateRank = 2.8 }
+        };
+        selection.SetSortOrder("rating");
+        var pages = new ShelfPagination();
+        pages.SetItems(selection.Filter(works));
+        pages.Resize(236, 208);
+        Assert.Equal(["电影", "书"], pages[0].Select(card => card.Title));
+        Assert.Equal(["剧集", "未评分"], pages[1].Select(card => card.Title));
     }
 
     [Fact]

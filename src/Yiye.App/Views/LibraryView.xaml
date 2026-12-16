@@ -201,44 +201,21 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
-                <ListBox x:Name="WorkList" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0"
-                         SelectionChanged="WorkList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" VirtualizingPanel.IsVirtualizing="False"
-                         ItemContainerStyle="{StaticResource LibraryWorkItem}">
-                    <!-- GroupStyle.Panel lays out groups; ItemsPanel lays out the works inside each group. -->
-                    <ListBox.ItemsPanel><ItemsPanelTemplate><shelf:LibraryShelfPanel MinimumTileWidth="{x:Static present:ShelfPagination.TileWidth}" /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                    <ListBox.GroupStyle>
-                        <GroupStyle HidesIfEmpty="True">
-                            <GroupStyle.Panel><ItemsPanelTemplate><StackPanel Orientation="Vertical" /></ItemsPanelTemplate></GroupStyle.Panel>
-                            <GroupStyle.ContainerStyle>
-                                <Style TargetType="GroupItem">
-                                    <Setter Property="Margin" Value="0,0,0,12" />
-                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="GroupItem">
-                                                <Border x:Name="ShelfGroupPanel" Background="{StaticResource SurfaceBrush}" CornerRadius="13"
-                                                        BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" Padding="11,9">
-                                                    <Grid>
-                                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                                        <DockPanel Height="24" Margin="3,0,4,8" IsHitTestVisible="False">
-                                                            <Control Style="{StaticResource ShelfGroupGlyph}" />
-                                                            <TextBlock x:Name="ShelfGroupHeading" Text="{Binding Name}" VerticalAlignment="Center"
-                                                                       Style="{StaticResource SectionTitle}" />
-                                                            <Border Height="1" Margin="14,0,0,0" Background="{StaticResource DividerBrush}" VerticalAlignment="Center" />
-                                                        </DockPanel>
-                                                        <ItemsPresenter Grid.Row="1" />
-                                                    </Grid>
-                                                </Border>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </GroupStyle.ContainerStyle>
-                        </GroupStyle>
-                    </ListBox.GroupStyle>
-                    <ListBox.ItemTemplate><StaticResource ResourceKey="ShelfWorkTemplate" /></ListBox.ItemTemplate>
-                </ListBox>
+                <Border x:Name="ShelfSurface" Style="{StaticResource ReadingPanel}" Padding="11,11,3,3" VerticalAlignment="Top"
+                        Visibility="{Binding Visibility, ElementName=WorkList}">
+                    <ListBox x:Name="WorkList" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0"
+                             SelectionChanged="WorkList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" VirtualizingPanel.IsVirtualizing="False"
+                             ItemContainerStyle="{StaticResource LibraryWorkItem}">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <shelf:LibraryShelfPanel IsMixed="{Binding Path=(Selector.IsSelected), ElementName=AllFilterButton}"
+                                                         MinimumTileWidth="{x:Static present:ShelfPagination.TileWidth}" />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate><StaticResource ResourceKey="ShelfWorkTemplate" /></ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
             </Grid>
             <Grid x:Name="LibraryPager" Grid.Row="3" Margin="0,8,0,0" Height="34" Visibility="Hidden">
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
