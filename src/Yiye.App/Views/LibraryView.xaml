@@ -38,11 +38,13 @@
                             <Button x:Name="ScreenFilterButton" Content="影视" Tag="screen" Click="Filter_Click" Style="{StaticResource FilterButton}" />
                         </StackPanel>
                     </Border>
-                    <ToggleButton x:Name="TagFilterToggle" Click="TagFilterToggle_Click" Visibility="Collapsed"
+                    <ToggleButton x:Name="TagFilterToggle" Click="TagFilterToggle_Click"
+                                  IsEnabled="False" ToolTipService.ShowOnDisabled="True"
                                   Style="{StaticResource TagPaperChip}" Margin="12,0,0,0" Padding="11,5" VerticalAlignment="Center" FontSize="13">
                         <StackPanel Orientation="Horizontal">
                             <md:PackIcon Kind="TagOutline" Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,5,0" />
-                            <TextBlock x:Name="TagFilterLabel" Text="标签" MaxWidth="136" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="TagFilterLabel" Text="标签" Width="86" TextAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
                             <md:PackIcon Width="16" Height="16" VerticalAlignment="Center" Margin="4,0,0,0">
                                 <md:PackIcon.Style>
                                     <Style TargetType="md:PackIcon">

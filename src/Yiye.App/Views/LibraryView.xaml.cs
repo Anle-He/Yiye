@@ -223,8 +223,9 @@ public partial class LibraryView : UserControl
         var available = hasBookTags || hasScreenTags;
         BookTagGroup.Visibility = hasBookTags ? Visibility.Visible : Visibility.Collapsed;
         ScreenTagGroup.Visibility = hasScreenTags ? Visibility.Visible : Visibility.Collapsed;
-        TagFilterToggle.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-        TagFilterBar.Visibility = available && TagFilterToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        TagFilterToggle.IsEnabled = available;
+        if (!available) TagFilterToggle.IsChecked = false;
+        TagFilterBar.Visibility = TagFilterToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         var selected = new List<string>();
         foreach (var choice in _bookTags.Concat(_screenTags))
         {
@@ -238,7 +239,8 @@ public partial class LibraryView : UserControl
             1 when TagFilterToggle.IsChecked != true => selected[0],
             _ => $"标签（{count}）"
         };
-        var description = count == 0 ? "按标签筛选作品" : $"已选标签 {string.Join("、", selected)}";
+        var description = !available ? "暂无可筛选的标签，可在作品详情页添加"
+            : count == 0 ? "按标签筛选作品" : $"已选标签 {string.Join("、", selected)}";
         AutomationProperties.SetName(TagFilterToggle, description);
         Selector.SetIsSelected(TagFilterToggle, count > 0);
         TagFilterToggle.ToolTip = description;

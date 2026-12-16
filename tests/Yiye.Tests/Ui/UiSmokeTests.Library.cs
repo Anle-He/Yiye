@@ -17,15 +17,21 @@ public sealed partial class UiSmokeTests
     {
         var window = new MainWindow(new LibraryApplication(context.Database));
         window.ShowLibrary();
+        var bookTag = new WorkTag("book-tag", "超过按钮宽度的书籍标签", "book");
         var works = Enumerable.Range(0, 19).Select(index => new MediaWork
         {
             Title = index == 11 ? "走夜路请放声歌唱：一段较长的副题" : $"收藏作品 {index:00}",
             Kind = index % 4 == 1 ? "screen" : "book",
             Author = index % 4 == 1 || index == 2 ? null : $"作者 {index:00}",
+            Tags = index == 0 ? [bookTag] : [],
             PrimaryCoverPath = index < 3 || index == 11 ? null : coverPath, AggregateRank = index == 1 ? 3.7 : 2.4,
             ExperienceCount = 1, LatestActivityOn = new DateOnly(2026, 9, 18)
         }).ToList();
+        window.LibraryView.SetTagCatalog([new TagSummary(bookTag, 1)]);
         window.LibraryView.SetWorks(works);
+        var tagToggle = (ToggleButton)Find(window, "TagFilterToggle");
+        var tagBar = (Border)Find(window, "TagFilterBar");
+        var workCount = (TextBlock)Find(window, "LibraryCountText");
         var list = (Panel)Find(window, "WorkList");
         WorkCard[] DisplayedWorks() => WorkTiles(list).Select(tile => (WorkCard)tile.Content).ToArray();
         var monthOverview = (ScrollViewer)Find(window, "MonthOverview");
@@ -47,8 +53,12 @@ public sealed partial class UiSmokeTests
         }
         void Choose(string name)
         {
+            var countLeft = workCount.TranslatePoint(new Point(), root).X;
             Assert.IsType<Button>(window.LibraryView.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout();
+            Assert.Equal(countLeft, workCount.TranslatePoint(new Point(), root).X);
+            Assert.Equal(Visibility.Visible, tagToggle.Visibility);
+            Assert.Equal(window.LibraryView.Selection.Kind != "screen", tagToggle.IsEnabled);
         }
         void AssertSelectionIndicator(string name, Visibility visibility)
         {
@@ -135,11 +145,23 @@ public sealed partial class UiSmokeTests
             Assert.Equal(14, WorkTiles(list).Length);
             Assert.All(DisplayedWorks(), card => Assert.Equal("book", card.Kind));
             AssertCurrentPage();
+            var countLeft = workCount.TranslatePoint(new Point(), root).X;
+            window.LibraryView.OpenTagFilter(bookTag);
+            Layout();
+            Assert.Equal(Visibility.Visible, tagBar.Visibility);
+            Assert.Equal(countLeft, workCount.TranslatePoint(new Point(), root).X);
             Choose("ScreenFilterButton");
+            Assert.False(tagToggle.IsChecked);
+            Assert.True(ToolTipService.GetShowOnDisabled(tagToggle));
+            Assert.Contains("暂无", Assert.IsType<string>(tagToggle.ToolTip));
+            Assert.Equal(Visibility.Collapsed, tagBar.Visibility);
             Assert.Equal(5, WorkTiles(list).Length);
             Assert.All(DisplayedWorks(), card => Assert.Equal("screen", card.Kind));
             AssertCurrentPage();
+            SaveSnapshot(root, "library-screen-no-tags.png");
             Choose("AllFilterButton");
+            Assert.Equal(Visibility.Collapsed, tagBar.Visibility);
+            Assert.Empty(window.LibraryView.Selection.SelectedTagIds);
             Choose("RatingSortButton");
             Assert.Equal(works[1].Id, DisplayedWorks()[0].Id);
             AssertEveryWorkIsReachable();
@@ -172,6 +194,14 @@ public sealed partial class UiSmokeTests
             AssertSelectionIndicator("MonthViewButton", Visibility.Visible);
             AssertSelectionIndicator("ScreenFilterButton", Visibility.Visible);
             Choose("CoverViewButton");
+            Choose("AllFilterButton");
+            window.LibraryView.OpenTagFilter(bookTag);
+            tagToggle.IsChecked = false;
+            tagToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Layout();
+            Assert.Equal(bookTag.Name, ((TextBlock)Find(window, "TagFilterLabel")).Text);
+            Assert.Contains(bookTag.Name, Assert.IsType<string>(tagToggle.ToolTip));
+            Choose("ScreenFilterButton");
             Choose("AllFilterButton");
             AssertSelectionIndicator("MonthViewButton", Visibility.Collapsed);
             AssertSelectionIndicator("CoverViewButton", Visibility.Visible);

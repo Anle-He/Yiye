@@ -60,11 +60,18 @@ public sealed partial class UiSmokeTests
         {
             window.InitializeLibraryAsync().GetAwaiter().GetResult();
             window.Show();
+            window.ShowLibrary();
+            ClickVisible((Button)Find(window, "ScreenFilterButton"));
+            window.UpdateLayout();
+            var tagToggle = (ToggleButton)Find(window, "TagFilterToggle");
+            Assert.True(tagToggle.IsVisible);
+            Assert.False(tagToggle.IsEnabled);
             Open(book);
             AddTag("建筑美学", fromSuggestion: true);
             AddTag("会重读");
             Open(film);
             AddTag("建筑美学");
+            Assert.True(tagToggle.IsEnabled);
             ClickVisible(TagButton((FrameworkElement)Find(window, "WorkTagList"), "建筑美学"));
             Assert.Equal("screen", window.LibraryView.Selection.Kind);
             Assert.Equal(film.Id, Assert.Single(window.LibraryView.VisibleWorks).Id);
@@ -88,7 +95,6 @@ public sealed partial class UiSmokeTests
             Assert.DoesNotContain(Descendants(bookList).OfType<Control>(),
                 element => element.Name == "ShelfFallbackIcon" && element.IsVisible);
             SaveSnapshot(window, "work-tags-with-grades.png");
-            var tagToggle = (ToggleButton)Find(window, "TagFilterToggle");
             tagToggle.IsChecked = false;
             tagToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             window.UpdateLayout();
