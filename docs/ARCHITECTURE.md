@@ -27,7 +27,11 @@
 
 `Themes/Palette.xaml` 定义色彩、字体和封面底纹，`ApplicationTheme.xaml` 组合公共控件、标题、文本框和表单样式。`Shell.xaml`、`Dashboard.xaml`、`Shelf.xaml` 分别由主窗口、首页和作品库加载。图标及刻度轮有各自的资源字典。顶栏、搜索和筛选以陶土色表示当前选择，书籍和影视用不同图标辅助区分。`PageLayout` 依据工具栏下方的实际空间切换首页与详情的紧凑布局。
 
-首页与作品库通过 `ShelfCoverLoading` 共用解码缓存。首页空闲时预加载作品库首屏，最多 16 张、16 MiB。首次显示后释放预加载保留的引用。`CoverText` 只处理缺封面时显示的标题，末尾两个字保持在一起，搜索、朗读和存储仍使用原文。`CoverMotion` 衔接月份、列表与详情之间的封面过渡，遵循系统动画设置。`AuthorShelfPanel` 在空间不足时优先展示靠前的书脊，预留焦点和悬停上移的空间。
+`LibraryShelfPanel` 最多保留一页卡片。筛选或排序时先按作品 ID 或月份匹配原卡片，再复用空出的卡片。隐藏的卡片不参与布局和键盘导航，更新作品目录时清除。每张月份卡片最多展示三张封面，切换类别时复用原有的预览控件。
+
+首页与作品库通过 `ShelfCoverLoading` 异步加载封面并共用解码缓存。首页空闲时预加载作品库首屏，最多 16 张、16 MiB，首次显示后释放预加载引用。多页作品库和月份总览在切换类别时临时保留被替换的缩略图，最多 16 MiB，离开作品库、切换视图或更新目录时释放。
+
+`CoverText` 只处理缺封面时显示的标题，末尾两个字保持在一起，搜索、朗读和存储仍使用原文。`CoverMotion` 衔接月份、列表与详情之间的封面过渡，遵循系统动画设置。`AuthorShelfPanel` 在空间不足时优先展示靠前的书脊，预留焦点和悬停上移的空间。
 
 `WorkDetailView` 的评分环按 `RatingScale.RankMaximum` 归一化。评分项名称单独使用 `ExperienceDimensionFont`，依次回退到 Monotype Corsiva、Gabriola 和 Palatino Linotype。常规字号 19，前三个字母 26，分项数值使用 Georgia 22 和 14。作品综合分和本次评分使用 Georgia 25 和 30。`ReadingCompletionPopover` 处理新阅读的日期和评分，观看、编辑与历史补记沿用独立窗口。
 

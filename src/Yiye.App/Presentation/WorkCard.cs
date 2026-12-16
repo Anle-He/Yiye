@@ -2,9 +2,8 @@ using Yiye.Models;
 
 namespace Yiye.Presentation;
 
-public sealed class WorkCard(MediaWork value)
+public sealed record WorkCard(MediaWork Value)
 {
-    public MediaWork Value { get; } = value;
     public WorkTagStanding? TagStanding { get; init; }
     public string Id => Value.Id;
     public string Title => Value.Title;

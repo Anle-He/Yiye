@@ -134,11 +134,9 @@ public sealed partial class UiSmokeTests
             Assert.Equal("2026-09", window.LibraryView.Selection.ExpandedMonthKey);
             Assert.Equal("navigation", window.LibraryView.Selection.Query);
             Assert.Equal("book", window.LibraryView.Selection.Kind);
-            var list = (ListBox)Find(window, "WorkList");
-            Assert.Null(list.SelectedItem);
+            var list = (Panel)Find(window, "WorkList");
             window.UpdateLayout();
-            var scroll = Descendants(list).OfType<ScrollViewer>().Single();
-            Assert.InRange(scroll.ScrollableHeight, 0, 1);
+            Assert.All(WorkTiles(list), tile => AssertWithin(tile, list));
             Assert.True(window.LibraryView.PageCount > 1);
             window.LibraryView.SetPage(window.LibraryView.PageCount - 1);
             window.UpdateLayout();
@@ -148,7 +146,7 @@ public sealed partial class UiSmokeTests
             window.GoBack(); window.UpdateLayout();
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(pageIndex, window.LibraryView.PageIndex);
-            Assert.True(Descendants(list).OfType<ListBoxItem>().Any(item =>
+            Assert.True(WorkTiles(list).Any(item =>
                 item.DataContext is WorkCard card && card.Id == pageWork.Id && item.IsKeyboardFocusWithin),
                 "Returning from a work should restore focus to that work in its library group.");
 

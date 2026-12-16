@@ -200,9 +200,9 @@ public sealed partial class UiSmokeTests
             { RoutedEvent = Keyboard.KeyDownEvent });
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(LibraryPageKind.Library, window.CurrentPage);
-            var results = (ListBox)window.LibraryView.FindName("WorkList");
+            var results = (Panel)window.LibraryView.FindName("WorkList");
             Assert.True(results.IsVisible);
-            results.SelectedItem = Assert.Single(results.Items.Cast<object>());
+            ClickVisible(Assert.Single(WorkTiles(results)));
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(work.Id, window.DetailView.Work?.Id);
             var workMenu = (Button)window.DetailView.FindName("WorkMenuButton");

@@ -36,7 +36,7 @@ public sealed partial class UiSmokeTests
                 tag.Name == name && Equals(item.Content, name));
         Border CoverGrade(string workId)
         {
-            var item = Assert.Single(Descendants((FrameworkElement)Find(window, "WorkList")).OfType<ListBoxItem>(),
+            var item = Assert.Single(WorkTiles((FrameworkElement)Find(window, "WorkList")),
                 element => element.DataContext is WorkCard work && work.Id == workId);
             return Assert.Single(Descendants(item).OfType<Border>(), element => element.Name == "CoverTagGrade");
         }

@@ -13,6 +13,7 @@ public sealed class ShelfPagination
     private WorkCard[] _cards = [];
     private int _pageSize;
 
+    public int Capacity => _pageSize;
     public int Count => _pageSize == 0 || _cards.Length == 0 ? 1 : 1 + (_cards.Length - 1) / _pageSize;
     public IReadOnlyList<WorkCard> this[int page]
     {

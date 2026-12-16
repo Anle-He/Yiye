@@ -10,7 +10,7 @@ namespace Yiye.Tests;
 
 public sealed partial class UiSmokeTests
 {
-    private static ListBoxItem[] WorkTiles(DependencyObject shelf) => Descendants(shelf).OfType<ListBoxItem>()
+    private static Button[] WorkTiles(DependencyObject shelf) => Descendants(shelf).OfType<Button>()
         .Where(tile => tile.Content is WorkCard && tile.Visibility == Visibility.Visible).ToArray();
 
     private static void AssertLibraryLayout(TempDatabase context, string coverPath)
@@ -26,7 +26,7 @@ public sealed partial class UiSmokeTests
             ExperienceCount = 1, LatestActivityOn = new DateOnly(2026, 9, 18)
         }).ToList();
         window.LibraryView.SetWorks(works);
-        var list = (ListBox)Find(window, "WorkList");
+        var list = (Panel)Find(window, "WorkList");
         WorkCard[] DisplayedWorks() => WorkTiles(list).Select(tile => (WorkCard)tile.Content).ToArray();
         var monthOverview = (ScrollViewer)Find(window, "MonthOverview");
         var nextPage = (Button)Find(window, "NextPageButton");
@@ -61,8 +61,10 @@ public sealed partial class UiSmokeTests
         {
             var tiles = WorkTiles(list);
             Assert.Equal(window.LibraryView.PageWorks.Select(work => work.Id), DisplayedWorks().Select(work => work.Id));
+            Assert.Equal(Enumerable.Range(0, tiles.Length), tiles.Select(tile => tile.TabIndex));
             AssertWithin(list, (FrameworkElement)Find(window, "PageViewport"));
             AssertNoOverlap(tiles, list);
+            Assert.All(list.Children.OfType<Button>().Except(tiles), tile => Assert.False(tile.IsEnabled));
             foreach (var tile in tiles)
             {
                 AssertWithin(tile, list);
@@ -78,9 +80,7 @@ public sealed partial class UiSmokeTests
                 var image = Assert.Single(Descendants(tile).OfType<Image>());
                 Assert.Equal(work.PrimaryCoverPath, Yiye.Behaviors.ShelfCoverLoading.GetPath(image));
             }
-            var scroll = Descendants(list).OfType<ScrollViewer>().Single();
-            AssertScrollAccess(scroll);
-            Assert.InRange(scroll.ScrollableHeight, 0, 1);
+            Assert.Empty(Descendants(list).OfType<ScrollViewer>());
             AssertWithin((FrameworkElement)Find(window, "LibraryPager"), root);
             AssertWithin(nextPage, root);
             AssertWithin(previousPage, root);
@@ -129,6 +129,8 @@ public sealed partial class UiSmokeTests
             AssertEveryWorkIsReachable();
             SaveSnapshot(root, "library-grid.png");
 
+            var initialCovers = WorkTiles(list).ToDictionary(tile => ((WorkCard)tile.Content).Id,
+                tile => Assert.Single(Descendants(tile).OfType<Image>()));
             Choose("BookFilterButton");
             Assert.Equal(14, WorkTiles(list).Length);
             Assert.All(DisplayedWorks(), card => Assert.Equal("book", card.Kind));
@@ -141,13 +143,15 @@ public sealed partial class UiSmokeTests
             Choose("RatingSortButton");
             Assert.Equal(works[1].Id, DisplayedWorks()[0].Id);
             AssertEveryWorkIsReachable();
+            Assert.All(WorkTiles(list), tile => Assert.Same(initialCovers[((WorkCard)tile.Content).Id],
+                Assert.Single(Descendants(tile).OfType<Image>())));
             Choose("RecentSortButton");
             Assert.Equal(works.Select(work => work.Id), DisplayedWorks().Select(card => card.Id));
 
             // At nine columns the last work moves to page two. Widening by one unit should bring it back.
             width += 10 * ShelfPagination.TileWidth - list.ActualWidth - 1;
             Layout();
-            Assert.Equal(18, list.Items.Count);
+            Assert.Equal(18, list.Children.Count);
             Choose("NextPageButton");
             Assert.Equal(works[^1].Id, Assert.Single(window.LibraryView.PageWorks).Id);
             width++;
@@ -185,8 +189,18 @@ public sealed partial class UiSmokeTests
             Assert.Equal(Visibility.Visible, monthOverview.Visibility);
             Assert.InRange(monthOverview.ScrollableHeight, 0, 1);
             SaveSnapshot(root, "library-months.png");
-            var monthButton = Descendants(monthOverview).OfType<Button>().Single(button => button.Name == "MonthDeckButton");
+            var monthButton = Descendants(monthOverview).OfType<Button>().Single(button => button.Content is LibraryMonth);
             AssertWithin(monthButton, monthOverview);
+            var slots = Descendants(monthButton).OfType<Image>().Where(image => image.Name == "MonthCover").ToArray();
+            Assert.Equal(3, slots.Length);
+            foreach (var filter in new[] { "BookFilterButton", "ScreenFilterButton", "AllFilterButton" })
+            {
+                Choose(filter);
+                var month = Assert.Single(window.LibraryView.PageMonths);
+                Assert.Same(month, monthButton.Content);
+                Assert.Equal(month.Works.Take(3).Reverse().Select(card => card.Id),
+                    slots.Select(image => Assert.IsType<LibraryMonthPreview>(image.DataContext).Work.Id));
+            }
             monthButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout();
             Assert.Equal(Visibility.Collapsed, monthOverview.Visibility);
@@ -231,7 +245,8 @@ public sealed partial class UiSmokeTests
             for (var page = 0; page < window.LibraryView.PageCount; page++)
             {
                 Assert.Equal(page, window.LibraryView.PageIndex);
-                var decks = Descendants(monthOverview).OfType<Button>().Where(button => button.Name == "MonthDeckButton").ToArray();
+                var decks = Descendants(monthOverview).OfType<Button>()
+                    .Where(button => button.Content is LibraryMonth && button.Visibility == Visibility.Visible).ToArray();
                 Assert.Equal(window.LibraryView.PageMonths.Count, decks.Length);
                 AssertNoOverlap(decks, monthOverview);
                 Assert.All(decks, deck => AssertWithin(deck, monthOverview));
@@ -289,8 +304,8 @@ public sealed partial class UiSmokeTests
         }
 
         var viewport = (FrameworkElement)view.FindName("PageViewport");
-        var list = (ListBox)view.FindName("WorkList");
-        var item = Assert.Single(Descendants(list).OfType<ListBoxItem>());
+        var list = (Panel)view.FindName("WorkList");
+        var item = Assert.Single(WorkTiles(list));
         AssertWithin(item, viewport);
         var tagScroll = Assert.Single(Descendants((FrameworkElement)view.FindName("TagFilterBar")).OfType<ScrollViewer>());
         Assert.True(tagScroll.ScrollableHeight > 0);
@@ -304,14 +319,14 @@ public sealed partial class UiSmokeTests
         var screen = new MediaWork { Title = "August screen", Kind = "screen", LatestActivityOn = new DateOnly(2026, 8, 20) };
         var undated = new MediaWork { Title = "Unrecorded", Kind = "book" };
         var view = new Yiye.Views.LibraryView();
-        var list = (ListBox)view.FindName("WorkList");
+        var list = (Panel)view.FindName("WorkList");
         view.SetWorks([book, screen, undated]);
         view.Measure(new Size(1160, 680));
         view.Arrange(new Rect(0, 0, 1160, 680));
         view.UpdateLayout();
         Assert.Equal(3, view.LibraryMonths.Count);
         Assert.False(view.IsMonthView);
-        Assert.Equal(3, list.Items.Count);
+        Assert.Equal(3, WorkTiles(list).Length);
         Assert.Equal(Visibility.Visible, list.Visibility);
         view.OpenMonth(view.LibraryMonths[0].Key);
         Assert.True(view.IsMonthView);
@@ -323,18 +338,19 @@ public sealed partial class UiSmokeTests
         view.SetFilter("screen", "");
         Assert.Equal(screen.Id, Assert.Single(Assert.Single(view.LibraryMonths).Works).Id);
         view.SetMonthView(false);
-        Assert.Equal(screen.Id, Assert.IsType<WorkCard>(Assert.Single(list.Items.Cast<object>())).Id);
+        var screenTile = Assert.Single(WorkTiles(list));
+        Assert.Equal(screen.Id, Assert.IsType<WorkCard>(screenTile.Content).Id);
         Assert.Equal("screen", Assert.Single(view.PageWorks).Kind);
         string? requested = null;
         view.WorkRequested += id => requested = id;
-        list.SelectedItem = view.VisibleWorks[0];
+        screenTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.Equal(screen.Id, requested);
-        Assert.Null(list.SelectedItem);
         view.SetFilter("screen", "missing");
         Assert.Empty(view.LibraryMonths);
         Assert.Empty(view.ExpandedMonthWorks);
         Assert.Equal(Visibility.Visible, ((FrameworkElement)view.FindName("EmptyState")).Visibility);
         Assert.Equal(Visibility.Collapsed, ((FrameworkElement)view.FindName("MonthOverview")).Visibility);
         Assert.Equal(Visibility.Collapsed, list.Visibility);
+        Assert.Empty(WorkTiles(list));
     }
 }

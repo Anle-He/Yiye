@@ -246,7 +246,7 @@ public sealed partial class UiSmokeTests
         {
             host.Show();
             host.UpdateLayout();
-            ListBoxItem Tile(MediaWork work) => Assert.Single(Descendants(view).OfType<ListBoxItem>(),
+            Button Tile(MediaWork work) => Assert.Single(WorkTiles(view),
                 item => item.DataContext is WorkCard card && card.Id == work.Id);
             Image Cover(MediaWork work) => Assert.Single(Descendants(Tile(work)).OfType<Image>(), image => image.Name == "ShelfCover");
             bool ShowsFallback(MediaWork work) => Assert.Single(Descendants(Tile(work)).OfType<TextBlock>(),
@@ -273,6 +273,72 @@ public sealed partial class UiSmokeTests
             var cachedCover = Cover(covered);
             Assert.Same(firstCover.Source, cachedCover.Source);
             Assert.False(ShelfCoverLoading.GetIsPending(cachedCover));
+
+            var screenPath = Path.Combine(context.Root, "screen-library-cover.png");
+            File.Copy(coverPath, screenPath);
+            var screen = new MediaWork { Title = "Screen", Kind = "screen", PrimaryCoverPath = screenPath };
+            view.ClearFilters();
+            view.SetWorks([covered, screen]);
+            host.UpdateLayout();
+            var bookTile = Tile(covered);
+            var screenCover = Cover(screen);
+            Assert.True(ShelfCoverLoading.GetIsPending(screenCover));
+
+            // Switch again before the queued cover decodes have a chance to run.
+            void Choose(string kind)
+            {
+                var button = Assert.IsType<Button>(view.FindName(kind + "FilterButton"));
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                host.UpdateLayout();
+            }
+            foreach (var kind in new[] { "Book", "Screen", "All", "Book", "Screen" }) Choose(kind);
+            var screenTile = Assert.Single(WorkTiles(view));
+            Assert.False(bookTile.Focus());
+            Assert.Same(screenCover, Cover(screen));
+            WaitForCoverRequests([screenCover]);
+            Assert.NotNull(screenCover.Source);
+            Assert.NotSame(firstCover.Source, screenCover.Source);
+            Assert.Equal(screenPath, ShelfCoverLoading.GetPath(screenCover));
+            Assert.Equal(screen.Title, System.Windows.Automation.AutomationProperties.GetName(screenTile));
+            string? opened = null;
+            view.WorkRequested += id => opened = id;
+            screenTile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(screen.Id, opened);
+
+            // The month changes from one preview to two and back, using the same front slot.
+            view.SetMonthView(true);
+            host.UpdateLayout();
+            Image[] Previews() => Descendants(view).OfType<Image>()
+                .Where(image => image.Name == "MonthCover" && image.IsVisible).ToArray();
+            var front = Assert.Single(Previews());
+            Assert.Same(screenCover.Source, front.Source);
+            Choose("All");
+            Assert.Equal(2, Previews().Length);
+            Assert.Same(front, Previews()[^1]);
+            Assert.Same(firstCover.Source, front.Source);
+            Choose("Screen");
+            Assert.Same(front, Assert.Single(Previews()));
+            Assert.Same(screenCover.Source, front.Source);
+            Assert.False(ShelfCoverLoading.GetIsPending(front));
+
+            view.SetMonthView(false);
+            host.UpdateLayout();
+            var current = Cover(screen);
+            var uncached = Path.Combine(context.Root, "superseded-cover.png");
+            File.Copy(coverPath, uncached);
+            view.SetWorks([new MediaWork { Id = screen.Id, Title = screen.Title, Kind = "screen", PrimaryCoverPath = uncached }]);
+            host.UpdateLayout();
+            Assert.True(ShelfCoverLoading.GetIsPending(current));
+            var changed = new MediaWork { Id = screen.Id, Title = "Updated", Kind = "screen", PrimaryCoverPath = coldPath };
+            view.SetWorks([changed]);
+            host.UpdateLayout();
+            DrainDispatcher(view.Dispatcher);
+            Assert.Same(current, Cover(changed));
+            Assert.False(ShelfCoverLoading.GetIsPending(current));
+            Assert.Equal(changed.Title, System.Windows.Automation.AutomationProperties.GetName(Tile(changed)));
+            Assert.Same(firstCover.Source, Cover(changed).Source);
+            view.SetWorks([]);
+            Assert.Empty(((Panel)view.FindName("WorkList")).Children);
         }
         finally { host.Close(); }
     }

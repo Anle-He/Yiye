@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
@@ -17,7 +16,7 @@ namespace Yiye.Views;
 public partial class LibraryView : UserControl
 {
     private const int StartupCoverLimit = 16;
-    private const int StartupCoverBudget = 16 * 1024 * 1024;
+    private const int ShelfCoverBudget = 16 * 1024 * 1024;
     private IReadOnlyList<MediaWork> _works = [];
     private bool _refreshing;
     private int _rememberedPageIndex;
@@ -27,6 +26,7 @@ public partial class LibraryView : UserControl
     private readonly CoverMotion _coverMotion = new();
     private readonly ShelfPagination _workPages = new();
     private readonly List<BitmapSource> _startupCovers = [];
+    private List<BitmapSource> _filterCovers = [];
     private CancellationTokenSource? _startupCoverPreload;
     private bool _startupCoversConsumed;
     private TagFilterChoice[] _bookTags = [];
@@ -42,8 +42,8 @@ public partial class LibraryView : UserControl
     public IReadOnlyList<WorkCard> VisibleWorks { get; private set; } = [];
     public IReadOnlyList<LibraryMonth> LibraryMonths => _months ??= LibraryMonth.Group(VisibleWorks);
     public IReadOnlyList<WorkCard> ExpandedMonthWorks { get; private set; } = [];
-    public ObservableCollection<WorkCard> PageWorks { get; } = [];
-    public ObservableCollection<LibraryMonth> PageMonths { get; } = [];
+    public IReadOnlyList<WorkCard> PageWorks { get; private set; } = [];
+    public IReadOnlyList<LibraryMonth> PageMonths { get; private set; } = [];
     public event Action<string>? WorkRequested;
     public event Action? AddWorkRequested;
     public event Action? ClearFilterRequested;
@@ -55,11 +55,15 @@ public partial class LibraryView : UserControl
     public LibraryView()
     {
         InitializeComponent();
-        WorkList.ItemsSource = PageWorks;
         DataContext = this;
         IsVisibleChanged += (_, args) =>
         {
-            if (args.NewValue is not true || _startupCoversConsumed) return;
+            if (args.NewValue is not true)
+            {
+                _filterCovers.Clear();
+                return;
+            }
+            if (_startupCoversConsumed) return;
             StopStartupCoverPreload();
             // Let the visible tiles take their references through the cache first.
             _ = Dispatcher.InvokeAsync(_startupCovers.Clear, DispatcherPriority.ContextIdle);
@@ -80,8 +84,11 @@ public partial class LibraryView : UserControl
 
     public void SetWorks(IReadOnlyList<MediaWork> works)
     {
+        _filterCovers.Clear();
         _works = works;
         ApplyFilters();
+        WorkList.DiscardHiddenTiles();
+        MonthList.DiscardHiddenTiles();
     }
 
     internal async Task PrepareStartupCoversAsync()
@@ -91,7 +98,7 @@ public partial class LibraryView : UserControl
         var paths = PageWorks.Select(work => work.PrimaryCoverPath).OfType<string>()
             .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase)
             .Take(StartupCoverLimit).ToArray();
-        var remainingBytes = (long)StartupCoverBudget;
+        var remainingBytes = (long)ShelfCoverBudget;
         using var preload = new CancellationTokenSource();
         _startupCoverPreload = preload;
         try
@@ -121,8 +128,31 @@ public partial class LibraryView : UserControl
         _startupCoverPreload?.Cancel();
     }
 
+    private IEnumerable<BitmapSource> CachedPageCovers() =>
+        PageWorks.Concat(PageMonths.SelectMany(month => month.PreviewCards).Select(card => card.Work))
+            .Select(work => work.PrimaryCoverPath).OfType<string>()
+            .Select(path => CoverImageConverter.FindCached(path, CoverImageConverter.ShelfDecodePixelWidth))
+            .OfType<BitmapSource>();
+
+    // A full page or a month deck can rebind a tile to a different cover. Only hold
+    // decoded images displaced by the filter; the new page keeps its own references.
+    private void RetainDisplacedCovers(IEnumerable<BitmapSource> previous)
+    {
+        var retained = new List<BitmapSource>();
+        long remaining = ShelfCoverBudget;
+        foreach (var bitmap in previous.Concat(_filterCovers).Except(CachedPageCovers()))
+        {
+            var bytes = (long)bitmap.PixelWidth * bitmap.PixelHeight * 4;
+            if (bytes > remaining) continue;
+            retained.Add(bitmap);
+            remaining -= bytes;
+        }
+        _filterCovers = retained;
+    }
+
     public void SetMonthView(bool monthView)
     {
+        _filterCovers.Clear();
         IsMonthView = monthView;
         Selection.Expand(null);
         ResetPagingAndApplyFilters();
@@ -130,8 +160,12 @@ public partial class LibraryView : UserControl
 
     public void SetFilter(string kind, string query)
     {
+        var changingCategory = IsVisible && kind != Selection.Kind;
+        var previous = changingCategory && (IsMonthOverview || _works.Count > _workPages.Capacity)
+            ? CachedPageCovers().ToArray() : null;
         Selection.SetFilter(kind, query);
         ResetPagingAndApplyFilters();
+        if (previous is not null) RetainDisplacedCovers(previous);
     }
 
     public void SetTagCatalog(IReadOnlyList<TagSummary> catalog)
@@ -255,6 +289,7 @@ public partial class LibraryView : UserControl
                 ? LibraryMonths.FirstOrDefault(month => month.Key == key) : null;
             ExpandedMonthWorks = expanded?.Works ?? [];
             if (expanded is null) Selection.Expand(null);
+            if (expanded is not null) _filterCovers.Clear();
             _workPages.SetItems(IsMonthOverview ? [] : CurrentWorks);
             MonthBackButton.Visibility = expanded is null ? Visibility.Collapsed : Visibility.Visible;
             RegularWorksHeader.Visibility = expanded is null ? Visibility.Collapsed : Visibility.Visible;
@@ -313,9 +348,10 @@ public partial class LibraryView : UserControl
         _refreshing = true;
         try
         {
-            ReplacePageItems(PageWorks, IsMonthOverview ? [] : _workPages[PageIndex]);
-            ReplacePageItems(PageMonths, IsMonthOverview ? LibraryMonths.Skip(PageIndex * _monthPageSize).Take(_monthPageSize) : []);
-            WorkList.SelectedItem = null;
+            PageWorks = IsMonthOverview ? [] : _workPages[PageIndex];
+            PageMonths = IsMonthOverview ? LibraryMonths.Skip(PageIndex * _monthPageSize).Take(_monthPageSize).ToArray() : [];
+            WorkList.ShowPage(PageWorks, _workPages.Capacity, work => work.Id);
+            MonthList.ShowPage(PageMonths, IsMonthOverview ? _monthPageSize : 0, month => month.Key);
             MonthOverview.Visibility = IsMonthOverview && PageMonths.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             WorkList.Visibility = !IsMonthOverview && PageWorks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             EmptyState.Visibility = VisibleWorks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -325,13 +361,6 @@ public partial class LibraryView : UserControl
             PageIndicatorText.Text = $"{PageIndex + 1} / {PageCount}";
         }
         finally { _refreshing = false; }
-    }
-
-    private static void ReplacePageItems<T>(ObservableCollection<T> current, IEnumerable<T> items)
-    {
-        if (current.SequenceEqual(items)) return;
-        current.Clear();
-        foreach (var item in items) current.Add(item);
     }
 
     private void PageViewport_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -371,16 +400,8 @@ public partial class LibraryView : UserControl
         var containingPage = _workPages.PageOf(workId);
         SetPage(containingPage >= 0 ? containingPage : _rememberedPageIndex);
         WorkList.UpdateLayout();
-        if (VisualTreeSearch.Find<ListBoxItem>(WorkList, item => item.DataContext is WorkCard work && work.Id == workId) is { } container)
-        {
-            _refreshing = true;
-            try { container.Focus(); WorkList.SelectedItem = null; }
-            finally { _refreshing = false; }
-        }
+        WorkList.FocusTile(PageWorks.ToList().FindIndex(work => work.Id == workId));
     }
-
-    private void OpenLibraryMonth_Click(object sender, RoutedEventArgs e)
-    { if (sender is Button { Tag: LibraryMonth month }) OpenMonth(month.Key); }
 
     private void CloseLibraryMonth_Click(object sender, RoutedEventArgs e)
     {
@@ -395,30 +416,24 @@ public partial class LibraryView : UserControl
         var monthIndex = LibraryMonths.ToList().FindIndex(month => month.Key == key);
         if (monthIndex >= 0) SetPage(monthIndex / _monthPageSize);
         MonthOverview.UpdateLayout();
-        var index = PageMonths.ToList().FindIndex(month => month.Key == key);
-        if (index >= 0 && MonthList.ItemContainerGenerator.ContainerFromIndex(index) is ContentPresenter presenter)
-        {
-            presenter.ApplyTemplate();
-            (MonthList.ItemTemplate.FindName("MonthDeckButton", presenter) as Button)?.Focus();
-        }
+        MonthList.FocusTile(PageMonths.ToList().FindIndex(month => month.Key == key));
         if (first is not null)
             _coverMotion.Play(MonthTransitionLayer, from, CoverMotion.Find(MonthList, first.Id), image?.Source);
     }
 
     private void PreviousPage_Click(object sender, RoutedEventArgs e) => PreviousPage();
     private void NextPage_Click(object sender, RoutedEventArgs e) => NextPage();
-    private void WorkList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ShelfTile_Click(object sender, RoutedEventArgs e)
     {
-        if (!_refreshing && WorkList.SelectedItem is WorkCard work)
-        {
-            WorkRequested?.Invoke(work.Id);
-            _refreshing = true;
-            try { WorkList.SelectedItem = null; }
-            finally { _refreshing = false; }
-        }
+        if (e.OriginalSource is not Button { IsEnabled: true, Visibility: Visibility.Visible } tile) return;
+        if (tile.Content is WorkCard work) WorkRequested?.Invoke(work.Id);
+        else if (tile.Content is LibraryMonth month) OpenMonth(month.Key);
     }
     private void Filter_Click(object sender, RoutedEventArgs e)
-    { if (sender is Button { Tag: string kind }) SetFilter(kind, Selection.Query); }
+    {
+        if (sender is Button { Tag: string kind } && (kind != Selection.Kind || PageIndex != 0))
+            SetFilter(kind, Selection.Query);
+    }
     private void Sort_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string sortOrder } || Selection.SortOrder == sortOrder) return;

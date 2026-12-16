@@ -133,88 +133,40 @@
                 </Border>
                 <ScrollViewer x:Name="MonthOverview" Visibility="Collapsed" VerticalScrollBarVisibility="Disabled"
                               HorizontalScrollBarVisibility="Disabled">
-                    <ItemsControl x:Name="MonthList" ItemsSource="{Binding PageMonths}">
-                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><shelf:LibraryShelfPanel MinimumTileWidth="{x:Static present:ShelfPagination.MonthWidth}" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
+                    <shelf:LibraryShelfPanel x:Name="MonthList" Button.Click="ShelfTile_Click"
+                                             MinimumTileWidth="{x:Static present:ShelfPagination.MonthWidth}"
+                                             TileStyle="{StaticResource MonthButtonStyle}">
+                        <shelf:LibraryShelfPanel.TileTemplate>
                             <DataTemplate>
-                                <Button x:Name="MonthDeckButton" Margin="0,0,12,12" Tag="{Binding}" Click="OpenLibraryMonth_Click"
-                                        Style="{StaticResource MonthButtonStyle}" AutomationProperties.Name="{Binding OpenLabel}">
-                                    <StackPanel>
-                                        <Grid Height="46" Margin="0,0,0,4">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Label}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding CountLabel}" Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource MutedBrush}" />
-                                            </StackPanel>
-                                            <md:PackIcon Grid.Column="1" Kind="ChevronRight" Width="20" Height="20" Margin="8,0,0,0"
-                                                         VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
-                                        </Grid>
-                                        <Viewbox Height="138" Stretch="Uniform" IsHitTestVisible="False">
-                                            <ItemsControl ItemsSource="{Binding PreviewCards}" Width="220" Height="232">
-                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemContainerStyle>
-                                                    <Style TargetType="ContentPresenter">
-                                                        <Setter Property="Canvas.Left" Value="{Binding Left}" />
-                                                        <Setter Property="Canvas.Top" Value="{Binding Top}" />
-                                                        <Setter Property="Panel.ZIndex" Value="{Binding Layer}" />
-                                                    </Style>
-                                                </ItemsControl.ItemContainerStyle>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Border Width="126" Height="182" Padding="2" Background="{StaticResource SurfaceBrush}"
-                                                                BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" RenderTransformOrigin="0.5,0.8">
-                                                            <Border.RenderTransform><RotateTransform Angle="{Binding Angle}" /></Border.RenderTransform>
-                                                            <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="3" Opacity="0.15" Color="#333333" /></Border.Effect>
-                                                            <Grid>
-                                                                <Border Padding="14,12,10,12" CornerRadius="1">
-                                                                    <Border.Style>
-                                                                        <Style TargetType="Border">
-                                                                            <Setter Property="Visibility" Value="Collapsed" />
-                                                                            <Setter Property="Background" Value="{StaticResource BookPlaceholderBrush}" />
-                                                                            <Style.Triggers>
-                                                                                <DataTrigger Binding="{Binding Source, ElementName=MonthCover}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
-                                                                                <DataTrigger Binding="{Binding Work.Kind}" Value="screen"><Setter Property="Background" Value="{StaticResource ScreenPlaceholderBrush}" /></DataTrigger>
-                                                                            </Style.Triggers>
-                                                                        </Style>
-                                                                    </Border.Style>
-                                                                    <Grid>
-                                                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                                                                        <Control Width="18" Height="18" HorizontalAlignment="Left"
-                                                                                 Style="{StaticResource WorkPlaceholderIcon}" />
-                                                                        <TextBlock Grid.Row="1" Text="{Binding Work.CoverTitle}" AutomationProperties.Name="{Binding Work.Title}"
-                                                                                   FontFamily="{StaticResource YiyeSerifFont}" FontSize="15" FontWeight="Bold"
-                                                                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"
-                                                                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="76" />
-                                                                        <Border Grid.Row="2" Width="20" Height="1.5" HorizontalAlignment="Left" Background="{StaticResource MutedStrongBrush}" Opacity="0.45" />
-                                                                    </Grid>
-                                                                </Border>
-                                                                <Image x:Name="MonthCover" Source="{Binding Work.PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=400}" Stretch="Uniform" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Viewbox>
-                                    </StackPanel>
-                                </Button>
+                                <StackPanel>
+                                    <Grid Height="46" Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Label}" Style="{StaticResource SectionTitle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding CountLabel}" Margin="0,4,0,0" FontSize="13" Foreground="{StaticResource MutedBrush}" />
+                                        </StackPanel>
+                                        <md:PackIcon Grid.Column="1" Kind="ChevronRight" Width="20" Height="20" Margin="8,0,0,0"
+                                                     VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}" />
+                                    </Grid>
+                                    <Viewbox Height="138" Stretch="Uniform" IsHitTestVisible="False">
+                                        <Canvas x:Name="MonthDeck" Width="220" Height="232">
+                                            <ContentPresenter Content="{Binding DataContext.BackPreview, ElementName=MonthDeck}" Style="{StaticResource MonthCoverSlot}" />
+                                            <ContentPresenter Content="{Binding DataContext.MiddlePreview, ElementName=MonthDeck}" Style="{StaticResource MonthCoverSlot}" />
+                                            <ContentPresenter Content="{Binding DataContext.FrontPreview, ElementName=MonthDeck}" Style="{StaticResource MonthCoverSlot}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </StackPanel>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </shelf:LibraryShelfPanel.TileTemplate>
+                    </shelf:LibraryShelfPanel>
                 </ScrollViewer>
                 <Border x:Name="ShelfSurface" Style="{StaticResource ReadingPanel}" Padding="11,11,3,3" VerticalAlignment="Top"
                         Visibility="{Binding Visibility, ElementName=WorkList}">
-                    <ListBox x:Name="WorkList" Visibility="Collapsed" Background="Transparent" BorderThickness="0" Padding="0"
-                             SelectionChanged="WorkList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False" VirtualizingPanel.IsVirtualizing="False"
-                             ItemContainerStyle="{StaticResource LibraryWorkItem}">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <shelf:LibraryShelfPanel IsMixed="{Binding Path=(Selector.IsSelected), ElementName=AllFilterButton}"
-                                                         MinimumTileWidth="{x:Static present:ShelfPagination.TileWidth}" />
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemTemplate><StaticResource ResourceKey="ShelfWorkTemplate" /></ListBox.ItemTemplate>
-                    </ListBox>
+                    <shelf:LibraryShelfPanel x:Name="WorkList" Visibility="Collapsed" Button.Click="ShelfTile_Click"
+                                           IsMixed="{Binding Path=(Selector.IsSelected), ElementName=AllFilterButton}"
+                                           MinimumTileWidth="{x:Static present:ShelfPagination.TileWidth}"
+                                           KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Contained"
+                                           TileStyle="{StaticResource LibraryWorkItem}" TileTemplate="{StaticResource ShelfWorkTemplate}" />
                 </Border>
             </Grid>
             <Grid x:Name="LibraryPager" Grid.Row="3" Margin="0,8,0,0" Height="34" Visibility="Hidden">

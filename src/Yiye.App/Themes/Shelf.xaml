@@ -53,11 +53,64 @@
     </Style>
 
     <Style x:Key="MonthButtonStyle" TargetType="Button" BasedOn="{StaticResource PaperCardButton}">
+        <Setter Property="AutomationProperties.Name" Value="{Binding OpenLabel}" />
+        <Setter Property="Margin" Value="0,0,12,12" />
         <Setter Property="Padding" Value="14" />
         <Setter Property="Height" Value="{x:Static present:ShelfPagination.MonthCardHeight}" />
     </Style>
 
-    <Style x:Key="LibraryWorkItem" TargetType="ListBoxItem">
+    <DataTemplate x:Key="MonthCoverTemplate">
+        <Border Width="126" Height="182" Padding="2" Background="{StaticResource SurfaceBrush}"
+                BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" RenderTransformOrigin="0.5,0.8">
+            <Border.RenderTransform><RotateTransform Angle="{Binding Angle}" /></Border.RenderTransform>
+            <Border.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="3" Opacity="0.15" Color="#333333" /></Border.Effect>
+            <Grid>
+                <Border Padding="14,12,10,12" CornerRadius="1">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Setter Property="Background" Value="{StaticResource BookPlaceholderBrush}" />
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Source, ElementName=MonthCover}" Value="{x:Null}" />
+                                        <Condition Binding="{Binding Path=(behaviors:ShelfCoverLoading.IsPending), ElementName=MonthCover}" Value="False" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                                <DataTrigger Binding="{Binding Work.Kind}" Value="screen"><Setter Property="Background" Value="{StaticResource ScreenPlaceholderBrush}" /></DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <Control Width="18" Height="18" HorizontalAlignment="Left"
+                                 Style="{StaticResource WorkPlaceholderIcon}" />
+                        <TextBlock Grid.Row="1" Text="{Binding Work.CoverTitle}" AutomationProperties.Name="{Binding Work.Title}"
+                                   FontFamily="{StaticResource YiyeSerifFont}" FontSize="15" FontWeight="Bold"
+                                   Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="76" />
+                        <Border Grid.Row="2" Width="20" Height="1.5" HorizontalAlignment="Left" Background="{StaticResource MutedStrongBrush}" Opacity="0.45" />
+                    </Grid>
+                </Border>
+                <Image x:Name="MonthCover" behaviors:ShelfCoverLoading.Path="{Binding Work.PrimaryCoverPath}" Stretch="Uniform" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <Style x:Key="MonthCoverSlot" TargetType="ContentPresenter">
+        <Setter Property="ContentTemplate" Value="{StaticResource MonthCoverTemplate}" />
+        <Setter Property="Canvas.Left" Value="{Binding Content.Left, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Canvas.Top" Value="{Binding Content.Top, RelativeSource={RelativeSource Self}}" />
+        <Setter Property="Panel.ZIndex" Value="{Binding Content.Layer, RelativeSource={RelativeSource Self}}" />
+        <Style.Triggers>
+            <Trigger Property="Content" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="LibraryWorkItem" TargetType="Button">
         <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
         <Setter Property="AutomationProperties.ItemType" Value="{Binding KindLabel}" />
         <Setter Property="AutomationProperties.HelpText" Value="{Binding CoverRatingMarkLabel}" />
@@ -68,7 +121,7 @@
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="ListBoxItem">
+                <ControlTemplate TargetType="Button">
                     <Border x:Name="WorkSurface" Padding="{TemplateBinding Padding}" Background="Transparent"
                             BorderBrush="Transparent" BorderThickness="1" CornerRadius="4">
                         <ContentPresenter />
@@ -76,7 +129,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="WorkSurface" Property="Background" Value="{StaticResource SurfaceHoverBrush}" /></Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="WorkSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
-                        <Trigger Property="IsSelected" Value="True"><Setter TargetName="WorkSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
+                        <Trigger Property="IsPressed" Value="True"><Setter TargetName="WorkSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" /></Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
