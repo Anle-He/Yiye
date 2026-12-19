@@ -23,6 +23,51 @@
                 <Setter Property="Margin" Value="0,0,0,1" />
                 <Setter Property="HorizontalAlignment" Value="Center" />
             </Style>
+            <ControlTemplate x:Key="DialDatePicker" TargetType="DatePicker">
+                <Grid x:Name="PART_Root">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="108" />
+                        <ColumnDefinition Width="1" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="DateSurface" Grid.ColumnSpan="3" CornerRadius="22" BorderThickness="1"
+                            Background="{StaticResource ScoreSoftBrush}" BorderBrush="{StaticResource DialRingBrush}" />
+                    <Button x:Name="PART_Button" Style="{StaticResource TextButton}" Height="Auto" Padding="0"
+                            md:ButtonAssist.CornerRadius="22,0,0,22" Focusable="False" Cursor="Hand"
+                            AutomationProperties.Name="读完日期，打开日历" ToolTip="打开日历（Alt+↓）">
+                        <StackPanel Orientation="Horizontal">
+                            <md:PackIcon Kind="CalendarMonthOutline" Width="20" Height="20" Margin="2,0,6,0"
+                                         Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="读完日期" FontSize="16" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Rectangle Grid.Column="1" Height="17" Fill="{StaticResource AccentLineBrush}" IsHitTestVisible="False" />
+                    <DatePickerTextBox x:Name="PART_TextBox" Grid.Column="2" FontFamily="Georgia" FontSize="18"
+                                       Foreground="{StaticResource AccentStrongBrush}" TextAlignment="Center"
+                                       VerticalContentAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Typography.NumeralStyle="Lining" AutomationProperties.Name="读完日期">
+                        <DatePickerTextBox.Template>
+                            <ControlTemplate TargetType="DatePickerTextBox">
+                                <ScrollViewer x:Name="PART_ContentHost" Background="Transparent" Focusable="False" />
+                            </ControlTemplate>
+                        </DatePickerTextBox.Template>
+                    </DatePickerTextBox>
+                    <!-- Keep the wider calendar clear of the close button on the right. -->
+                    <Popup x:Name="PART_Popup" Grid.ColumnSpan="3" Placement="Bottom" HorizontalOffset="-28" VerticalOffset="5"
+                           Language="zh-CN" StaysOpen="False" AllowsTransparency="True" />
+                </Grid>
+                <ControlTemplate.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="DateSurface" Property="BorderBrush" Value="{StaticResource AccentLineBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter TargetName="DateSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsDropDownOpen" Value="True">
+                        <Setter TargetName="DateSurface" Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                    </Trigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
     <Viewbox Stretch="Uniform">
@@ -39,33 +84,32 @@
             <Path Data="M 228,9 V 17 M 228,439 V 447 M 9,228 H 17 M 439,228 H 447 M 73,73 L 79,79 M 377,377 L 383,383 M 73,383 L 79,377 M 377,79 L 383,73"
                   Stroke="{StaticResource DialRimBrush}" StrokeThickness="1" IsHitTestVisible="False" />
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,38,0,0">
-                <TextBlock Text="读完日期" Foreground="{StaticResource MutedStrongBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <DatePicker x:Name="CompletedOnPicker" Width="130" Height="34" KeyboardNavigation.TabIndex="0"
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,46,0,0">
+                <DatePicker x:Name="CompletedOnPicker" Width="226" Height="44" KeyboardNavigation.TabIndex="0"
+                            Template="{StaticResource DialDatePicker}"
                             SelectedDateChanged="Date_Changed" DateValidationError="Date_Invalid"
                             AutomationProperties.Name="读完日期" AutomationProperties.IsRequiredForForm="True" />
-            </StackPanel>
-            <Button x:Name="CancelButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,58,76,0"
-                    Style="{StaticResource QuietIconButton}" Width="30" Height="30"
-                    KeyboardNavigation.TabIndex="6" Click="Cancel_Click" AutomationProperties.Name="关闭阅读记录" ToolTip="关闭（Esc）">
-                <md:PackIcon Kind="Close" Width="15" Height="15" />
-            </Button>
-            <TextBlock x:Name="DateError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"
-                       VerticalAlignment="Top" Margin="0,73,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
-            <TextBlock x:Name="SaveError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"
-                       VerticalAlignment="Top" Margin="0,73,0,0" Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
-
-            <StackPanel x:Name="RatingStatus" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Margin="0,12,0,0" Visibility="Collapsed" IsHitTestVisible="False">
-                <TextBlock x:Name="RatingTitle" FontSize="18" FontWeight="SemiBold"
-                           Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" />
-                <TextBlock x:Name="RatingSummaryLabel" Text="综合评分" FontSize="12" Foreground="{StaticResource MutedStrongBrush}"
-                           HorizontalAlignment="Center" Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite" />
-            </StackPanel>
-            <StackPanel Width="113" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,91,0,0">
+                <Grid MinHeight="6">
+                    <TextBlock x:Name="DateError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"
+                               Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="SaveError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"
+                               Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive" />
+                </Grid>
                 <TextBlock Style="{StaticResource DialDimensionLabel}"><Run Text="All" FontSize="29" Foreground="{StaticResource AccentBrush}" /><Run Text="ure" /></TextBlock>
-                <controls:RatingWheel x:Name="AllureWheel" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="1" AutomationProperties.Name="Allure" />
+                <controls:RatingWheel x:Name="AllureWheel" Width="113" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="1" AutomationProperties.Name="Allure" />
+                <StackPanel x:Name="RatingStatus" HorizontalAlignment="Center" Margin="0,2,0,0"
+                            Visibility="Collapsed" IsHitTestVisible="False">
+                    <TextBlock x:Name="RatingTitle" FontSize="18" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="RatingSummaryLabel" Text="综合评分" FontSize="12" Foreground="{StaticResource MutedStrongBrush}"
+                               HorizontalAlignment="Center" Margin="0,3,0,0" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
             </StackPanel>
+            <Button x:Name="CancelButton" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,102,58,0"
+                    Style="{StaticResource QuietIconButton}" Width="36" Height="36" md:ButtonAssist.CornerRadius="18"
+                    KeyboardNavigation.TabIndex="6" Click="Cancel_Click" AutomationProperties.Name="关闭阅读记录" ToolTip="关闭（Esc）">
+                <md:PackIcon Kind="Close" Width="18" Height="18" />
+            </Button>
             <StackPanel Width="113" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,160,36,0">
                 <TextBlock Style="{StaticResource DialDimensionLabel}"><Run Text="Imm" FontSize="29" Foreground="{StaticResource AccentBrush}" /><Run Text="ersion" /></TextBlock>
                 <controls:RatingWheel x:Name="ImmersionWheel" ValueChanged="Rating_Changed" KeyboardNavigation.TabIndex="2" AutomationProperties.Name="Immersion" />

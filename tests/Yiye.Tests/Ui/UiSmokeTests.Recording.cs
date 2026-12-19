@@ -2,7 +2,10 @@ using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Yiye.Controls;
 using Yiye.Models;
@@ -79,17 +82,23 @@ public sealed partial class UiSmokeTests
             Assert.True(reading.IsKeyboardFocusWithin);
             Assert.False(ratingStatus.IsVisible);
             Assert.DoesNotContain(window.OwnedWindows.OfType<Window>(), owned => owned.IsVisible);
+            AssertReadingDatePicker(reading, readingDate, allure);
             readingDate.SelectedDate = null;
             allure.Value = 2;
             Assert.False(ratingStatus.IsVisible);
             ClickVisible(saveReading);
-            Assert.True(((TextBlock)reading.FindName("DateError")).IsVisible);
+            var dateError = (TextBlock)reading.FindName("DateError");
+            reading.UpdateLayout();
+            Assert.True(dateError.IsVisible);
+            TextBlock DimensionLabel(string name) => Assert.Single(Descendants(reading).OfType<TextBlock>(),
+                text => new TextRange(text.ContentStart, text.ContentEnd).Text == name);
+            AssertNoOverlap([readingDate, dateError, DimensionLabel("Allure"), allure], reading);
             Assert.True(allure.IsVisible);
             Assert.Equal(2, allure.Score);
             Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
 
             readingDate.SelectedDate = new DateTime(2026, 10, 1);
-            Assert.False(((TextBlock)reading.FindName("DateError")).IsVisible);
+            Assert.False(dateError.IsVisible);
             allure.Value = 1;
             SettleAnimations();
             SaveSnapshot(window, "reading-rating-one-dimension.png");
@@ -108,6 +117,12 @@ public sealed partial class UiSmokeTests
             ], reading);
             AssertWheelCentered(allure);
             SaveSnapshot(window, "reading-rating-popover.png");
+            readingDate.SelectedDate = null;
+            ClickVisible(saveReading);
+            reading.UpdateLayout();
+            Assert.True(dateError.IsVisible && ratingStatus.IsVisible);
+            AssertNoOverlap([readingDate, dateError, DimensionLabel("Allure"), allure, ratingStatus, DimensionLabel("Rationality")], reading);
+            readingDate.SelectedDate = new DateTime(2026, 10, 1);
             Assert.Empty(library.Experiences.GetExperiencesAsync(work.Id).GetAwaiter().GetResult());
             ClickVisible((Button)reading.FindName("CancelButton"));
             Assert.False(reading.IsVisible);
@@ -369,6 +384,60 @@ public sealed partial class UiSmokeTests
             window.Close();
             context.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
+    }
+
+    private static void AssertReadingDatePicker(ReadingCompletionPopover reading, DatePicker picker, RatingWheel allure)
+    {
+        SettleAnimations();
+        var frame = (FrameworkElement)VisualTreeHelper.GetParent(reading);
+        SaveSnapshot(frame, "reading-date.png");
+        var calendarButton = Assert.IsType<Button>(picker.Template.FindName("PART_Button", picker));
+        var editor = Assert.IsType<DatePickerTextBox>(picker.Template.FindName("PART_TextBox", picker));
+        var close = (Button)reading.FindName("CancelButton");
+        var label = Assert.Single(Descendants(calendarButton).OfType<TextBlock>(), text => text.Text == "读完日期");
+        Assert.True(label.FontSize >= 16 && editor.FontSize >= 18);
+
+        Rect Bounds(FrameworkElement element) => element.TransformToAncestor(reading).TransformBounds(new Rect(element.RenderSize));
+        var trigger = Bounds(calendarButton);
+        Assert.True(trigger.Width >= 80 && trigger.Height >= 36);
+        var hit = reading.InputHitTest(new Point(trigger.Left + trigger.Width / 2, trigger.Top + 4));
+        Assert.True(hit == calendarButton || hit is UIElement child && calendarButton.IsAncestorOf(child));
+        Assert.True(Bounds(editor).Height >= 36);
+        Assert.True(Bounds(close).Left - Bounds(picker).Right >= 16);
+        AssertNoOverlap([calendarButton, editor, close, allure], reading);
+
+        // Use a two-digit month and day to exercise the wider calendar header.
+        picker.SelectedDate = new DateTime(2026, 12, 19);
+        ClickVisible(calendarButton);
+        DrainDispatcher(reading.Dispatcher);
+        Assert.True(picker.IsDropDownOpen);
+        var popup = Assert.IsType<Popup>(picker.Template.FindName("PART_Popup", picker));
+        var calendar = Assert.IsType<Calendar>(popup.Child);
+        Assert.True(calendar.IsVisible);
+        // The calendar lives in its own popup window, outside the dial's visual tree.
+        var calendarRight = reading.PointFromScreen(calendar.PointToScreen(new Point(calendar.ActualWidth, 0))).X;
+        var gap = Bounds(close).Left - calendarRight;
+        Assert.True(gap >= 16, $"The open calendar must clear the close button. Gap: {gap:F1} DIP.");
+        SaveSnapshot((FrameworkElement)VisualTreeHelper.GetParent(calendar), "reading-calendar.png");
+        calendar.SelectedDate = new DateTime(2025, 12, 28);
+        Assert.Equal(calendar.SelectedDate, picker.SelectedDate);
+        picker.IsDropDownOpen = false;
+        DrainDispatcher(reading.Dispatcher);
+        Assert.True(editor.ViewportWidth > 0 && editor.ExtentWidth <= editor.ViewportWidth + 0.5);
+
+        Assert.True(editor.Focus());
+        editor.Text = "2025-02-30";
+        Assert.True(allure.Focus());
+        DrainDispatcher(reading.Dispatcher);
+        Assert.Null(picker.SelectedDate);
+        var error = (TextBlock)reading.FindName("DateError");
+        Assert.True(error.IsVisible);
+        SaveSnapshot(frame, "reading-date-invalid.png");
+        Assert.True(editor.Focus());
+        editor.Text = "2025-02-28";
+        Assert.True(allure.Focus());
+        Assert.Equal(new DateTime(2025, 2, 28), picker.SelectedDate);
+        Assert.False(error.IsVisible);
     }
 
     private static void AssertEditedRatingsAreSaved(AddExperienceWindow window)
