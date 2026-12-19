@@ -116,6 +116,8 @@ public sealed partial class UiSmokeTests
             Assert.NotNull(cover.Source);
             window.OpenWorkAsync(works[0].Id).GetAwaiter().GetResult();
             var transitionLayer = (Canvas)window.FindName("CoverTransitionLayer");
+            var ring = (ScoreRing)Find(window, "DetailScoreRing");
+            Assert.Equal(SystemParameters.ClientAreaAnimation, ring.HasAnimatedProperties);
             if (SystemParameters.ClientAreaAnimation)
             {
                 var movingCover = Assert.IsType<Image>(Assert.Single(transitionLayer.Children.Cast<UIElement>()));
@@ -153,7 +155,7 @@ public sealed partial class UiSmokeTests
             window.OpenWorkAsync(works[0].Id).GetAwaiter().GetResult();
             window.Width = 980; window.Height = 640; window.UpdateLayout();
             AssertDetailActions(window);
-            SettleAnimations();
+            SettleAnimations(milliseconds: 650);
             Assert.True(window.DetailView.IsCompact);
             var compactDetailScroll = (ScrollViewer)Find(window, "DetailScroll");
             Assert.InRange(compactDetailScroll.ScrollableHeight, 0, 1);

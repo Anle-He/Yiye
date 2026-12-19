@@ -52,6 +52,35 @@ public sealed partial class UiSmokeTests
         var allHistory = (System.Windows.Controls.Primitives.ToggleButton)Find(window, "AllHistoryToggle");
         Assert.Equal(Visibility.Collapsed, allHistory.Visibility);
         SaveSnapshot(root, "detail-single-record.png");
+        foreach (var score in new double?[] { 0.9, 1.6, 2.5, 3.5, RatingScale.RankMaximum, null })
+        {
+            var screen = new MediaWork { Kind = "screen", Title = "评分预览", AggregateRank = score };
+            window.DetailView.Render(new WorkDetail(screen, [], []));
+            Layout(800);
+            var surface = (FrameworkElement)Find(window, "SummarySurface");
+            var ring = (ScoreRing)Find(window, "DetailScoreRing");
+            Assert.Equal(score.HasValue ? Visibility.Visible : Visibility.Collapsed, surface.Visibility);
+            Assert.Equal(RatingScale.GetPercentage(score) ?? 0, ring.Progress);
+            if (score is null) continue;
+            var ink = VisualTreeHelper.GetDrawing(ring).Bounds;
+            Assert.False(ink.IsEmpty);
+            Assert.True(new Rect(ring.RenderSize).Contains(ink), $"Score ring clipped at {score}: {ink}");
+            var center = new Point(ring.ActualWidth / 2, ring.ActualHeight / 2);
+            Assert.Null(VisualTreeHelper.HitTest(ring, center));
+            if (score == 0.9) Assert.True(ink.Left > center.X, "The unfilled part of the ring should be empty.");
+
+            // Count separate arcs along the stroke, including the short third band at 1.6.
+            bool HasInk(int degrees)
+            {
+                var angle = (degrees - 90) * Math.PI / 180;
+                var radius = ring.ActualWidth * 0.39;
+                var point = center + new Vector(Math.Cos(angle), Math.Sin(angle)) * radius;
+                return VisualTreeHelper.HitTest(ring, point) is not null;
+            }
+            var bands = Enumerable.Range(0, 360).Count(angle => HasInk(angle) && !HasInk(angle - 1));
+            Assert.Equal((int)Math.Ceiling(ring.Progress * 5), bands);
+            if (score == 3.5) Assert.False(HasInk(342), "The arc must stop at the score.");
+        }
         var pending = new[]
         {
             new MediaExperience { WorkId = work.Id, StartedOn = new DateOnly(2026, 9, 9), UpdatedAt = new DateTimeOffset(2026, 9, 9, 0, 0, 0, TimeSpan.Zero) },
@@ -156,7 +185,10 @@ public sealed partial class UiSmokeTests
         {
             var ring = (ScoreRing)Find(window, "DetailScoreRing");
             Assert.Equal(RatingScale.GetPercentage(rank), ring.Progress);
-            Assert.Equal(rank.ToString("0.0"), ((TextBlock)Find(window, "DetailRankValueText")).Text);
+            Assert.False(DependencyPropertyHelper.GetValueSource(ring, ScoreRing.ProgressProperty).IsAnimated);
+            var value = (TextBlock)Find(window, "DetailRankValueText");
+            Assert.Equal(rank.ToString("0.0"), value.Text);
+            AssertWithin(value, summary);
             AssertWithin(summary, information);
             AssertNoOverlap([summary, menu, (FrameworkElement)Find(window, "HeroInformation")], information);
         }
@@ -245,6 +277,8 @@ public sealed partial class UiSmokeTests
         var composite = Assert.IsType<TextBlock>(mainWindow.DetailView.FindName("DetailRankValueText"));
         Assert.Equal("Georgia", composite.FontFamily.Source);
         Assert.Equal(25, composite.FontSize);
+        Assert.Equal(FontNumeralAlignment.Tabular, Typography.GetNumeralAlignment(composite));
+        Assert.Equal(FontNumeralStyle.Lining, Typography.GetNumeralStyle(composite));
         Assert.True(rank.TransformToAncestor(presenter).TransformBounds(new Rect(rank.RenderSize)).Right
             <= Scores().TransformToAncestor(presenter).TransformBounds(new Rect(Scores().RenderSize)).Left);
         Assert.Equal(Visibility.Collapsed, IncompleteMessage().Visibility);

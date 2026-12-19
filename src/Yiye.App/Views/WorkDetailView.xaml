@@ -358,10 +358,11 @@
                                     </Button.ContextMenu>
                                     <md:PackIcon Kind="DotsHorizontal" Width="20" Height="20" />
                                 </Button>
-                                <Grid x:Name="SummarySurface" Grid.Column="1" Width="76" Height="76" Margin="18,0,42,0"
+                                <Grid x:Name="SummarySurface" Grid.Column="1" Width="88" Height="88" Margin="12,0,36,0"
                                       VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed">
                                     <shelf:ScoreRing x:Name="DetailScoreRing" />
                                     <TextBlock x:Name="DetailRankValueText" FontFamily="Georgia" FontSize="25"
+                                               Typography.NumeralAlignment="Tabular" Typography.NumeralStyle="Lining"
                                                Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
                                 <StackPanel x:Name="HeroInformation" VerticalAlignment="Center" Margin="0,4,0,4">

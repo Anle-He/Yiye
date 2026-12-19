@@ -170,10 +170,10 @@ public sealed partial class UiSmokeTests
         Dispatcher.PushFrame(frame);
     }
 
-    private static void SettleAnimations()
+    private static void SettleAnimations(int milliseconds = 350)
     {
         var frame = new DispatcherFrame();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);

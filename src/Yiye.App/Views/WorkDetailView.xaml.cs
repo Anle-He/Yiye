@@ -161,6 +161,7 @@ public partial class WorkDetailView : UserControl
         _loadingTimer.Stop();
         DetailEmpty.Visibility = Visibility.Collapsed;
         DetailBody.Visibility = Visibility.Visible;
+        if (IsVisible) DetailScoreRing.PlayEntrance();
     }
     public void RenderCovers(MediaWork work, IReadOnlyList<WorkCover> covers)
     {
