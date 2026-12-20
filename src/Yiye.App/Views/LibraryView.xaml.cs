@@ -90,6 +90,18 @@ public partial class LibraryView : UserControl
         MonthList.DiscardHiddenTiles();
     }
 
+    internal async Task PrepareStartupTilesAsync(Func<bool> onHome)
+    {
+        // Expand one first-page template at a time. Defer final sizing to the real viewport.
+        var page = PageWorks;
+        foreach (var tile in WorkList.Children.OfType<Button>().ToArray())
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (!onHome() || !ReferenceEquals(page, PageWorks)) return;
+            tile.Measure(new Size(WorkList.MinimumTileWidth, double.PositiveInfinity));
+        }
+    }
+
     internal async Task PrepareStartupCoversAsync()
     {
         if (_startupCoversConsumed || _startupCoverPreload is not null) return;

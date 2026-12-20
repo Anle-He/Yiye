@@ -45,7 +45,7 @@ public partial class WorkThoughtsView : UserControl
         WorkDetailButton.Visibility = returnToWork ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    public void Clear()
+    public void Clear(bool showLoading = false)
     {
         _loadingTimer.Stop();
         // Measure the header before restoring a pixel offset into variable-height notes.
@@ -56,7 +56,7 @@ public partial class WorkThoughtsView : UserControl
         WorkActions.Visibility = Visibility.Collapsed;
         NoteList.Visibility = Visibility.Collapsed;
         DetailEmpty.Visibility = Visibility.Collapsed;
-        _loadingTimer.Start();
+        if (showLoading) _loadingTimer.Start();
     }
 
     internal void SetWork(MediaWork work)

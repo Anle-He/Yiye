@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using Yiye.Presentation;
 
@@ -7,6 +8,18 @@ namespace Yiye.Controls;
 /// <summary>Arrange a single page of work or month buttons, keeping matching tiles across filters.</summary>
 public sealed class LibraryShelfPanel : Panel
 {
+    // A work is a single action. Its accessible name, type and description carry the
+    // visible text, so don't publish the decorative parts again as separate controls.
+    private sealed class WorkButton : Button
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new WorkButtonPeer(this);
+
+        private sealed class WorkButtonPeer(WorkButton owner) : ButtonAutomationPeer(owner)
+        {
+            protected override List<AutomationPeer> GetChildrenCore() => [];
+        }
+    }
+
     private readonly List<Button> _visible = [];
     private double _rowHeight;
 
@@ -50,7 +63,10 @@ public sealed class LibraryShelfPanel : Panel
         {
             if (!byKey.TryGetValue(key(item), out var tile) && !spare.TryDequeue(out tile))
             {
-                tile = new Button { DataContext = item, Content = item, Style = TileStyle, ContentTemplate = TileTemplate };
+                tile = item is WorkCard ? new WorkButton() : new Button();
+                tile.DataContext = tile.Content = item;
+                tile.Style = TileStyle;
+                tile.ContentTemplate = TileTemplate;
                 Children.Add(tile);
             }
             else if (!Equals(tile.Content, item))

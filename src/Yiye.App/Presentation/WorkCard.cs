@@ -33,4 +33,6 @@ public sealed record WorkCard(MediaWork Value)
     public string CoverRatingMarkLabel => TagStanding is { } standing
         ? $"{AggregateRatingMarkLabel}。{standing.AccessibleLabel}"
         : AggregateRatingMarkLabel;
+    public string ShelfDescription => (HasAuthor ? $"{Author}。" : "") +
+        (HasAggregateRank ? CoverRatingMarkLabel : AggregateRankLabel);
 }

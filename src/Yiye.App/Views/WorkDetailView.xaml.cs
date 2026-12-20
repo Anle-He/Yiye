@@ -86,7 +86,7 @@ public partial class WorkDetailView : UserControl
         HistoryList.ApplyTemplate();
         DetailScroll = (ScrollViewer)HistoryList.Template.FindName("ListScroll", HistoryList);
     }
-    public void Clear(bool preserveDisclosures = false)
+    public void Clear(bool preserveDisclosures = false, bool showLoading = false)
     {
         if (!preserveDisclosures) ResetDisclosures();
         ClearCompletionFeedback();
@@ -100,7 +100,7 @@ public partial class WorkDetailView : UserControl
         UnfinishedExperiences.Clear();
         DetailBody.Visibility = Visibility.Collapsed;
         DetailEmpty.Visibility = Visibility.Collapsed;
-        _loadingTimer.Start();
+        if (showLoading) _loadingTimer.Start();
     }
     public void Render(WorkDetail detail, IReadOnlyList<TagSummary>? tagCatalog = null)
     {

@@ -16,13 +16,16 @@ public partial class MainWindow
 
     private void PresentCatalog()
     {
+        _renderedThoughtsQuery = null;
         LibraryPage.SetWorks(_catalog.Works);
         ThoughtsPage.SetWorks(_catalog.Works);
     }
 
     public async Task ApplyChangeAsync(WorkChange change)
     {
-        if (change.Kind != WorkChangeKind.Thoughts)
+        if (change.Kind == WorkChangeKind.Thoughts)
+            _renderedThoughtsQuery = null;
+        else
         {
             _catalog.Update(change.WorkId, change.Work);
             if (change.Kind is WorkChangeKind.Removed or WorkChangeKind.Metadata or WorkChangeKind.Tags)

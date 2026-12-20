@@ -128,7 +128,7 @@ public partial class DashboardView : UserControl
 
     private void UpdateAuthorSpotlight(FrameworkElement? activeSpine)
     {
-        var animate = SystemParameters.ClientAreaAnimation;
+        var animate = IsVisible && SystemParameters.ClientAreaAnimation;
         var duration = new Duration(TimeSpan.FromMilliseconds(140));
         for (var index = 0; index < AuthorShelf.Items.Count; index++)
         {
@@ -167,6 +167,8 @@ public partial class DashboardView : UserControl
     private void AuthorSpine_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is not false || sender is not FrameworkElement spine) return;
+        // Leaving Home hides every spine. Only a spine involved in the spotlight needs a reset.
+        if (_hoveredAuthor != spine && _focusedAuthor != spine && _dismissedAuthor != spine) return;
         if (_hoveredAuthor == spine) _hoveredAuthor = null;
         if (_focusedAuthor == spine) _focusedAuthor = null;
         if (_dismissedAuthor == spine) _dismissedAuthor = null;

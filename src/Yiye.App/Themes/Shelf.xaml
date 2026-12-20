@@ -113,7 +113,7 @@
     <Style x:Key="LibraryWorkItem" TargetType="Button">
         <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
         <Setter Property="AutomationProperties.ItemType" Value="{Binding KindLabel}" />
-        <Setter Property="AutomationProperties.HelpText" Value="{Binding CoverRatingMarkLabel}" />
+        <Setter Property="AutomationProperties.HelpText" Value="{Binding ShelfDescription}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Padding" Value="2" />
         <Setter Property="Height" Value="{x:Static present:ShelfPagination.TileHeight}" />

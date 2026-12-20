@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Yiye.Controls;
 using Yiye.Models;
 
@@ -9,6 +10,26 @@ namespace Yiye;
 
 public partial class MainWindow
 {
+    private string? _renderedThoughtsQuery;
+
+    private async Task PrepareSectionsAsync()
+    {
+        var version = _navigation.Version;
+        bool OnHome() => IsLoaded && DashboardPage.IsVisible && _navigation.Version == version;
+
+        // Let WPF paint the dashboard first. A navigation or close takes priority over every slice.
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        if (!OnHome()) return;
+        await LibraryPage.PrepareStartupTilesAsync(OnHome);
+        foreach (var page in new UserControl[] { LibraryPage, ThoughtsPage, SettingsPage })
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            if (!OnHome()) return;
+            // Hidden lets WPF measure the page without exposing it to input or starting cover loads.
+            page.Visibility = Visibility.Hidden;
+        }
+    }
+
     public async Task ShowHomeAsync()
     {
         Navigate(LibraryPageKind.Home);
@@ -26,10 +47,12 @@ public partial class MainWindow
     {
         var version = _navigation.Version;
         var query = ThoughtsPage.SearchText;
+        if (query == _renderedThoughtsQuery) return;
         var summaries = await _library.Thoughts.GetSummariesAsync(_catalog.Works, query);
         if (version != _navigation.Version || query != ThoughtsPage.SearchText) return;
         ThoughtsPage.Render(summaries);
-        if (!restoreScroll) return;
+        _renderedThoughtsQuery = query;
+        if (!restoreScroll || _navigation.ThoughtsListOffset <= 0) return;
         ThoughtsPage.UpdateLayout();
         ThoughtsPage.RestoreScroll(_navigation.ThoughtsListOffset);
     }
@@ -54,7 +77,7 @@ public partial class MainWindow
             SetPageVisibility(CurrentPage);
             return;
         }
-        WorkThoughtsPage.Clear();
+        WorkThoughtsPage.Clear(showLoading: true);
         SetPageVisibility(CurrentPage);
         var thoughts = await _library.Thoughts.GetWorkThoughtsAsync(workId);
         if (!_navigation.IsCurrent(visit)) return;
@@ -68,10 +91,14 @@ public partial class MainWindow
     private void Navigate(LibraryPageKind page)
     {
         _coverMotion.Cancel();
+        var leavingWork = _navigation.WorkId is not null;
         _navigation.ShowSection(page);
-        DetailPage.Clear();
-        WorkThoughtsPage.Clear();
         SetPageVisibility(page);
+        if (leavingWork)
+        {
+            DetailPage.Clear();
+            WorkThoughtsPage.Clear();
+        }
     }
 
     private void SetPageVisibility(LibraryPageKind page)
@@ -102,7 +129,7 @@ public partial class MainWindow
         if (sourcePage == LibraryPageKind.Library) LibraryPage.RememberPosition();
         if (sourcePage == LibraryPageKind.Home) DashboardPage.RememberPosition();
         var visit = _navigation.Open(LibraryPageKind.Detail, workId, CurrentScrollOffset);
-        DetailPage.Clear(preserveDisclosures: visit.RestoreDetail);
+        DetailPage.Clear(preserveDisclosures: visit.RestoreDetail, showLoading: true);
         SetPageVisibility(CurrentPage);
         var detail = updatedWork?.Id == workId
             ? await _library.LoadWorkAsync(updatedWork)
@@ -150,7 +177,7 @@ public partial class MainWindow
 
     private async void Section_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: LibraryPageKind section }) return;
+        if (sender is not Button { Tag: LibraryPageKind section } || section == CurrentPage) return;
         if (section == LibraryPageKind.Home)
         {
             await RunAsync(ShowHomeAsync, "无法刷新首页");

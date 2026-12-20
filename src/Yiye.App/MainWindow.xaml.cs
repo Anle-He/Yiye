@@ -106,6 +106,7 @@ public partial class MainWindow : Window
         await RefreshDashboardAsync();
         _initialized = true;
         _ = LibraryPage.PrepareStartupCoversAsync();
+        _ = PrepareSectionsAsync();
     }
 
     private async Task MutateAsync(Func<Task> action, string errorTitle, bool disableWindow = true)
