@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
 using Yiye.Converters;
 using Yiye.Models;
+using Yiye.Presentation;
 
 namespace Yiye.Controls;
 
@@ -36,9 +38,10 @@ public sealed class CoverStack : Canvas
             Grid.SetRow(authorText, 0);
             contentGrid.Children.Add(authorText);
 
+            var title = work?.Title ?? (isScreen ? "影" : "书");
             var titleText = new TextBlock
             {
-                Text = work?.Title ?? (isScreen ? "影" : "书"),
+                Text = CoverText.KeepLastPair(title),
                 FontFamily = (FontFamily)FindResource("YiyeSerifFont"),
                 FontSize = 17,
                 FontWeight = FontWeights.Bold,
@@ -48,6 +51,7 @@ public sealed class CoverStack : Canvas
                 VerticalAlignment = VerticalAlignment.Center,
                 MaxHeight = 112
             };
+            AutomationProperties.SetName(titleText, title);
             Grid.SetRow(titleText, 1);
             contentGrid.Children.Add(titleText);
 

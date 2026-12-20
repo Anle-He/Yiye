@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
@@ -16,9 +15,15 @@ public sealed class ExperienceRepository(Database database) : SqliteStore(databa
 
     public async Task<IReadOnlyList<MediaExperience>> GetExperiencesAsync(string workId, int? limit = null, int offset = 0)
     {
-        var experiences = new List<MediaExperience>();
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
+        return await ReadExperiencesAsync(connection, workId, limit, offset);
+    }
+
+    internal static async Task<IReadOnlyList<MediaExperience>> ReadExperiencesAsync(
+        SqliteConnection connection, string workId, int? limit, int offset)
+    {
+        var experiences = new List<MediaExperience>();
+        await using var command = connection.CreateCommand();
         command.CommandText = ExperienceSelect + "\n" + """
             WHERE e.work_id = $workId
             ORDER BY COALESCE(e.completed_on, e.started_on, substr(e.created_at, 1, 10)) DESC, e.created_at DESC, e.id
@@ -36,9 +41,15 @@ public sealed class ExperienceRepository(Database database) : SqliteStore(databa
 
     public async Task<IReadOnlyList<HistoricalProgressEntry>> GetHistoricalProgressAsync(string experienceId, int? limit = null, int offset = 0)
     {
-        var entries = new List<HistoricalProgressEntry>();
         await using var connection = await OpenAsync();
-        var command = connection.CreateCommand();
+        return await ReadHistoricalProgressAsync(connection, experienceId, limit, offset);
+    }
+
+    internal static async Task<IReadOnlyList<HistoricalProgressEntry>> ReadHistoricalProgressAsync(
+        SqliteConnection connection, string experienceId, int? limit, int offset)
+    {
+        var entries = new List<HistoricalProgressEntry>();
+        await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT logged_on, metric, amount, notes FROM progress_entries
             WHERE experience_id = $experienceId
@@ -55,88 +66,57 @@ public sealed class ExperienceRepository(Database database) : SqliteStore(databa
         return entries;
     }
 
-    public async Task AddExperienceAsync(MediaExperience experience)
+    public Task AddExperienceAsync(MediaExperience experience) => SaveAsync(experience, editing: false);
+    public Task UpdateExperienceAsync(MediaExperience experience) => SaveAsync(experience, editing: true);
+
+    private async Task SaveAsync(MediaExperience experience, bool editing)
     {
         ExperienceRules.Validate(experience);
         await using var connection = await OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
-        var insert = connection.CreateCommand();
-        insert.Transaction = (SqliteTransaction)transaction;
-        insert.CommandText = """
+        await using var transaction = connection.BeginTransaction();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = editing ? """
+            UPDATE experiences SET started_on=$startedOn, completed_on=$completedOn,
+                allure=$allure, immersion=$immersion, rationality=$rationality, illumination=$illumination,
+                notes=$notes, updated_at=$updatedAt WHERE id=$id AND work_id=$workId;
+            """ : """
             INSERT INTO experiences
                 (id, work_id, started_on, completed_on, allure, immersion, rationality, illumination, notes, created_at, updated_at)
             VALUES
                 ($id, $workId, $startedOn, $completedOn, $allure, $immersion, $rationality, $illumination, $notes, $createdAt, $updatedAt);
             """;
-        insert.Parameters.AddWithValue("$id", experience.Id);
-        insert.Parameters.AddWithValue("$workId", experience.WorkId);
-        insert.Parameters.AddWithValue("$startedOn", experience.StartedOn?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
-        insert.Parameters.AddWithValue("$completedOn", experience.CompletedOn?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
-        insert.Parameters.AddWithValue("$allure", experience.Allure ?? (object)DBNull.Value);
-        insert.Parameters.AddWithValue("$immersion", experience.Immersion ?? (object)DBNull.Value);
-        insert.Parameters.AddWithValue("$rationality", experience.Rationality ?? (object)DBNull.Value);
-        insert.Parameters.AddWithValue("$illumination", experience.Illumination ?? (object)DBNull.Value);
-        insert.Parameters.AddWithValue("$notes", (object?)experience.Notes ?? DBNull.Value);
-        insert.Parameters.AddWithValue("$createdAt", experience.CreatedAt.ToString("O"));
-        insert.Parameters.AddWithValue("$updatedAt", experience.UpdatedAt.ToString("O"));
-        await insert.ExecuteNonQueryAsync();
-
-        await RefreshWorkStatusAsync(
-            connection,
-            (SqliteTransaction)transaction,
-            experience.WorkId,
-            experience.UpdatedAt);
-        await transaction.CommitAsync();
-    }
-
-    public async Task UpdateExperienceAsync(MediaExperience experience)
-    {
-        ExperienceRules.Validate(experience);
-        await using var connection = await OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
-        var command = connection.CreateCommand();
-        command.Transaction = (SqliteTransaction)transaction;
-        command.CommandText = """
-            UPDATE experiences SET started_on=$startedOn, completed_on=$completedOn,
-                allure=$allure, immersion=$immersion, rationality=$rationality, illumination=$illumination,
-                notes=$notes, updated_at=$updatedAt WHERE id=$id AND work_id=$workId;
-            """;
         command.Parameters.AddWithValue("$id", experience.Id);
         command.Parameters.AddWithValue("$workId", experience.WorkId);
-        command.Parameters.AddWithValue("$startedOn", experience.StartedOn?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("$completedOn", experience.CompletedOn?.ToString("yyyy-MM-dd") ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$startedOn", experience.StartedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? (object)DBNull.Value);
+        command.Parameters.AddWithValue("$completedOn", experience.CompletedOn?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$allure", experience.Allure ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$immersion", experience.Immersion ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$rationality", experience.Rationality ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$illumination", experience.Illumination ?? (object)DBNull.Value);
         command.Parameters.AddWithValue("$notes", (object?)experience.Notes ?? DBNull.Value);
+        if (!editing) command.Parameters.AddWithValue("$createdAt", experience.CreatedAt.ToString("O"));
         command.Parameters.AddWithValue("$updatedAt", experience.UpdatedAt.ToString("O"));
-        await command.ExecuteNonQueryAsync();
+        if (await command.ExecuteNonQueryAsync() != 1)
+            throw new InvalidOperationException("未找到这部作品的记录，无法保存。");
 
-        await RefreshWorkStatusAsync(
-            connection,
-            (SqliteTransaction)transaction,
-            experience.WorkId,
-            experience.UpdatedAt);
+        await RefreshWorkStatusAsync(connection, transaction, experience.WorkId, experience.UpdatedAt);
         await transaction.CommitAsync();
     }
 
     public async Task DeleteExperienceAsync(string experienceId, string workId)
     {
         await using var connection = await OpenAsync();
-        await using var transaction = await connection.BeginTransactionAsync();
-        var delete = connection.CreateCommand();
-        delete.Transaction = (SqliteTransaction)transaction;
+        await using var transaction = connection.BeginTransaction();
+        await using var delete = connection.CreateCommand();
+        delete.Transaction = transaction;
         delete.CommandText = "DELETE FROM experiences WHERE id=$id AND work_id=$workId;";
         delete.Parameters.AddWithValue("$id", experienceId);
         delete.Parameters.AddWithValue("$workId", workId);
-        await delete.ExecuteNonQueryAsync();
+        if (await delete.ExecuteNonQueryAsync() != 1)
+            throw new InvalidOperationException("未找到这部作品的记录，无法删除。");
 
-        await RefreshWorkStatusAsync(
-            connection,
-            (SqliteTransaction)transaction,
-            workId,
-            DateTimeOffset.Now);
+        await RefreshWorkStatusAsync(connection, transaction, workId, DateTimeOffset.Now);
         await transaction.CommitAsync();
     }
 
@@ -146,7 +126,7 @@ public sealed class ExperienceRepository(Database database) : SqliteStore(databa
         string workId,
         DateTimeOffset updatedAt)
     {
-        var update = connection.CreateCommand();
+        await using var update = connection.CreateCommand();
         update.Transaction = transaction;
         update.CommandText = $$"""
             UPDATE works SET

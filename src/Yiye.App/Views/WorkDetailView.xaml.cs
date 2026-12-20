@@ -77,7 +77,7 @@ public partial class WorkDetailView : UserControl
         HistoryList.Items.Clear();
         HistoryList.ItemsSource = new CompositeCollection { DetailHeader, _olderPendingRecords, CompletedHeader, _olderRecords };
         HistoryList.ApplyTemplate();
-        DetailScroll = (ScrollViewer)HistoryList.Template.FindName("DetailScroll", HistoryList);
+        DetailScroll = (ScrollViewer)HistoryList.Template.FindName("ListScroll", HistoryList);
     }
     public void Clear(bool preserveDisclosures = false)
     {
@@ -226,7 +226,7 @@ public partial class WorkDetailView : UserControl
     private void RefreshTagSuggestions()
     {
         if (Work is not { } work || TagEditor.Visibility != Visibility.Visible) return;
-        var query = WorkTagInput.Text.Trim().TrimStart('#', '＃').Trim();
+        var query = WorkTag.NormalizeName(WorkTagInput.Text);
         TagSuggestions.ItemsSource = _tagCatalog.Select(item => item.Tag)
             .Where(tag => tag.Kind == work.Kind && !work.Tags.Any(existing => existing.Id == tag.Id) &&
                 tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))

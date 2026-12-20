@@ -82,6 +82,11 @@ public sealed partial class UiSmokeTests
 
                 SnapshotWindow(addWork, "add-work.png");
                 SnapshotWindow(addExperience, "add-experience.png");
+                addExperience.Show();
+                addExperience.UpdateLayout();
+                completedOn.SelectedDate = DateTime.Today;
+                AssertInvalidCompletionDateIsRejected(addExperience);
+                addExperience.Hide();
 
                 AssertExplicitWorkSelection(context);
                 AssertCoverLoadFailure(context, application);

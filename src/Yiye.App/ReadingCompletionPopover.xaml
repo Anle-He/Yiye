@@ -87,7 +87,6 @@
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,46,0,0">
                 <DatePicker x:Name="CompletedOnPicker" Width="226" Height="44" KeyboardNavigation.TabIndex="0"
                             Template="{StaticResource DialDatePicker}"
-                            SelectedDateChanged="Date_Changed" DateValidationError="Date_Invalid"
                             AutomationProperties.Name="读完日期" AutomationProperties.IsRequiredForForm="True" />
                 <Grid MinHeight="6">
                     <TextBlock x:Name="DateError" Foreground="#A33A32" FontSize="12" HorizontalAlignment="Center"

@@ -118,7 +118,8 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
             command.Parameters.AddWithValue("$author", work.Kind == "book" ? (object?)work.Author ?? DBNull.Value : DBNull.Value);
             command.Parameters.AddWithValue("$kind", work.Kind);
             command.Parameters.AddWithValue("$updatedAt", work.UpdatedAt.ToString("O"));
-            await command.ExecuteNonQueryAsync();
+            if (await command.ExecuteNonQueryAsync() != 1)
+                throw new InvalidOperationException("这部作品已不存在，无法保存修改。");
         }
 
         foreach (var (name, key) in migratedTags)
@@ -151,11 +152,38 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
         };
     }
 
+    private const string Deleting = ".deleting-";
+
+    internal async Task RestoreInterruptedDeletesAsync()
+    {
+        var staged = from dir in new DirectoryInfo(Database.CoversDirectory).EnumerateDirectories("*" + Deleting + "*")
+                     let marker = dir.Name.LastIndexOf(Deleting, StringComparison.Ordinal)
+                     where marker > 0 && !dir.Attributes.HasFlag(FileAttributes.ReparsePoint)
+                         && Guid.TryParseExact(dir.Name.AsSpan(marker + Deleting.Length), "N", out _)
+                     select (WorkId: dir.Name[..marker], Directory: dir);
+        foreach (var group in staged.GroupBy(entry => entry.WorkId, StringComparer.OrdinalIgnoreCase))
+        {
+            // Never guess between conflicting copies or remove files from an unrecognized directory.
+            if (group.Count() != 1 || group.Key is "." or ".." || string.IsNullOrWhiteSpace(group.Key)) continue;
+            var directory = Database.GetCoverDirectory(group.Key);
+            using var coverLock = await CoverDirectoryLock.AcquireAsync(directory);
+            var candidate = group.Single().Directory;
+            if (Directory.Exists(directory) || File.Exists(directory) || !Directory.Exists(candidate.FullName)) continue;
+            await using var connection = await OpenAsync();
+            await using var check = connection.CreateCommand();
+            check.CommandText = "SELECT 1 FROM works WHERE id=$work AND NOT EXISTS (SELECT 1 FROM works WHERE id=$staged);";
+            check.Parameters.AddWithValue("$work", group.Key);
+            check.Parameters.AddWithValue("$staged", candidate.Name);
+            if (await check.ExecuteScalarAsync() is not null)
+                Directory.Move(candidate.FullName, directory);
+        }
+    }
+
     public async Task DeleteWorkAsync(string workId)
     {
         var coverDirectory = Database.GetCoverDirectory(workId);
         using var coverLock = await CoverDirectoryLock.AcquireAsync(coverDirectory);
-        var temporaryDirectory = coverDirectory + ".deleting-" + Guid.NewGuid().ToString("N");
+        var temporaryDirectory = coverDirectory + Deleting + Guid.NewGuid().ToString("N");
         if (Directory.Exists(coverDirectory))
         {
             Directory.Move(coverDirectory, temporaryDirectory);
@@ -166,7 +194,8 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
             await using var command = connection.CreateCommand();
             command.CommandText = "DELETE FROM works WHERE id=$id;";
             command.Parameters.AddWithValue("$id", workId);
-            await command.ExecuteNonQueryAsync();
+            if (await command.ExecuteNonQueryAsync() != 1)
+                throw new InvalidOperationException("这部作品已不存在，无法删除。");
         }
         catch
         {

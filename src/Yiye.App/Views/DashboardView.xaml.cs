@@ -62,6 +62,12 @@ public partial class DashboardView : UserControl
         DashboardShowcasePanel.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    public void UpdateCover(MediaWork work)
+    {
+        foreach (var card in Overview.RecentWorks.Concat(Overview.TopBooks).Concat(Overview.TopScreens))
+            if (card.WorkId == work.Id) card.UpdateCover(work.PrimaryCoverPath);
+    }
+
     private void RecentCover_SourceChanged(object? sender, EventArgs e)
     {
         if (sender is not FoilCover { DataContext: ShowcaseCard card } cover ||

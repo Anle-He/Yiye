@@ -9,15 +9,22 @@ namespace Yiye.Views;
 public partial class ThoughtsView : UserControl
 {
     private IReadOnlyList<MediaWork> _works = [];
-    private IReadOnlyList<ThoughtSummary> _summaries = [];
     private bool _pickerNeedsRefresh;
+    private readonly ScrollViewer _scroll;
 
     public event Action<string>? WorkRequested;
-    public double ScrollOffset => ThoughtsScroll.VerticalOffset;
+    public event Action? SearchRequested;
+    public string SearchText => SearchBox.Text.Trim();
+    public double ScrollOffset => _scroll.VerticalOffset;
 
-    public ThoughtsView() => InitializeComponent();
+    public ThoughtsView()
+    {
+        InitializeComponent();
+        ThoughtList.ApplyTemplate();
+        _scroll = (ScrollViewer)ThoughtList.Template.FindName("ListScroll", ThoughtList);
+    }
 
-    public void RestoreScroll(double offset) => ThoughtsScroll.ScrollToVerticalOffset(offset);
+    public void RestoreScroll(double offset) => _scroll.ScrollToVerticalOffset(offset);
 
     public bool FocusSearch()
     {
@@ -47,37 +54,26 @@ public partial class ThoughtsView : UserControl
         _pickerNeedsRefresh = false;
     }
 
-    public void Render(IEnumerable<ThoughtSummary> summaries)
+    public void Render(IReadOnlyList<ThoughtSummary> summaries)
     {
-        _summaries = summaries.OrderByDescending(summary => summary.UpdatedAt).ThenBy(summary => summary.Work.Title).ToList();
-        if (_summaries.Count == 0) SearchBox.Clear();
-        ApplyFilter();
+        // Keep measured rows and loaded covers when the next keystroke yields the same results.
+        if (ThoughtList.ItemsSource is not ThoughtCard[] cards ||
+            !cards.Select(card => card.Value).SequenceEqual(summaries))
+            ThoughtList.ItemsSource = summaries.Select(summary => new ThoughtCard(summary)).ToArray();
+        var empty = summaries.Count == 0;
+        ThoughtList.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
+        EmptyState.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        SearchPanel.Visibility = empty && SearchText.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        CountText.Text = empty ? string.Empty : $"{summaries.Count} 部作品";
+        EmptyTitle.Text = SearchText.Length > 0 ? "没有找到匹配的思绪" : "暂无思绪";
     }
-
-    private void ApplyFilter()
-    {
-        var search = SearchBox.Text.Trim();
-        var filtered = _summaries.Where(summary => search.Length == 0
-            || Contains(summary.Work.Title, search)
-            || Contains(summary.Work.Author, search)
-            || Contains(summary.Origin, search)
-            || Contains(summary.LatestNote, search)).Select(summary => new ThoughtCard(summary)).ToList();
-        ThoughtList.ItemsSource = filtered;
-        ThoughtList.Visibility = filtered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        EmptyState.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SearchPanel.Visibility = _summaries.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        CountText.Text = filtered.Count == 0 ? string.Empty : $"{filtered.Count} 部作品";
-        EmptyTitle.Text = search.Length > 0 ? "没有找到匹配的思绪" : "暂无思绪";
-    }
-
-    private static bool Contains(string? text, string search) => text?.Contains(search, StringComparison.CurrentCultureIgnoreCase) == true;
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (ThoughtList is null) return;
         SearchClearButton.Visibility = string.IsNullOrEmpty(SearchBox.Text) ? Visibility.Collapsed : Visibility.Visible;
-        ApplyFilter();
-        ThoughtsScroll.ScrollToTop();
+        SearchRequested?.Invoke();
+        _scroll.ScrollToTop();
     }
 
     private void SearchBox_KeyDown(object sender, KeyEventArgs e)
@@ -98,7 +94,7 @@ public partial class ThoughtsView : UserControl
         RefreshPicker();
         WorkPickerPanel.Visibility = Visibility.Visible;
         ChooseWorkButton.Visibility = Visibility.Collapsed;
-        ThoughtsScroll.ScrollToTop();
+        _scroll.ScrollToTop();
         WorkPicker.Focus();
     }
 

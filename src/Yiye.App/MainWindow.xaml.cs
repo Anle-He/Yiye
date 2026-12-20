@@ -62,6 +62,7 @@ public partial class MainWindow : Window
         SettingsPage.UnusedTagsCleanupRequested += CleanUnusedWorkTags;
         DetailPage.ThoughtsRequested += () => { if (DetailPage.Work is { } work) OpenThoughts(work.Id); };
         ThoughtsPage.WorkRequested += OpenThoughts;
+        ThoughtsPage.SearchRequested += async () => await RunAsync(() => RefreshThoughtsAsync(), "无法搜索思绪");
         WorkThoughtsPage.BackRequested += GoBack;
         WorkThoughtsPage.WorkRequested += () => { if (WorkThoughtsPage.Work is { } work) OpenWork(work.Id); };
         WorkThoughtsPage.OriginRequested += EditOrigin;
@@ -100,7 +101,7 @@ public partial class MainWindow : Window
         if (_initialized) return;
         await _library.InitializeAsync();
         await ReloadWorksAndTagsAsync();
-        DashboardPage.Render(_catalog.Works, await _library.LoadDashboardAsync());
+        await RefreshDashboardAsync();
         _initialized = true;
         _ = LibraryPage.PrepareStartupCoversAsync();
     }
@@ -117,6 +118,10 @@ public partial class MainWindow : Window
     private async Task RunAsync(Func<Task> action, string errorTitle)
     {
         try { await action(); }
+        catch (WorkRefreshException error)
+        {
+            MessageBox.Show(this, error.InnerException!.Message, error.Message, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         catch (Exception exception) { MessageBox.Show(this, exception.Message, errorTitle, MessageBoxButton.OK, MessageBoxImage.Error); }
     }
 }

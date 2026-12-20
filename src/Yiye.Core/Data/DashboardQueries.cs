@@ -23,7 +23,7 @@ public sealed class DashboardQueries(Database database) : SqliteStore(database)
             FROM works w
             JOIN experiences e ON e.work_id = w.id AND e.completed_on IS NOT NULL
             GROUP BY w.id
-            ORDER BY latest_completed_on DESC, w.title;
+            ORDER BY latest_completed_on DESC, {{WorkOrdering.RatingTies}};
             """;
         await using (var reader = await worksCommand.ExecuteReaderAsync())
         {

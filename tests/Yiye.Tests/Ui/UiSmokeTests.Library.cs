@@ -303,7 +303,7 @@ public sealed partial class UiSmokeTests
             Layout();
             Assert.Equal(overviewPage, window.LibraryView.PageIndex);
             Assert.Contains(window.LibraryView.PageMonths, month => month.Key == lastMonth.Key);
-            window.ShowHome();
+            window.ShowHomeAsync().GetAwaiter().GetResult();
             Assert.Equal(Visibility.Collapsed, window.LibraryView.Visibility);
             Assert.Equal(Visibility.Visible, ((FrameworkElement)Find(window, "ShellNavigation")).Visibility);
             Assert.True(Selector.GetIsSelected((Button)Find(window, "HomeButton")));

@@ -158,12 +158,12 @@ public partial class LibraryView : UserControl
         ResetPagingAndApplyFilters();
     }
 
-    public void SetFilter(string kind, string query)
+    public void SetFilter(string kind, string query, bool exactAuthor = false)
     {
         var changingCategory = IsVisible && kind != Selection.Kind;
         var previous = changingCategory && (IsMonthOverview || _works.Count > _workPages.Capacity)
             ? CachedPageCovers().ToArray() : null;
-        Selection.SetFilter(kind, query);
+        Selection.SetFilter(kind, query, exactAuthor);
         ResetPagingAndApplyFilters();
         if (previous is not null) RetainDisplacedCovers(previous);
     }
@@ -434,7 +434,7 @@ public partial class LibraryView : UserControl
     private void Filter_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string kind } && (kind != Selection.Kind || PageIndex != 0))
-            SetFilter(kind, Selection.Query);
+            SetFilter(kind, Selection.Query, kind == Selection.Kind && Selection.ExactAuthor);
     }
     private void Sort_Click(object sender, RoutedEventArgs e)
     {

@@ -8,6 +8,54 @@ namespace Yiye.Tests;
 public sealed class TagRepositoryTests
 {
     [Fact]
+    public async Task MixedHashPrefixesNormalizeOnceAndCannotDisableAnExactTagFilter()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var tags = new TagRepository(context.Database);
+        var first = new MediaWork { Title = "一", Kind = "book" };
+        var second = new MediaWork { Title = "二", Kind = "book" };
+        await context.Works.AddWorkAsync(first);
+        await context.Works.AddWorkAsync(second);
+        await tags.AttachAsync(first.Id, "#  ＃\t#史");
+        var name = Assert.Single(await tags.GetSummariesAsync()).Tag.Name;
+        Assert.Equal("史", name);
+        await tags.AttachAsync(second.Id, name);
+        Assert.Equal(2, Assert.Single(await tags.GetSummariesAsync()).WorkCount);
+        await Assert.ThrowsAsync<ArgumentException>(() => tags.AttachAsync(first.Id, "#  ＃ "));
+        var selection = new LibrarySelection();
+        var works = await context.Works.GetWorksAsync();
+        selection.SetFilter("all", "#  ＃ ");
+        Assert.Empty(selection.Filter(works));
+        selection.SetFilter("all", "# ＃史");
+        Assert.Equal(2, selection.Filter(works).Count);
+        var queries = new McpLibraryQueries(Database.OpenReadOnly(context.Database.DatabasePath));
+        Assert.Empty(await queries.SearchWorksAsync(null, null, null, null, null, null, null, 10, 0, "#"));
+        Assert.Equal(2, (await queries.SearchWorksAsync(null, null, null, null, null, null, null, 10, 0, "# ＃史")).Count);
+    }
+
+    [Fact]
+    public async Task TagMeanRoundsHalfUpAndIgnoresIncompleteRatings()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var tags = new TagRepository(context.Database);
+        foreach (var (allure, immersion) in new (int?, int)[] { (2, 4), (3, 5), (null, 5) })
+        {
+            var work = new MediaWork { Title = "标签均分", Kind = "book" };
+            await context.Works.AddWorkAsync(work);
+            await tags.AttachAsync(work.Id, "同一标签");
+            await context.Experiences.AddExperienceAsync(new MediaExperience
+            {
+                WorkId = work.Id, CompletedOn = new DateOnly(2026, 10, 1),
+                Allure = allure, Immersion = immersion, Rationality = 5, Illumination = 5
+            });
+        }
+        var queries = new McpLibraryQueries(Database.OpenReadOnly(context.Database.DatabasePath));
+        var summary = Assert.Single(await queries.ListTagsAsync("book", 10, 0));
+        Assert.Equal(3, summary.WorkCount);
+        Assert.Equal(3.7, summary.AverageRank);
+    }
+
+    [Fact]
     public async Task EqualNamesAreIndependentAcrossKindsAndReusableWithinOneKind()
     {
         await using var context = await TempDatabase.CreateAsync();

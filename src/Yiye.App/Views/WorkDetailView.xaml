@@ -1,20 +1,10 @@
-<UserControl x:Class="Yiye.Views.WorkDetailView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:models="clr-namespace:Yiye.Models;assembly=Yiye.Core" xmlns:presentation="clr-namespace:Yiye.Presentation" xmlns:shelf="clr-namespace:Yiye.Controls" xmlns:behaviors="clr-namespace:Yiye.Behaviors" xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
+<UserControl x:Class="Yiye.Views.WorkDetailView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:models="clr-namespace:Yiye.Models;assembly=Yiye.Core" xmlns:presentation="clr-namespace:Yiye.Presentation" xmlns:shelf="clr-namespace:Yiye.Controls" xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
     <UserControl.Resources>
         <Style x:Key="DetailActionFocus" TargetType="Control">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Control">
                         <Border Margin="-3" CornerRadius="9" BorderThickness="1.5"
-                                BorderBrush="{StaticResource AccentStrongBrush}" IsHitTestVisible="False" />
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="DetailRowFocus" TargetType="Control">
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Control">
-                        <Border CornerRadius="6" BorderThickness="1.5"
                                 BorderBrush="{StaticResource AccentStrongBrush}" IsHitTestVisible="False" />
                     </ControlTemplate>
                 </Setter.Value>
@@ -297,39 +287,7 @@
                    HorizontalAlignment="Center" VerticalAlignment="Center" />
         <Border Grid.Row="1" x:Name="DetailBody" Visibility="Collapsed" Margin="24,16,24,16"
                 Style="{StaticResource ReadingPanel}" MaxWidth="1040" Padding="22,20" VerticalAlignment="Top">
-            <ListBox x:Name="HistoryList" Focusable="False" KeyboardNavigation.TabNavigation="Continue"
-                     ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel"
-                     VirtualizingPanel.VirtualizationMode="Recycling">
-                <ListBox.Template>
-                    <ControlTemplate TargetType="ListBox">
-                        <ScrollViewer x:Name="DetailScroll" behaviors:SmoothScroll.IsEnabled="True" CanContentScroll="{TemplateBinding ScrollViewer.CanContentScroll}"
-                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <ItemsPresenter />
-                        </ScrollViewer>
-                    </ControlTemplate>
-                </ListBox.Template>
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <VirtualizingStackPanel />
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="0" />
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="IsTabStop" Value="False" />
-                        <Setter Property="FocusVisualStyle" Value="{StaticResource DetailRowFocus}" />
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border Background="Transparent" BorderThickness="1" BorderBrush="Transparent">
-                                        <ContentPresenter HorizontalAlignment="Stretch" />
-                                    </Border>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
+            <ListBox x:Name="HistoryList" Style="{StaticResource ReadingList}">
                 <StackPanel x:Name="DetailHeader" PreviewKeyDown="DetailHeader_PreviewKeyDown">
                     <Border Padding="12,10,10,10" Background="{StaticResource DetailOverviewBrush}" CornerRadius="10">
                         <DockPanel x:Name="CoverPlate">

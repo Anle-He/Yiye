@@ -281,6 +281,9 @@ public sealed partial class UiSmokeTests
                 var save = (Button)dialog.FindName("SaveButton");
                 ClickVisible(save);
                 Assert.True(dialog.IsVisible, "An invalid date must leave the editor open.");
+                DrainDispatcher(dialog.Dispatcher);
+                ClickVisible(save);
+                Assert.True(dialog.IsVisible, "A second save must not accept the previous date.");
                 var validation = (TextBlock)dialog.FindName("ValidationText");
                 Assert.Equal(Visibility.Visible, validation.Visibility);
                 dialog.UpdateLayout();
@@ -293,7 +296,9 @@ public sealed partial class UiSmokeTests
                 AssertWithin(content, body);
                 AssertWithin(validation, body);
                 SaveSnapshot(dialog, "thought-editor-compact-validation.png");
-                date.SelectedDate = new DateTime(2026, 10, 4);
+                var editor = Assert.IsType<DatePickerTextBox>(date.Template.FindName("PART_TextBox", date));
+                Assert.True(editor.Focus());
+                editor.Text = "2026-10-04";
                 ClickVisible(save);
             });
             var edited = Assert.Single(library.Thoughts.GetWorkThoughtsAsync(work.Id).GetAwaiter().GetResult()!.Notes);
@@ -440,6 +445,25 @@ public sealed partial class UiSmokeTests
         Assert.False(error.IsVisible);
     }
 
+    private static void AssertInvalidCompletionDateIsRejected(AddExperienceWindow window)
+    {
+        var picker = (DatePicker)window.FindName("CompletedOnPicker");
+        var original = picker.SelectedDate;
+        var editor = Assert.IsType<DatePickerTextBox>(picker.Template.FindName("PART_TextBox", picker));
+        var save = (Button)window.FindName("SaveButton");
+        Assert.True(editor.Focus());
+        editor.Text = "2025-02-30";
+        Assert.True(save.Focus());
+        ClickVisible(save);
+        DrainDispatcher(window.Dispatcher);
+        ClickVisible(save);
+        Assert.Null(window.Experience);
+        Assert.Null(picker.SelectedDate);
+        Assert.True(((TextBlock)window.FindName("DateError")).IsVisible);
+        picker.SelectedDate = original;
+        Assert.False(((TextBlock)window.FindName("DateError")).IsVisible);
+    }
+
     private static void AssertEditedRatingsAreSaved(AddExperienceWindow window)
     {
         Exception? failure = null;
@@ -448,6 +472,7 @@ public sealed partial class UiSmokeTests
             try
             {
                 Assert.True(((TextBox)Find(window, "NotesBox")).IsVisible);
+                AssertInvalidCompletionDateIsRejected(window);
                 AssertRatingWheels(window, existingIllumination: 4);
                 Assert.Equal("2.3 / 3.9", ((TextBlock)Find(window, "RankPreview")).Text);
                 ((Button)Find(window, "SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

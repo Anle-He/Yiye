@@ -8,16 +8,18 @@ public sealed class LibrarySelection
     public IReadOnlySet<string> SelectedTagIds => _selectedTagIds;
     public string Kind { get; private set; } = "all";
     public string Query { get; private set; } = string.Empty;
+    public bool ExactAuthor { get; private set; }
     public string SortOrder { get; private set; } = "recent";
     public string? ExpandedMonthKey { get; private set; }
 
-    public void SetFilter(string kind, string query)
+    public void SetFilter(string kind, string query, bool exactAuthor = false)
     {
         query = query.Trim();
         if (Kind != kind) _selectedTagIds.Clear();
-        if (Kind != kind || Query != query) ExpandedMonthKey = null;
+        if (Kind != kind || Query != query || ExactAuthor != exactAuthor) ExpandedMonthKey = null;
         Kind = kind;
         Query = query;
+        ExactAuthor = exactAuthor && kind == "book" && query.Length > 0;
     }
 
     public void SetSortOrder(string sortOrder) => SortOrder = sortOrder == "rating" ? "rating" : "recent";
@@ -26,7 +28,7 @@ public sealed class LibrarySelection
 
     public void ToggleTag(WorkTag tag)
     {
-        SetFilter(tag.Kind, Query);
+        SetFilter(tag.Kind, Query, ExactAuthor);
         if (!_selectedTagIds.Add(tag.Id)) _selectedTagIds.Remove(tag.Id);
         ExpandedMonthKey = null;
     }
@@ -56,15 +58,7 @@ public sealed class LibrarySelection
         }
 
         var matched = ApplyQuery(scoped);
-        if (SortOrder == "rating")
-        {
-            matched = matched
-                .OrderByDescending(work => work.AggregateRank.HasValue)
-                .ThenByDescending(work => work.AggregateRank)
-                .ThenByDescending(work => work.RatedExperienceCount)
-                .ThenByDescending(work => work.LatestActivityOn)
-                .ThenByDescending(work => work.CreatedAt);
-        }
+        if (SortOrder == "rating") matched = WorkOrdering.ByRating(matched);
 
         return matched.Select(work => new WorkCard(work) { TagStanding = standings?.GetValueOrDefault(work.Id) }).ToArray();
     }
@@ -72,8 +66,10 @@ public sealed class LibrarySelection
     private IEnumerable<MediaWork> ApplyQuery(IEnumerable<MediaWork> works)
     {
         if (Query.Length == 0) return works;
+        if (ExactAuthor) return works.Where(work => work.Author?.Trim() == Query);
         var tagsOnly = Query[0] is '#' or '＃';
-        var term = tagsOnly ? Query[1..].Trim() : Query;
+        var term = tagsOnly ? WorkTag.NormalizeName(Query) : Query;
+        if (term.Length == 0) return [];
         bool Contains(string? text) => text?.Contains(term, StringComparison.CurrentCultureIgnoreCase) == true;
 
         return works.Where(work =>

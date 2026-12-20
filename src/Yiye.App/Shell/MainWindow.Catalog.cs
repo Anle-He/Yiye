@@ -6,6 +6,14 @@ namespace Yiye;
 
 public partial class MainWindow
 {
+    private bool _dashboardDirty;
+
+    private async Task RefreshDashboardAsync()
+    {
+        DashboardPage.Render(_catalog.Works, await _library.LoadDashboardAsync());
+        _dashboardDirty = false;
+    }
+
     private void PresentCatalog()
     {
         LibraryPage.SetWorks(_catalog.Works);
@@ -20,8 +28,11 @@ public partial class MainWindow
             if (change.Kind is WorkChangeKind.Removed or WorkChangeKind.Metadata or WorkChangeKind.Tags)
                 await RefreshTagCatalogAsync();
             PresentCatalog();
-            if (change.Kind != WorkChangeKind.Tags)
-                DashboardPage.Render(_catalog.Works, await _library.LoadDashboardAsync());
+            if (change.Kind == WorkChangeKind.Covers && change.Work is { } updated)
+                DashboardPage.UpdateCover(updated);
+            else if (change.Kind != WorkChangeKind.Tags)
+                _dashboardDirty = true;
+            if (_dashboardDirty && CurrentPage == LibraryPageKind.Home) await RefreshDashboardAsync();
         }
 
         if (CurrentPage == LibraryPageKind.Thoughts)
@@ -40,7 +51,7 @@ public partial class MainWindow
         switch (change.Kind)
         {
             case WorkChangeKind.Removed:
-                ShowHome();
+                await ShowHomeAsync();
                 break;
             case WorkChangeKind.Tags when change.Work is { } tagged:
                 DetailPage.RenderTags(tagged, _tags);

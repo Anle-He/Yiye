@@ -12,7 +12,6 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
     private const int MaxPageLimit = 50;
 
     private readonly McpLibraryQueries _queries = new(database);
-    private readonly ExperienceRepository _experiences = new(database);
 
     public Task<McpLibraryOverview> GetLibraryOverviewAsync(
         [Description("Number of top rated authors to include, from 1 to 20.")] int authorLimit = 8,
@@ -104,9 +103,8 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
         [Description("Offset from nextOffset, or 0 to start.")] int offset = 0) =>
         ReadPageAsync(limit, offset, async () =>
         {
-            var work = await _queries.GetWorkSummaryAsync(workId)
+            var (work, records) = await _queries.GetWorkRecordsAsync(workId, limit + 1, offset)
                 ?? throw new McpException("找不到该作品，请先搜索作品。");
-            var records = await _experiences.GetExperiencesAsync(work.Id, limit + 1, offset);
             return new WorkRecords(Describe(work), ToPage(records, static record => new RecordSummary(
                 record.Id, record.StartedOn, record.CompletedOn, record.Notes, record.Rank,
                 record.Allure, record.Immersion, record.Rationality, record.Illumination, record.ProgressEntryCount), limit, offset));
@@ -130,11 +128,9 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
         [Description("Offset from nextOffset, or 0 to start.")] int offset = 0) =>
         ReadPageAsync(limit, offset, async () =>
         {
-            if (!await _queries.RecordExistsAsync(recordId))
-                throw new McpException("找不到该阅读或观看记录，请先查询作品记录。");
-
-            return ToPage(await _experiences.GetHistoricalProgressAsync(recordId, limit + 1, offset),
-                static entry => entry, limit, offset);
+            var entries = await _queries.GetRecordProgressAsync(recordId, limit + 1, offset)
+                ?? throw new McpException("找不到该阅读或观看记录，请先查询作品记录。");
+            return ToPage(entries, static entry => entry, limit, offset);
         });
 
     private Task<T> ReadPageAsync<T>(int limit, int offset, Func<Task<T>> query) =>

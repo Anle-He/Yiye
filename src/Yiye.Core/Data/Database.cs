@@ -22,5 +22,9 @@ public sealed class Database
     public string MigrationBackupPath => Path.Combine(DataDirectory, $"{Path.GetFileNameWithoutExtension(DatabasePath)}.pre-v{DatabaseMigrator.CurrentSchemaVersion}.bak");
     public string GetCoverDirectory(string workId) => _paths.GetCoverDirectory(workId);
     public string GetCoverFilePath(string workId, string fileName) => _paths.GetCoverFilePath(workId, fileName);
-    public Task InitializeAsync() => new DatabaseMigrator(this).InitializeAsync();
+    public async Task InitializeAsync()
+    {
+        await new DatabaseMigrator(this).InitializeAsync();
+        await new WorkRepository(this).RestoreInterruptedDeletesAsync();
+    }
 }

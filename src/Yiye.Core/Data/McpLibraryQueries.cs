@@ -31,6 +31,8 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     {
         var clampedWorks = Math.Clamp(topWorksLimit, 1, 20);
         await using var connection = await OpenAsync();
+        // CreateCommand inherits the transaction, so a desktop save cannot split the overview.
+        using var snapshot = connection.BeginTransaction(deferred: true);
 
         var counts = await ReadCountsAsync(connection);
         var inProgress = await ReadWorkSummariesAsync(connection, $$"""
@@ -67,11 +69,11 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     {
         var orderBy = sort switch
         {
-            "rating" => "aggregate_rank IS NULL ASC, aggregate_rank DESC, rated_count DESC, COALESCE(latest_activity, substr(created_at, 1, 10)) DESC, id",
+            "rating" => WorkOrdering.RatingSql,
             "title" => "title COLLATE NOCASE ASC, id",
             _ => WorkOrdering.RecentSql()
         };
-        var tagKey = TagRepository.NormalizeLookupKey(tag);
+        var tagKey = string.IsNullOrWhiteSpace(tag) ? null : WorkTag.NormalizeName(tag).ToLowerInvariant();
 
         await using var connection = await OpenAsync();
         return await ReadWorkSummariesAsync(connection, $$"""
@@ -122,14 +124,14 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         await using var command = connection.CreateCommand();
         command.CommandText = $$"""
             WITH work_ranks AS (
-                SELECT w.id AS work_id, {{WorkSummarySql.DisplayedRank}} AS aggregate_rank
+                SELECT w.id AS work_id, {{WorkSummarySql.DisplayedTenths}} AS rank_tenths
                 FROM works w
                 LEFT JOIN experiences e ON e.work_id = w.id
                 GROUP BY w.id
             )
             SELECT t.id, t.name, t.kind,
                    COUNT(wt.work_id) AS work_count,
-                   ROUND(AVG(wr.aggregate_rank), 1) AS avg_rank
+                   {{WorkSummarySql.RoundedMean("wr.rank_tenths")}} / 10.0 AS avg_rank
             FROM tags t
             LEFT JOIN work_tags wt ON wt.tag_id = t.id
             LEFT JOIN work_ranks wr ON wr.work_id = wt.work_id
@@ -161,6 +163,16 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         return await ReadSingleWorkSummaryAsync(connection, workId);
     }
 
+    public async Task<(McpWorkSummary Work, IReadOnlyList<MediaExperience> Records)?> GetWorkRecordsAsync(
+        string workId, int limit, int offset)
+    {
+        await using var connection = await OpenAsync();
+        using var snapshot = connection.BeginTransaction(deferred: true);
+        var work = await ReadSingleWorkSummaryAsync(connection, workId);
+        if (work is null) return null;
+        return (work, await ExperienceRepository.ReadExperiencesAsync(connection, workId, limit, offset));
+    }
+
     public async Task<IReadOnlyList<McpRecordDetail>> SearchRecordsAsync(
         string? query,
         string? kind,
@@ -173,10 +185,10 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     {
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = """
+        command.CommandText = $$"""
             SELECT e.id, w.id, w.title, w.subtitle, w.author, w.kind,
                    e.started_on, e.completed_on,
-                   ROUND(calculate_rank(e.allure, e.immersion, e.rationality, e.illumination), 1) AS rank,
+                   {{WorkSummarySql.Rank}} AS rank,
                    e.allure, e.immersion, e.rationality, e.illumination,
                    e.notes,
                    (SELECT COUNT(*) FROM progress_entries p WHERE p.experience_id = e.id) AS progress_entry_count
@@ -189,7 +201,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
               AND ($completedFrom IS NULL OR (e.completed_on IS NOT NULL AND e.completed_on >= $completedFrom))
               AND ($completedTo IS NULL OR (e.completed_on IS NOT NULL AND e.completed_on <= $completedTo))
               AND ($minRank IS NULL OR (e.completed_on IS NOT NULL
-                   AND ROUND(calculate_rank(e.allure, e.immersion, e.rationality, e.illumination), 1) >= $minRank))
+                   AND {{WorkSummarySql.Rank}} >= $minRank))
               AND ($query IS NULL
                    OR contains_ordinal_ignore_case(e.notes, $query)
                    OR contains_ordinal_ignore_case(w.title, $query)
@@ -233,6 +245,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     public async Task<McpWorkThoughts?> GetWorkThoughtsAsync(string workId, int limit, int offset)
     {
         await using var connection = await OpenAsync();
+        using var snapshot = connection.BeginTransaction(deferred: true);
         var work = await ReadSingleWorkSummaryAsync(connection, workId);
         if (work is null) return null;
 
@@ -350,13 +363,15 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         return results;
     }
 
-    public async Task<bool> RecordExistsAsync(string recordId)
+    public async Task<IReadOnlyList<HistoricalProgressEntry>?> GetRecordProgressAsync(string recordId, int limit, int offset)
     {
         await using var connection = await OpenAsync();
+        using var snapshot = connection.BeginTransaction(deferred: true);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT EXISTS(SELECT 1 FROM experiences WHERE id = $id);";
+        command.CommandText = "SELECT 1 FROM experiences WHERE id = $id;";
         command.Parameters.AddWithValue("$id", recordId);
-        return Convert.ToInt32(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture) == 1;
+        if (await command.ExecuteScalarAsync() is null) return null;
+        return await ExperienceRepository.ReadHistoricalProgressAsync(connection, recordId, limit, offset);
     }
 
     private static async Task<McpLibraryCounts> ReadCountsAsync(SqliteConnection connection)
@@ -404,7 +419,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
             )
             {{ReadSummaryColumns}}
             WHERE aggregate_rank IS NOT NULL
-            ORDER BY aggregate_rank DESC, rated_count DESC, latest_activity DESC, title COLLATE NOCASE, id
+            ORDER BY {{WorkOrdering.RatingSql}}
             LIMIT $limit;
             """, command =>
         {

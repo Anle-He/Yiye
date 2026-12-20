@@ -25,14 +25,14 @@
                     </Button>
                     <TextBox x:Name="SearchBox" Style="{StaticResource SearchInput}" md:HintAssist.Hint="搜索思绪（Ctrl+F）"
                              TextChanged="SearchBox_TextChanged" KeyDown="SearchBox_KeyDown"
-                             AutomationProperties.Name="搜索思绪中的作品、作者或正文" />
+                             AutomationProperties.Name="搜索作品、作者、缘起、随记正文或位置" />
                 </DockPanel>
             </Border>
             <Button x:Name="ChooseWorkButton" Grid.Column="2" Content="选择作品" Style="{StaticResource SecondaryButton}"
                     Click="ChooseWork_Click" Margin="12,0,0,0" Height="36" Visibility="Collapsed" />
         </Grid>
-        <ScrollViewer x:Name="ThoughtsScroll" Grid.Row="1" behaviors:SmoothScroll.IsEnabled="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel MaxWidth="1040" Margin="0,0,8,0" HorizontalAlignment="Stretch">
+        <Grid Grid.Row="1" MaxWidth="1040" Margin="0,0,8,0">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Border x:Name="WorkPickerPanel" Style="{StaticResource ReadingPanel}" Margin="0,0,0,18" Visibility="Collapsed">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -59,14 +59,14 @@
                                 Margin="8,0,0,0" Click="ClosePicker_Click" />
                     </Grid>
                 </Border>
-                <Border x:Name="EmptyState" Style="{StaticResource ReadingPanel}" Padding="32,44" Visibility="Collapsed">
+                <Border x:Name="EmptyState" Grid.Row="1" VerticalAlignment="Top" Style="{StaticResource ReadingPanel}" Padding="32,44" Visibility="Collapsed">
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                         <Control Template="{StaticResource YiyeEmptyThoughtsIllustration}" Style="{StaticResource YiyeDecorativeGlyph}" Width="100" Height="72" HorizontalAlignment="Center" Foreground="{StaticResource AccentStrongBrush}" Margin="0,0,0,12" />
                         <TextBlock x:Name="EmptyTitle" Text="暂无思绪" FontFamily="{StaticResource YiyeSerifFont}" FontSize="20" TextAlignment="Center" />
                     </StackPanel>
                 </Border>
-                <ItemsControl x:Name="ThoughtList">
-                    <ItemsControl.ItemTemplate>
+                <ListBox x:Name="ThoughtList" Grid.Row="1" Style="{StaticResource ReadingList}">
+                    <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Button Tag="{Binding Id}" Click="OpenThought_Click" Style="{StaticResource PaperCardButton}"
                                     Margin="0,0,0,12" AutomationProperties.Name="{Binding OpenLabel}">
@@ -85,7 +85,8 @@
                                             <Control Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                      Style="{StaticResource WorkPlaceholderIcon}" />
                                         </Border>
-                                        <Image Source="{Binding PrimaryCoverPath, Converter={StaticResource CoverImageConverter}, ConverterParameter=200}" Stretch="Uniform" />
+                                        <Image behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}"
+                                               behaviors:ShelfCoverLoading.DecodePixelWidth="200" Stretch="Uniform" />
                                     </Grid>
                                     <StackPanel Grid.Column="1" Margin="20,0,0,0">
                                         <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" FontSize="20" TextWrapping="Wrap" />
@@ -111,9 +112,8 @@
                                 </Grid>
                             </Button>
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-        </ScrollViewer>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+        </Grid>
     </Grid>
 </UserControl>

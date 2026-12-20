@@ -21,7 +21,8 @@ public sealed partial class UiSmokeTests
         var work = new MediaWork { Title = "换封面交互检查", Kind = "book" };
         library.AddWorkAsync(work).GetAwaiter().GetResult();
         Task.Run(() => library.Covers.AddCoversAsync(work.Id, [coverPath, coverPath])).GetAwaiter().GetResult();
-        library.SaveCompletionAsync(new MediaExperience { WorkId = work.Id, CompletedOn = new DateOnly(2026, 1, 1) },
+        library.SaveCompletionAsync(new MediaExperience { WorkId = work.Id, CompletedOn = new DateOnly(2026, 1, 1),
+                Allure = 3, Immersion = 4, Rationality = 5, Illumination = 4 },
             editing: false).GetAwaiter().GetResult();
         var covers = library.Covers.GetCoversAsync(work.Id).GetAwaiter().GetResult();
         var window = new MainWindow(library);
@@ -58,6 +59,7 @@ public sealed partial class UiSmokeTests
             window.UpdateLayout();
             var originalRecord = window.DetailView.CompletedExperiences.Single();
             var originalImage = window.DetailView.CoverImageSource;
+            var originalOverview = window.HomeView.Overview;
             ClickVisible(choices[1]);
             DrainDispatcher(window.Dispatcher);
             Assert.True(panel.IsVisible);
@@ -69,6 +71,8 @@ public sealed partial class UiSmokeTests
             Assert.Equal("封面 2（主封面）", System.Windows.Automation.AutomationProperties.GetName(choices[1]));
             window.GoBack();
             window.UpdateLayout();
+            Assert.Same(originalOverview, window.HomeView.Overview);
+            Assert.Equal(covers[1].FilePath, Assert.Single(originalOverview.TopBooks).PrimaryCoverPath);
             var recent = Assert.Single(Descendants(window.HomeView).OfType<Image>(),
                 image => image.Name == "RecentCoverImage" && image.DataContext is ShowcaseCard card && card.WorkId == work.Id);
             Assert.Equal(covers[1].FilePath, ShelfCoverLoading.GetPath(recent));

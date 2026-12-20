@@ -7,6 +7,30 @@ namespace Yiye.Tests;
 public sealed class ThoughtsRepositoryTests
 {
     [Fact]
+    public async Task SearchMatchesEarlierContentAndLocationsWithoutReplacingLatestPreview()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var work = await AddWorkAsync(context, "随记检索");
+        var repository = new ThoughtsRepository(context.Database);
+        await repository.AddNoteAsync(new ThoughtNote
+        {
+            WorkId = work.Id, LoggedOn = new(2026, 1, 1), Content = "琥珀和松香", Location = "Page 19"
+        });
+        await repository.AddNoteAsync(new ThoughtNote
+        {
+            WorkId = work.Id, LoggedOn = new(2026, 1, 2), Content = "另一个主题"
+        });
+        var works = await context.Works.GetWorksAsync();
+        foreach (var query in new[] { " 琥珀 ", "page 19", "主题", "随记检索", "" })
+        {
+            var summary = Assert.Single(await repository.GetSummariesAsync(works, query));
+            Assert.Equal(2, summary.NoteCount);
+            Assert.Equal("另一个主题", summary.LatestNote);
+        }
+        Assert.Empty(await repository.GetSummariesAsync(works, "无匹配"));
+    }
+
+    [Fact]
     public async Task Origin_CanBeReplacedOrClearedAndPreservesLines()
     {
         await using var context = await TempDatabase.CreateAsync();

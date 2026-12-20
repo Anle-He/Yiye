@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using Yiye.Models;
 using Yiye.Operations;
+using Yiye.Presentation;
 
 namespace Yiye.Tests;
 
@@ -24,9 +25,20 @@ public sealed partial class UiSmokeTests
             window.Show();
             window.ShowThoughtsAsync().GetAwaiter().GetResult();
             AssertSharedShell(window, "ThoughtsButton");
-            Assert.Single(((ItemsControl)window.ThoughtsView.FindName("ThoughtList")).Items);
+            var list = (ListBox)window.ThoughtsView.FindName("ThoughtList");
+            Assert.Single(list.Items);
             window.UpdateLayout();
             SaveSnapshot(window, "thoughts-index.png");
+            var originalCard = list.Items[0];
+            var search = (TextBox)window.ThoughtsView.FindName("SearchBox");
+            search.Text = "第二行";
+            Assert.Same(originalCard, list.Items[0]);
+            search.Text = "找不到的词";
+            Assert.Empty(list.Items);
+            Assert.True(search.IsVisible);
+            search.Text = "第一行";
+            Assert.Single(list.Items);
+            search.Clear();
             var picker = (ComboBox)window.ThoughtsView.FindName("WorkPicker");
             Assert.Empty(picker.Items);
             ClickVisible((Button)window.ThoughtsView.FindName("ChooseWorkButton"));
@@ -35,6 +47,9 @@ public sealed partial class UiSmokeTests
             var pickerPanel = (FrameworkElement)window.ThoughtsView.FindName("WorkPickerPanel");
             ClickVisible(Assert.Single(Descendants(pickerPanel).OfType<Button>(), button => Equals(button.Content, "收起")));
             Assert.False(pickerPanel.IsVisible);
+            window.ThoughtsView.Render(Enumerable.Range(1, 500).Select(i =>
+                new ThoughtSummary(new MediaWork { Title = $"作品 {i}", Kind = "book" }, null, "随记", 1, note.CreatedAt)).ToArray());
+            AssertVirtualizedList(list, 500);
             window.OpenThoughtsAsync(work.Id).GetAwaiter().GetResult();
             AssertSharedShell(window, "ThoughtsButton");
             Assert.Equal("返回思绪", ((Button)window.WorkThoughtsView.FindName("BackButton")).Content);
@@ -59,11 +74,20 @@ public sealed partial class UiSmokeTests
                 window.Width = width; window.Height = height; window.UpdateLayout();
                 SettleAnimations();
                 Assert.True(((Button)window.WorkThoughtsView.FindName("EditOriginButton")).IsVisible);
-                var thoughtsScroll = (ScrollViewer)window.WorkThoughtsView.FindName("DetailScroll");
+                var thoughtsScroll = window.WorkThoughtsView.DetailScroll;
                 AssertScrollAccess(thoughtsScroll);
                 Assert.InRange(thoughtsScroll.ScrollableHeight, 0, 1);
                 SaveSnapshot(window, name);
             }
+            var notes = Enumerable.Range(1, 500).Select(i => new ThoughtNote
+            {
+                Id = $"{i:000}", WorkId = work.Id, LoggedOn = note.LoggedOn, CreatedAt = note.CreatedAt, Content = $"摘录 {i}"
+            }).ToArray();
+            window.WorkThoughtsView.Clear();
+            window.WorkThoughtsView.Render(new WorkThoughts(work, null, notes));
+            var thread = (ListBox)window.WorkThoughtsView.FindName("NoteList");
+            Assert.Equal("500", thread.Items.OfType<ThoughtNoteCard>().First().Value.Id);
+            AssertVirtualizedList(thread, notes.Length + 1);
             window.GoBack();
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(LibraryPageKind.Detail, window.CurrentPage);
@@ -97,6 +121,17 @@ public sealed partial class UiSmokeTests
         Assert.Equal(note.Id, dialog.Note.Id);
     }
 
+    private static void AssertVirtualizedList(ListBox list, int count)
+    {
+        list.UpdateLayout();
+        Assert.Equal(count, list.Items.Count);
+        Assert.NotNull(list.ItemContainerGenerator.ContainerFromIndex(0));
+        Assert.Null(list.ItemContainerGenerator.ContainerFromIndex(count - 1));
+        list.ScrollIntoView(list.Items[count - 1]);
+        DrainDispatcher(list.Dispatcher);
+        Assert.NotNull(list.ItemContainerGenerator.ContainerFromIndex(count - 1));
+    }
+
     private static void AssertThoughtsReturnPositions(TempDatabase context)
     {
         var library = new LibraryApplication(context.Database);
@@ -123,18 +158,24 @@ public sealed partial class UiSmokeTests
             window.ShowThoughtsAsync().GetAwaiter().GetResult();
             window.OpenThoughtsAsync(work.Id).GetAwaiter().GetResult();
             window.UpdateLayout();
-            var thoughtsScroll = (ScrollViewer)window.WorkThoughtsView.FindName("DetailScroll");
+            var thoughtsScroll = window.WorkThoughtsView.DetailScroll;
             Assert.True(thoughtsScroll.ScrollableHeight > 300);
             thoughtsScroll.ScrollToVerticalOffset(300);
             window.UpdateLayout();
             var thoughtOffset = thoughtsScroll.VerticalOffset;
+            var thread = (ListBox)window.WorkThoughtsView.FindName("NoteList");
+            var firstNote = thread.Items[1];
             var workButton = Assert.Single(Descendants((FrameworkElement)window.WorkThoughtsView.FindName("WorkActions"))
                 .OfType<Button>(), button => Equals(button.Content, "作品详情"));
             ClickVisible(workButton);
             DrainDispatcher(window.Dispatcher);
+            var renamed = new MediaWork { Id = work.Id, Kind = work.Kind, Title = "改名后的作品" };
+            window.ApplyChangeAsync(library.EditWorkAsync(renamed).GetAwaiter().GetResult()).GetAwaiter().GetResult();
             ClickVisible((Button)window.DetailView.FindName("BackButton"));
             DrainDispatcher(window.Dispatcher);
             Assert.Equal(LibraryPageKind.WorkThoughts, window.CurrentPage);
+            Assert.Equal(renamed.Title, window.WorkThoughtsView.Work!.Title);
+            Assert.Same(firstNote, thread.Items[1]);
             Assert.InRange(Math.Abs(thoughtsScroll.VerticalOffset - thoughtOffset), 0, 1);
 
             window.ShowLibrary();

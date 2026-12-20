@@ -66,6 +66,50 @@ public sealed class RepositoryTests
     }
 
     [Fact]
+    public async Task StartupRestoresOnlyAnUnambiguousStagedCoverDirectoryForAnExistingWork()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var work = new MediaWork { Title = "意外中断", Kind = "book" };
+        await context.Works.AddWorkAsync(work);
+        var db = context.Database;
+        var directory = db.GetCoverDirectory(work.Id);
+        var staged = directory + ".deleting-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(staged);
+        await File.WriteAllTextAsync(Path.Combine(staged, "original.jpg"), "original");
+        var unrelated = db.GetCoverDirectory("deleted") + ".deleting-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(unrelated);
+        var conflict = new MediaWork { Id = "conflict", Title = "重复暂存", Kind = "book" };
+        await context.Works.AddWorkAsync(conflict);
+        var first = db.GetCoverDirectory(conflict.Id) + ".deleting-" + Guid.NewGuid().ToString("N");
+        var second = db.GetCoverDirectory("CONFLICT") + ".deleting-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(first);
+        Directory.CreateDirectory(second);
+        await db.InitializeAsync();
+        Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(directory, "original.jpg")));
+        Assert.False(Directory.Exists(staged));
+        Assert.False(Directory.Exists(db.GetCoverDirectory("deleted")));
+        Assert.True(Directory.Exists(unrelated));
+        Assert.False(Directory.Exists(db.GetCoverDirectory(conflict.Id)));
+        Assert.True(Directory.Exists(first) && Directory.Exists(second));
+        Directory.CreateDirectory(staged);
+        await db.InitializeAsync();
+        Assert.True(Directory.Exists(staged));
+        Assert.Equal("original", await File.ReadAllTextAsync(Path.Combine(directory, "original.jpg")));
+    }
+
+    [Fact]
+    public async Task MissingWorkCannotReportSuccessfulEditsOrDeleteAnUnrelatedDirectory()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var absent = new MediaWork { Title = "缺少作品", Kind = "book" };
+        var directory = context.Database.GetCoverDirectory(absent.Id);
+        Directory.CreateDirectory(directory);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Works.UpdateWorkMetadataAsync(absent));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => context.Works.DeleteWorkAsync(absent.Id));
+        Assert.True(Directory.Exists(directory));
+    }
+
+    [Fact]
     public async Task ScreenWork_DoesNotPersistBookAuthor()
     {
         await using var context = await TempDatabase.CreateAsync();
@@ -255,6 +299,32 @@ public sealed class RepositoryTests
         Assert.Equal(3.8, summary.AggregateRank);
         Assert.Equal(summary.AggregateRank, Assert.Single(showcase.CompletedWorks).AggregateRank);
         Assert.Equal(4.8, Assert.Single(showcase.TopAuthors).Score);
+    }
+
+    [Fact]
+    public async Task EqualMidpointsRoundUpAndShareTheSameTagGrade()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var tags = new TagRepository(context.Database);
+        // Both (3.4 + 3.9) / 2 and (3.6 + 3.7) / 2 must display 3.7.
+        foreach (var (first, second) in new[] { (4, 5), (5, 4) })
+        {
+            var work = new MediaWork { Title = $"重读 {first}", Kind = "book" };
+            await context.Works.AddWorkAsync(work);
+            await tags.AttachAsync(work.Id, "同分");
+            foreach (var (allure, immersion) in new[] { (2, first), (3, second) })
+                await context.Experiences.AddExperienceAsync(new MediaExperience
+                {
+                    WorkId = work.Id, CompletedOn = new DateOnly(2026, 1, allure),
+                    Allure = allure, Immersion = immersion, Rationality = 5, Illumination = 5
+                });
+        }
+
+        var works = await context.Works.GetWorksAsync();
+        Assert.All(works, work => Assert.Equal(3.7, work.AggregateRank));
+        var standings = WorkTagStanding.ForTag(Assert.Single(await tags.GetSummariesAsync()).Tag, works);
+        Assert.Equal(2, standings.Count);
+        Assert.All(standings.Values, standing => Assert.Equal((1, "S"), (standing.Position, standing.Grade)));
     }
 
     [Fact]

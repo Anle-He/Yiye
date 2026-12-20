@@ -4,10 +4,11 @@ Add-Type -AssemblyName WindowsBase, PresentationCore
 
 $appRoot = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\Yiye.App'
 $assets = Join-Path $appRoot 'Assets'
-[xml]$theme = Get-Content -LiteralPath (Join-Path $appRoot 'Themes\ApplicationTheme.xaml') -Raw -Encoding UTF8
+[xml]$theme = Get-Content -LiteralPath (Join-Path $appRoot 'Themes\Palette.xaml') -Raw -Encoding UTF8
 
 function Get-ThemeColor([string] $key) {
     $entry = $theme.SelectSingleNode("//*[@*[local-name()='Key']='$key']")
+    if (-not $entry.Color) { throw "Palette.xaml is missing a color for '$key'." }
     return [Windows.Media.ColorConverter]::ConvertFromString($entry.Color)
 }
 

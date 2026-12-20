@@ -56,17 +56,28 @@ public sealed class ThoughtsRepository(Database database) : SqliteStore(database
     public async Task<List<ThoughtSummary>> GetSummariesAsync() =>
         await GetSummariesAsync(await _works.GetWorksAsync());
 
-    public async Task<List<ThoughtSummary>> GetSummariesAsync(IReadOnlyList<MediaWork> knownWorks)
+    public async Task<List<ThoughtSummary>> GetSummariesAsync(IReadOnlyList<MediaWork> knownWorks, string? query = null)
     {
         var works = knownWorks.ToDictionary(work => work.Id, StringComparer.Ordinal);
         var summaries = new List<ThoughtSummary>();
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = $$"""
-            SELECT work_id, origin, content, note_count, updated_at
-            FROM ({{SummarySelect}})
-            ORDER BY updated_at DESC, work_id;
+            SELECT s.work_id, s.origin, s.content, s.note_count, s.updated_at
+            FROM ({{SummarySelect}}) s
+            JOIN works w ON w.id = s.work_id
+            WHERE $query IS NULL
+               OR contains_ordinal_ignore_case(w.title, $query)
+               OR contains_ordinal_ignore_case(w.subtitle, $query)
+               OR contains_ordinal_ignore_case(w.author, $query)
+               OR contains_ordinal_ignore_case(s.origin, $query)
+               OR EXISTS (
+                   SELECT 1 FROM thought_notes n WHERE n.work_id = s.work_id
+                     AND (contains_ordinal_ignore_case(n.content, $query)
+                          OR contains_ordinal_ignore_case(n.location, $query)))
+            ORDER BY s.updated_at DESC, s.work_id;
             """;
+        command.Parameters.AddWithValue("$query", string.IsNullOrWhiteSpace(query) ? DBNull.Value : query.Trim());
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {

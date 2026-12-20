@@ -5,6 +5,7 @@ namespace Yiye.Operations;
 
 public enum WorkChangeKind { Metadata, Experiences, Covers, Thoughts, Removed, Tags }
 public sealed record WorkChange(string WorkId, WorkChangeKind Kind, MediaWork? Work);
+public sealed class WorkRefreshException(Exception cause) : Exception("变更已保存，页面刷新失败。", cause);
 public sealed record WorkDetail(MediaWork Work, IReadOnlyList<WorkCover> Covers, IReadOnlyList<MediaExperience> Experiences);
 
 public sealed class LibraryApplication
@@ -51,10 +52,9 @@ public sealed class LibraryApplication
             () => editing ? Experiences.UpdateExperienceAsync(experience) : Experiences.AddExperienceAsync(experience));
     }
 
-    internal async Task<WorkChange?> FindSavedReadingAsync(MediaExperience experience)
+    internal async Task<WorkChange?> FindSavedCompletionAsync(MediaExperience experience)
     {
-        // A refresh can fail after the insert committed. The draft ID also stays
-        // stable across retries, so an uncertain outcome cannot add duplicates.
+        // Resolve an uncertain insert by draft ID, never by the completion date.
         try
         {
             var saved = await Experiences.GetExperiencesAsync(experience.WorkId);
@@ -94,8 +94,10 @@ public sealed class LibraryApplication
         WriteAsync(async () =>
         {
             await action();
-            var work = kind is WorkChangeKind.Removed or WorkChangeKind.Thoughts ? null : await Works.GetWorkAsync(workId);
-            return new WorkChange(workId, kind, work);
+            if (kind is WorkChangeKind.Removed or WorkChangeKind.Thoughts)
+                return new WorkChange(workId, kind, null);
+            try { return new WorkChange(workId, kind, await Works.GetWorkAsync(workId)); }
+            catch (Exception error) { throw new WorkRefreshException(error); }
         });
 
     private Task WriteAsync(Func<Task> action) => WriteAsync(async () =>

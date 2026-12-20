@@ -1,7 +1,7 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Yiye.Behaviors;
 using Yiye.Models;
 
 namespace Yiye;
@@ -11,7 +11,7 @@ public partial class ThoughtNoteWindow : Window
     private readonly string _workId;
     private readonly ThoughtNote? _existing;
     private readonly bool _canDelete;
-    private bool _dateValidationFailed;
+    private readonly DateInput _date;
 
     public ThoughtNote? Note { get; private set; }
     public bool DeleteRequested { get; private set; }
@@ -22,6 +22,8 @@ public partial class ThoughtNoteWindow : Window
         _existing = existing;
         _canDelete = existing is not null && editing;
         InitializeComponent();
+        _date = new(LoggedOnPicker, () => ShowValidation("日期格式不正确，请重新输入或从日历选择。"),
+            _ => ValidationText.Visibility = Visibility.Collapsed);
         LoggedOnPicker.SelectedDate = (existing?.LoggedOn ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(TimeOnly.MinValue);
         if (existing is not null)
         {
@@ -41,20 +43,7 @@ public partial class ThoughtNoteWindow : Window
     {
         if (SaveButton is null) return;
         SaveButton.IsEnabled = !string.IsNullOrWhiteSpace(ContentBox.Text);
-        if (SaveButton.IsEnabled && !_dateValidationFailed) ValidationText.Visibility = Visibility.Collapsed;
-    }
-
-    private void LoggedOnPicker_DateValidationError(object? sender, DatePickerDateValidationErrorEventArgs e)
-    {
-        e.ThrowException = false;
-        _dateValidationFailed = true;
-        ShowValidation("日期格式不正确，请重新输入或从日历选择。");
-    }
-
-    private void LoggedOnPicker_SelectedDateChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        _dateValidationFailed = false;
-        if (ValidationText is not null) ValidationText.Visibility = Visibility.Collapsed;
+        if (SaveButton.IsEnabled && !_date.IsInvalid) ValidationText.Visibility = Visibility.Collapsed;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e) => Save();
@@ -68,16 +57,8 @@ public partial class ThoughtNoteWindow : Window
             ContentBox.Focus();
             return;
         }
-        if (_dateValidationFailed)
-        {
-            ShowValidation("日期格式不正确，请重新输入或从日历选择。");
-            _dateValidationFailed = false;
-            LoggedOnPicker.Focus();
-            return;
-        }
-        var dateText = LoggedOnPicker.Text;
-        var loggedOn = DateTime.Today;
-        if (!string.IsNullOrWhiteSpace(dateText) && !DateTime.TryParse(dateText, CultureInfo.CurrentCulture, DateTimeStyles.None, out loggedOn))
+        if (LoggedOnPicker.IsKeyboardFocusWithin) SaveButton.Focus();
+        if (_date.IsInvalid)
         {
             ShowValidation("日期格式不正确，请重新输入或从日历选择。");
             LoggedOnPicker.Focus();
@@ -90,7 +71,7 @@ public partial class ThoughtNoteWindow : Window
             WorkId = _workId,
             Content = content,
             Location = string.IsNullOrWhiteSpace(LocationBox.Text) ? null : LocationBox.Text.Trim(),
-            LoggedOn = DateOnly.FromDateTime(loggedOn),
+            LoggedOn = DateOnly.FromDateTime(LoggedOnPicker.SelectedDate ?? DateTime.Today),
             CreatedAt = _existing?.CreatedAt ?? now,
             UpdatedAt = now
         };

@@ -56,50 +56,47 @@ public partial class MainWindow
     private async void ConfirmReadingCompletion(MediaExperience experience)
     {
         if (_busy || !ReadingOverlay.IsVisible || DetailPage.Work?.Id != experience.WorkId) return;
-        _busy = true;
         ReadingPopover.SetSaving(true);
-        WorkChange? change;
-        try
-        {
-            change = await _library.SaveCompletionAsync(experience, editing: false);
-        }
-        catch
-        {
-            change = await _library.FindSavedReadingAsync(experience);
-        }
-        finally
-        {
-            ReadingPopover.SetSaving(false);
-        }
-
-        try
-        {
-            if (change is null)
-            {
-                ReadingPopover.ShowSaveError();
-                return;
-            }
-
-            ReadingOverlay.Visibility = Visibility.Collapsed;
-            await RunAsync(async () =>
-            {
-                await ApplyChangeAsync(change);
-                if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
-                    DetailPage.ShowCompletionSaved();
-            }, "记录已保存，页面刷新失败");
-            if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
-                DetailPage.FocusCompletionAction();
-        }
-        finally { _busy = false; }
+        try { await SaveNewCompletionAsync(experience, reading: true); }
+        finally { ReadingPopover.SetSaving(false); }
     }
 
-    private Task SaveNewCompletionAsync(MediaExperience experience) =>
+    private Task SaveNewCompletionAsync(MediaExperience experience, bool reading = false) =>
         MutateAsync(async () =>
         {
-            await ApplyChangeAsync(await _library.SaveCompletionAsync(experience, editing: false));
-            if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
-                DetailPage.ShowCompletionSaved();
-        }, "无法保存本次记录");
+            WorkChange change;
+            try { change = await _library.SaveCompletionAsync(experience, editing: false); }
+            catch (WorkRefreshException)
+            {
+                if (reading) CloseReadingPopover();
+                throw;
+            }
+            catch
+            {
+                var saved = await _library.FindSavedCompletionAsync(experience);
+                if (saved is null)
+                {
+                    if (!reading) throw;
+                    ReadingPopover.SetSaving(false);
+                    ReadingPopover.ShowSaveError();
+                    return;
+                }
+                change = saved;
+            }
+
+            if (reading) ReadingOverlay.Visibility = Visibility.Collapsed;
+            await RefreshCompletionAsync(change);
+            if (reading && CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == experience.WorkId)
+                DetailPage.FocusCompletionAction();
+        }, "无法保存本次记录", disableWindow: !reading);
+
+    private Task RefreshCompletionAsync(WorkChange change) => RunAsync(async () =>
+    {
+        await ApplyChangeAsync(change);
+        if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == change.WorkId)
+            DetailPage.ShowCompletionSaved();
+    }, "记录已保存，页面刷新失败");
+
     private async void EditExperience(MediaExperience experience)
     {
         if (_busy || DetailPage.Work is not { } work) return;
@@ -108,13 +105,13 @@ public partial class MainWindow
             var progress = await _library.Experiences.GetHistoricalProgressAsync(experience.Id);
             var dialog = new AddExperienceWindow(work.Id, work.Kind, experience, progress) { Owner = this };
             if (dialog.ShowDialog() != true) return;
-            if (dialog.DeleteRequested) await ApplyChangeAsync(await _library.DeleteExperienceAsync(experience));
-            else if (dialog.Experience is { } edited)
+            if (dialog.DeleteRequested)
             {
-                await ApplyChangeAsync(await _library.SaveCompletionAsync(edited, editing: true));
-                if (CurrentPage == LibraryPageKind.Detail && DetailPage.Work?.Id == edited.WorkId)
-                    DetailPage.ShowCompletionSaved();
+                var change = await _library.DeleteExperienceAsync(experience);
+                await RunAsync(() => ApplyChangeAsync(change), "记录已删除，页面刷新失败");
             }
+            else if (dialog.Experience is { } edited)
+                await RefreshCompletionAsync(await _library.SaveCompletionAsync(edited, editing: true));
         }, "无法处理本次记录", disableWindow: false);
     }
 

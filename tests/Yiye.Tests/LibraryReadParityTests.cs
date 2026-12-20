@@ -1,10 +1,72 @@
 using Yiye.Data;
 using Yiye.Models;
+using Yiye.Presentation;
 
 namespace Yiye.Tests;
 
 public sealed class LibraryReadParityTests
 {
+    [Fact]
+    public async Task ConcurrentDesktopSavesCannotSplitOneMcpResponseAcrossDifferentSnapshots()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var queries = new McpLibraryQueries(Database.OpenReadOnly(context.Database.DatabasePath));
+        var book = new MediaWork { Kind = "book", Title = "并发", Author = "作者" };
+        await context.Works.AddWorkAsync(book);
+        Task AddReading() => context.Experiences.AddExperienceAsync(new MediaExperience
+        {
+            WorkId = book.Id, CompletedOn = new DateOnly(2026, 2, 1),
+            Allure = 3, Immersion = 5, Rationality = 4, Illumination = 4
+        });
+        await AddReading();
+        var writer = Task.Run(async () =>
+        {
+            for (var i = 0; i < 16; i++) await AddReading();
+        });
+        try
+        {
+            for (var i = 0; i < 16; i++)
+            {
+                var overview = await queries.GetOverviewAsync();
+                Assert.Equal(overview.Counts.CompletedRecordCount, Assert.Single(overview.TopBooks).CompletedCount);
+                Assert.Equal(overview.Counts.CompletedRecordCount, Assert.Single(overview.TopAuthors).RatingCount);
+                var (work, records) = (await queries.GetWorkRecordsAsync(book.Id, 20, 0))!.Value;
+                Assert.Equal(work.CompletedCount, records.Count);
+            }
+        }
+        finally { await writer; }
+        Assert.Equal(17, (await queries.GetOverviewAsync()).Counts.CompletedRecordCount);
+    }
+
+    [Fact]
+    public async Task RatingTiesUseTheSameOrderOnTheShelfDashboardAndMcp()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var queries = new McpLibraryQueries(Database.OpenReadOnly(context.Database.DatabasePath));
+        foreach (var (id, title, hour) in new[] { ("a", "Zulu", 8), ("b", "alpha", 19), ("c", "Zulu", 19) })
+        {
+            await context.Works.AddWorkAsync(new MediaWork
+            {
+                Id = id, Kind = "book", Title = title, CreatedAt = new DateTimeOffset(2026, 1, 1, hour, 0, 0, TimeSpan.Zero)
+            });
+            await context.Experiences.AddExperienceAsync(new MediaExperience
+            {
+                WorkId = id, CompletedOn = new DateOnly(2026, 1, 2),
+                Allure = 3, Immersion = 4, Rationality = 5, Illumination = 4
+            });
+        }
+        var selection = new LibrarySelection();
+        selection.SetSortOrder("rating");
+        string[] expected = ["c", "b", "a"];
+        Assert.Equal(expected, selection.Filter(await context.Works.GetWorksAsync()).Select(card => card.Id));
+        var home = DashboardOverview.FromCompletedWorks((await context.Dashboard.GetDashboardShowcaseAsync()).CompletedWorks);
+        Assert.Equal(expected, home.TopBooks.Select(card => card.WorkId));
+        Assert.Equal(["a", "c", "b"], home.RecentWorks.Select(card => card.WorkId));
+        Assert.Equal(expected, (await queries.GetOverviewAsync()).TopBooks.Select(work => work.Id));
+        var results = await queries.SearchWorksAsync(null, null, null, null, null, null, "rating", 10, 0);
+        Assert.Equal(expected, results.Select(work => work.Id));
+    }
+
     [Fact]
     public async Task DesktopAndMcpShareLatestNoteAndKeepTheirReadingAndPagingOrder()
     {

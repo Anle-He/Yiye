@@ -11,7 +11,10 @@ public static class RatingScale
 
     public static bool IsValidDimension(int? value) => IsInRange(value, DimensionMaximum);
 
-    public static double? Calculate(int? allure, int? immersion, int? rationality, int? illumination)
+    public static double? Calculate(int? allure, int? immersion, int? rationality, int? illumination) =>
+        CalculateTenths(allure, immersion, rationality, illumination) / 10d;
+
+    internal static int? CalculateTenths(int? allure, int? immersion, int? rationality, int? illumination)
     {
         if (allure is null || immersion is null || rationality is null || illumination is null)
         {
@@ -24,10 +27,7 @@ public static class RatingScale
             throw new ArgumentOutOfRangeException(nameof(allure), "Rating values are outside the supported scale.");
         }
 
-        return Math.Round(
-            (allure.Value * 1.5 + immersion.Value + rationality.Value + illumination.Value) / 5,
-            1,
-            MidpointRounding.AwayFromZero);
+        return 3 * allure.Value + 2 * (immersion.Value + rationality.Value + illumination.Value);
     }
 
     public static double? GetPercentage(double? rank)

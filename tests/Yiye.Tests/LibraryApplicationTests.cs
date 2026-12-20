@@ -1,3 +1,6 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+using Yiye.Data;
 using Yiye.Models;
 using Yiye.Operations;
 using Yiye.Presentation;
@@ -70,6 +73,88 @@ public sealed class LibraryApplicationTests
         await library.AddWorkAsync(work);
         await Assert.ThrowsAsync<InvalidOperationException>(() => library.SaveCompletionAsync(new MediaExperience { WorkId = work.Id }, editing: false));
         Assert.Empty(await library.Experiences.GetExperiencesAsync(work.Id));
+    }
+
+    [Theory]
+    [InlineData("fa-IR")]
+    [InlineData("th-TH")]
+    public async Task CompletionDatesRoundTripAcrossWindowsCalendars(string culture)
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var library = new LibraryApplication(context.Database);
+        var work = new MediaWork { Title = "日历", Kind = "screen" };
+        await library.AddWorkAsync(work);
+        var day = new DateOnly(2024, 5, 20);
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            var watch = new MediaExperience { WorkId = work.Id, StartedOn = day.AddDays(-1), CompletedOn = day };
+            var added = await library.SaveCompletionAsync(watch, editing: false);
+            Assert.Equal(day, added.Work!.LatestActivityOn);
+            await library.SaveCompletionAsync(new MediaExperience
+            {
+                Id = watch.Id, WorkId = work.Id, StartedOn = day, CompletedOn = day.AddDays(1)
+            }, editing: true);
+        }
+        finally { CultureInfo.CurrentCulture = original; }
+
+        var stored = Assert.Single(await library.Experiences.GetExperiencesAsync(work.Id));
+        Assert.Equal(day, stored.StartedOn);
+        Assert.Equal(day.AddDays(1), stored.CompletedOn);
+        var mcp = new McpLibraryQueries(Database.OpenReadOnly(context.Database.DatabasePath));
+        Assert.Single(await mcp.SearchRecordsAsync(null, null, true, day.AddDays(1), day.AddDays(1), null, 10, 0));
+    }
+
+    [Fact]
+    public async Task AFailedRefreshAfterSavingAWatchReportsTheCommitAndKeepsOneRecord()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var library = new LibraryApplication(context.Database);
+        var film = new MediaWork { Title = "重试", Kind = "screen" };
+        await library.AddWorkAsync(film);
+        var watch = new MediaExperience { WorkId = film.Id, CompletedOn = new DateOnly(2026, 3, 1) };
+        await using var connection = new SqliteConnection(context.Database.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE works SET created_at = 'bad timestamp';";
+        await command.ExecuteNonQueryAsync();
+
+        var failure = await Assert.ThrowsAsync<WorkRefreshException>(() => library.SaveCompletionAsync(watch, editing: false));
+        Assert.IsType<FormatException>(failure.InnerException);
+        Assert.Equal(watch.Id, Assert.Single(await library.Experiences.GetExperiencesAsync(film.Id)).Id);
+    }
+
+    [Fact]
+    public async Task MissingRecordCannotReportSuccessOrTouchTheWork()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var library = new LibraryApplication(context.Database);
+        var work = new MediaWork { Title = "已删除的记录", Kind = "book", UpdatedAt = DateTimeOffset.UnixEpoch };
+        await library.AddWorkAsync(work);
+        var missing = new MediaExperience { WorkId = work.Id, CompletedOn = new DateOnly(2026, 1, 2) };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => library.SaveCompletionAsync(missing, editing: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => library.DeleteExperienceAsync(missing));
+        Assert.Equal(work.UpdatedAt, (await library.Works.GetWorkAsync(work.Id))!.UpdatedAt);
+    }
+
+    [Fact]
+    public void AuthorShelfMatchesOnlyThatAuthorUntilTheNextGlobalSearch()
+    {
+        var tag = new WorkTag("id", "鲁迅", "book");
+        MediaWork[] works = [
+            new() { Title = "呐喊", Kind = "book", Author = " 鲁迅 ", Tags = [tag] },
+            new() { Title = "鲁迅传", Kind = "book", Author = "许寿裳" },
+            new() { Title = "其他书", Kind = "book", Author = "甲", Tags = [tag] }
+        ];
+        var selection = new LibrarySelection();
+        selection.SetFilter("book", "鲁迅", exactAuthor: true);
+        Assert.Equal("呐喊", Assert.Single(selection.Filter(works)).Title);
+        selection.ToggleTag(tag);
+        Assert.Equal("呐喊", Assert.Single(selection.Filter(works)).Title);
+        selection.ClearTags();
+        selection.SetFilter("all", "鲁迅");
+        Assert.Equal(3, selection.Filter(works).Count);
     }
 
     [Fact]

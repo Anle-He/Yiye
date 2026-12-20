@@ -17,7 +17,10 @@ public sealed record DashboardOverview(int BookCount, int ScreenCount)
         IEnumerable<DashboardShowcaseItem> works, IEnumerable<DashboardAuthorRank>? authors = null)
     {
         var completed = works.Where(work => work.CompletionCount > 0).DistinctBy(work => work.WorkId).ToArray();
-        var recent = completed.OrderByDescending(work => work.LatestCompletedOn).Take(6).ToArray();
+        var recent = completed.OrderByDescending(work => work.LatestCompletedOn)
+            .ThenBy(work => work.Title, StringComparer.Ordinal)
+            .ThenBy(work => work.WorkId, StringComparer.Ordinal)
+            .Take(6).ToArray();
         return new(completed.Count(work => work.Kind == "book"), completed.Count(work => work.Kind == "screen"))
         {
             RecentWorks = recent.Select((item, index) => new ShowcaseCard(item, index + 1, isLast: index == recent.Length - 1)).ToArray(),

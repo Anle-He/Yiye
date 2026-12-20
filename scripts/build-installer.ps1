@@ -36,17 +36,6 @@ if ($NumericVersion -notmatch '^\d+\.\d+\.\d+\.\d+$') {
     throw "Numeric version '$NumericVersion' must contain four numeric components."
 }
 
-$artifactsRoot = [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot "artifacts"))
-foreach ($outputDirectory in @($publishDirectory, $installerDirectory)) {
-    $resolvedOutput = [System.IO.Path]::GetFullPath($outputDirectory)
-    if ([System.IO.Path]::GetDirectoryName($resolvedOutput) -ne $artifactsRoot) {
-        throw "Refusing to clear output outside the repository artifacts directory."
-    }
-    if (Test-Path -LiteralPath $resolvedOutput) {
-        Remove-Item -LiteralPath $resolvedOutput -Recurse -Force
-    }
-}
-
 if ([string]::IsNullOrWhiteSpace($IsccPath)) {
     $isccCandidates = @(
         (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
@@ -56,7 +45,7 @@ if ([string]::IsNullOrWhiteSpace($IsccPath)) {
     $IsccPath = $isccCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 }
 
-if ([string]::IsNullOrWhiteSpace($IsccPath) -or -not (Test-Path -LiteralPath $IsccPath)) {
+if ([string]::IsNullOrWhiteSpace($IsccPath) -or -not (Test-Path -LiteralPath $IsccPath -PathType Leaf)) {
     throw "Inno Setup 6 compiler was not found."
 }
 # Some Inno Setup builds have a 0.0.0.0 PE version; query the compiler engine itself.
@@ -80,6 +69,25 @@ if (-not $versionMatch.Success) {
 $actualIsccVersion = $versionMatch.Groups[1].Value
 if ($actualIsccVersion -notmatch "^$([Regex]::Escape($ExpectedIsccVersion))(?:\.|$)") {
     throw "Inno Setup compiler version '$actualIsccVersion' does not match required version '$ExpectedIsccVersion'."
+}
+
+# Keep the previous build until the compiler and both output locations have passed preflight.
+$artifactsRoot = [System.IO.Path]::GetFullPath((Join-Path $repositoryRoot "artifacts"))
+$outputs = @($publishDirectory, $installerDirectory)
+foreach ($path in @($artifactsRoot) + $outputs) {
+    $resolved = [System.IO.Path]::GetFullPath($path)
+    if ($resolved -ne $artifactsRoot -and [System.IO.Path]::GetDirectoryName($resolved) -ne $artifactsRoot) {
+        throw "Refusing to clear output outside the repository artifacts directory."
+    }
+    if ((Test-Path -LiteralPath $resolved) -and
+        ((Get-Item -LiteralPath $resolved -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
+        throw "Refusing to clear linked output directory '$resolved'."
+    }
+}
+foreach ($outputDirectory in $outputs) {
+    if (Test-Path -LiteralPath $outputDirectory) {
+        Remove-Item -LiteralPath $outputDirectory -Recurse -Force
+    }
 }
 
 $publishArguments = @(

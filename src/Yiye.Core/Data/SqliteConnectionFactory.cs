@@ -11,9 +11,9 @@ public sealed class SqliteConnectionFactory(Database database)
         try
         {
             await connection.OpenAsync();
-            connection.CreateFunction<int?, int?, int?, int?, double?>(
-                "calculate_rank",
-                RatingScale.Calculate);
+            connection.CreateCollation("yiye_ordinal", string.CompareOrdinal);
+            connection.CreateFunction<int?, int?, int?, int?, int?>(
+                "rank_tenths", RatingScale.CalculateTenths, isDeterministic: true);
             connection.CreateFunction<string?, string?, bool>("contains_ordinal_ignore_case",
                 static (text, term) => text is not null && term is not null && text.Contains(term, StringComparison.OrdinalIgnoreCase),
                 isDeterministic: true);

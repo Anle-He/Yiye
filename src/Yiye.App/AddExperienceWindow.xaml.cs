@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using Yiye.Behaviors;
 using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
@@ -12,6 +13,7 @@ public partial class AddExperienceWindow : Window
     private readonly string _workId;
     private readonly string _kind;
     private readonly MediaExperience? _existing;
+    private readonly DateInput _date;
 
     public AddExperienceWindow(string workId, string kind, MediaExperience? existing = null, IReadOnlyList<HistoricalProgressEntry>? progress = null)
     {
@@ -32,6 +34,12 @@ public partial class AddExperienceWindow : Window
             ? (kind == "book" ? "编辑本次阅读" : "编辑本次观看")
             : (kind == "book" ? "记一次阅读" : "记一次观看");
         EndDateLabel.Text = kind == "book" ? "读完日期" : "看完日期";
+        _date = new(CompletedOnPicker, () => ShowDateError($"请输入有效的{EndDateLabel.Text}"), date =>
+        {
+            if (_existing?.StartedOn is { } start && DateOnly.FromDateTime(date) < start)
+                ShowDateError($"{EndDateLabel.Text}不能早于开始日期");
+            else DateError.Visibility = Visibility.Collapsed;
+        });
         CompletedOnPicker.SelectedDate = existing?.CompletedOn?.ToDateTime(TimeOnly.MinValue) ?? DateTime.Today;
         NotesBox.Text = existing?.Notes ?? string.Empty;
         InitializeRating(AllureWheel, RatingScale.AllureMaximum, existing?.Allure);
@@ -63,30 +71,26 @@ public partial class AddExperienceWindow : Window
         RatingSection.Margin = wide ? new Thickness() : new Thickness(0, 18, 0, 0);
     }
 
-    private void Date_Changed(object sender, SelectionChangedEventArgs e)
+    private void ShowDateError(string message)
     {
-        if (DateError is not null && CompletedOnPicker.SelectedDate is { } date &&
-            (_existing?.StartedOn is not { } start || DateOnly.FromDateTime(date) >= start))
-            DateError.Visibility = Visibility.Collapsed;
+        DateError.Text = message;
+        DateError.Visibility = Visibility.Visible;
     }
 
     private void Save_Click(object sender, RoutedEventArgs e)
     {
-        DateOnly? startedOn = _existing?.StartedOn;
-        DateOnly? completedOn = CompletedOnPicker.SelectedDate is null
-            ? null
-            : DateOnly.FromDateTime(CompletedOnPicker.SelectedDate.Value);
-        if (completedOn is null)
+        if (CompletedOnPicker.IsKeyboardFocusWithin) SaveButton.Focus();
+        if (_date.IsInvalid || CompletedOnPicker.SelectedDate is not { } selected)
         {
-            DateError.Text = $"请选择{EndDateLabel.Text}";
-            DateError.Visibility = Visibility.Visible;
+            if (!_date.IsInvalid) ShowDateError($"请选择{EndDateLabel.Text}");
             CompletedOnPicker.Focus();
             return;
         }
-        if (startedOn is not null && completedOn is not null && completedOn < startedOn)
+        var startedOn = _existing?.StartedOn;
+        var completedOn = DateOnly.FromDateTime(selected);
+        if (completedOn < startedOn)
         {
-            DateError.Text = $"{EndDateLabel.Text}不能早于开始日期";
-            DateError.Visibility = Visibility.Visible;
+            ShowDateError($"{EndDateLabel.Text}不能早于开始日期");
             CompletedOnPicker.Focus();
             return;
         }

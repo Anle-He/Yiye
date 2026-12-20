@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -54,7 +55,7 @@ public sealed partial class UiSmokeTests
         SaveSnapshot(root, "detail-single-record.png");
         foreach (var score in new double?[] { 0.9, 1.6, 2.5, 3.5, RatingScale.RankMaximum, null })
         {
-            var screen = new MediaWork { Kind = "screen", Title = "评分预览", AggregateRank = score };
+            var screen = new MediaWork { Kind = "screen", Title = "中国社会史研究", AggregateRank = score };
             window.DetailView.Render(new WorkDetail(screen, [], []));
             Layout(800);
             var surface = (FrameworkElement)Find(window, "SummarySurface");
@@ -81,6 +82,12 @@ public sealed partial class UiSmokeTests
             Assert.Equal((int)Math.Ceiling(ring.Progress * 5), bands);
             if (score == 3.5) Assert.False(HasInk(342), "The arc must stop at the score.");
         }
+        var coverTitle = Assert.Single(Descendants(window.DetailView.CoverAnchor!).OfType<TextBlock>(),
+            text => text.Text == "中国社会史研\u2060究");
+        Assert.Equal("中国社会史研究", AutomationProperties.GetName(coverTitle));
+        var start = coverTitle.ContentStart.GetNextInsertionPosition(LogicalDirection.Forward)!;
+        double LineAt(int index) => start.GetPositionAtOffset(index)!.GetCharacterRect(LogicalDirection.Forward).Y;
+        Assert.Equal(LineAt(5), LineAt(7));
         var pending = new[]
         {
             new MediaExperience { WorkId = work.Id, StartedOn = new DateOnly(2026, 9, 9), UpdatedAt = new DateTimeOffset(2026, 9, 9, 0, 0, 0, TimeSpan.Zero) },

@@ -1,6 +1,6 @@
 namespace Yiye.Models;
 
-/// <summary>Single source of truth for recent work ordering shared by SQL queries and in-memory catalog updates.</summary>
+/// <summary>Ordering shared by the desktop catalog and SQLite queries.</summary>
 public static class WorkOrdering
 {
     public static IComparer<MediaWork> Recent { get; } = Comparer<MediaWork>.Create((a, b) =>
@@ -18,4 +18,15 @@ public static class WorkOrdering
         var prefix = string.IsNullOrEmpty(tableAlias) ? string.Empty : $"{tableAlias}.";
         return $"COALESCE(latest_activity, substr({prefix}created_at, 1, 10)) DESC, {prefix}created_at DESC, {prefix}id";
     }
+
+    public static IOrderedEnumerable<MediaWork> ByRating(IEnumerable<MediaWork> works) => works
+        .OrderByDescending(work => work.AggregateRank)
+        .ThenByDescending(work => work.RatedExperienceCount)
+        .ThenByDescending(work => work.LatestActivityOn)
+        .ThenByDescending(work => work.CreatedAt.ToString("O"), StringComparer.Ordinal)
+        .ThenBy(work => work.Title, StringComparer.Ordinal)
+        .ThenBy(work => work.Id, StringComparer.Ordinal);
+
+    internal const string RatingTies = "w.created_at DESC, w.title COLLATE yiye_ordinal, w.id";
+    internal const string RatingSql = "aggregate_rank DESC, rated_count DESC, latest_activity DESC, " + RatingTies;
 }

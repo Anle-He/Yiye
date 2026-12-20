@@ -49,21 +49,24 @@ public sealed partial class UiSmokeTests
                 Assert.Equal(target.Title, ((TextBlock)Find(window, "DetailTitleText")).Text);
                 Assert.Equal(kind, window.LibraryView.Selection.Kind);
             }
+            var originalOverview = window.HomeView.Overview;
             var experience = new MediaExperience { WorkId = book.Id, CompletedOn = new DateOnly(2026, 10, 1),
                 Allure = 3, Immersion = 5, Rationality = 5, Illumination = 5 };
             window.ApplyChangeAsync(library.SaveCompletionAsync(experience, editing: false).GetAwaiter().GetResult()).GetAwaiter().GetResult();
             Assert.Equal(book.Id, window.DetailView.Work!.Id);
             Assert.Single(window.DetailView.CompletedExperiences);
-            Assert.Equal("1", ((TextBlock)Find(window, "DashboardBookCountText")).Text);
-            Assert.Equal("0", ((TextBlock)Find(window, "DashboardScreenCountText")).Text);
-            Assert.Equal(book.Id, Assert.Single(window.HomeView.Overview.TopBooks).WorkId);
+            Assert.Same(originalOverview, window.HomeView.Overview);
             window.ApplyChangeAsync(library.DeleteWorkAsync(screen.Id).GetAwaiter().GetResult()).GetAwaiter().GetResult();
             Assert.Equal(book.Id, window.DetailView.Work.Id);
             window.ShowLibrary();
             Assert.Equal(LibraryPageKind.Library, window.CurrentPage);
             Assert.Null(window.DetailView.Work);
-            window.ShowHome();
+            Assert.Same(originalOverview, window.HomeView.Overview);
+            window.ShowHomeAsync().GetAwaiter().GetResult();
             Assert.Equal(LibraryPageKind.Home, window.CurrentPage);
+            Assert.Equal("1", ((TextBlock)Find(window, "DashboardBookCountText")).Text);
+            Assert.Equal("0", ((TextBlock)Find(window, "DashboardScreenCountText")).Text);
+            Assert.Equal(book.Id, Assert.Single(window.HomeView.Overview.TopBooks).WorkId);
         }
         finally { window.Close(); }
     }
@@ -91,7 +94,7 @@ public sealed partial class UiSmokeTests
             window.InitializeLibraryAsync().GetAwaiter().GetResult();
             window.Show();
             window.Width = 1280; window.Height = 800;
-            window.ShowHome();
+            window.ShowHomeAsync().GetAwaiter().GetResult();
             var search = (TextBox)Find(window, "GlobalSearchBox");
             search.Text = "navigation";
             search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(search),
@@ -172,7 +175,7 @@ public sealed partial class UiSmokeTests
             Assert.Equal(LibraryPageKind.Library, window.CurrentPage);
             Assert.Empty(window.LibraryView.Selection.Query);
             Assert.Equal("book", window.LibraryView.Selection.Kind);
-            window.ShowHome();
+            window.ShowHomeAsync().GetAwaiter().GetResult();
             window.OpenWorkAsync(works[1].Id).GetAwaiter().GetResult();
             Assert.Equal("返回首页", ((Button)Find(window, "BackButton")).Content);
             Assert.True(System.Windows.Controls.Primitives.Selector.GetIsSelected((Button)Find(window, "HomeButton")));

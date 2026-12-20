@@ -295,7 +295,7 @@ public sealed partial class UiSmokeTests
         AssertWithin((TextBox)Find(window, "GlobalSearchBox"), root);
 
         // A shown host includes the title bar, matching the real minimum window's viewport.
-        window.ShowHome();
+        window.ShowHomeAsync().GetAwaiter().GetResult();
         var compactHost = new Window
         {
             Content = root, Width = 980, Height = 640, WindowStyle = window.WindowStyle,

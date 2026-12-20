@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Yiye.Behaviors;
 using Yiye.Models;
 
 namespace Yiye;
@@ -13,7 +14,7 @@ public partial class ReadingCompletionPopover : UserControl
 {
     private string? _workId;
     private string _draftId = string.Empty;
-    private bool _dateTextInvalid;
+    private readonly DateInput _date;
 
     internal event Action? Cancelled;
     internal event Action<MediaExperience>? Confirmed;
@@ -21,6 +22,8 @@ public partial class ReadingCompletionPopover : UserControl
     public ReadingCompletionPopover()
     {
         InitializeComponent();
+        _date = new(CompletedOnPicker, () => ShowDateError("请输入有效的读完日期"),
+            _ => DateError.Visibility = Visibility.Collapsed);
         AllureWheel.Maximum = RatingScale.AllureMaximum;
         ImmersionWheel.Maximum = RationalityWheel.Maximum = IlluminationWheel.Maximum = RatingScale.DimensionMaximum;
     }
@@ -29,8 +32,8 @@ public partial class ReadingCompletionPopover : UserControl
     {
         _workId = workId;
         _draftId = Guid.NewGuid().ToString("N");
+        if (_date.IsInvalid) CompletedOnPicker.SelectedDate = null;
         CompletedOnPicker.SelectedDate = DateTime.Today;
-        _dateTextInvalid = false;
         DateError.Visibility = SaveError.Visibility = Visibility.Collapsed;
         AllureWheel.Value = ImmersionWheel.Value = RationalityWheel.Value = IlluminationWheel.Value = 0;
         SetSaving(false);
@@ -66,31 +69,13 @@ public partial class ReadingCompletionPopover : UserControl
 
     private DateOnly? ReadDate()
     {
-        if (!_dateTextInvalid && CompletedOnPicker.SelectedDate is { } selected)
+        if (CompletedOnPicker.IsKeyboardFocusWithin) SaveRatingButton.Focus();
+        if (!_date.IsInvalid && CompletedOnPicker.SelectedDate is { } selected)
             return DateOnly.FromDateTime(selected);
 
-        if (!_dateTextInvalid) ShowDateError("请选择读完日期");
+        if (!_date.IsInvalid) ShowDateError("请选择读完日期");
         CompletedOnPicker.Focus();
         return null;
-    }
-
-    private void Date_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (CompletedOnPicker.SelectedDate is null) return;
-        _dateTextInvalid = false;
-        DateError.Visibility = Visibility.Collapsed;
-    }
-
-    private void Date_Invalid(object? sender, DatePickerDateValidationErrorEventArgs e)
-    {
-        _dateTextInvalid = true;
-        ShowDateError("请输入有效的读完日期");
-        // The picker restores its last valid text after raising this event.
-        // Clear that old value after validation so it cannot be saved by mistake.
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (_dateTextInvalid) CompletedOnPicker.SelectedDate = null;
-        });
     }
 
     private void ShowDateError(string message)

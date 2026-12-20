@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using Microsoft.Data.Sqlite;
 using Yiye.Models;
 
@@ -152,20 +151,9 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         return await command.ExecuteNonQueryAsync();
     }
 
-    private static string NormalizeName(string rawName) =>
-        string.Join(' ', rawName.Normalize(NormalizationForm.FormC).Trim()
-            .TrimStart('#', '＃').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-    internal static string? NormalizeLookupKey(string? rawName)
-    {
-        if (string.IsNullOrWhiteSpace(rawName)) return null;
-        var name = NormalizeName(rawName);
-        return name.Length == 0 ? null : name.ToLowerInvariant();
-    }
-
     private static string ReadName(string rawName)
     {
-        var name = NormalizeName(rawName);
+        var name = WorkTag.NormalizeName(rawName);
         if (name.Length == 0 || new StringInfo(name).LengthInTextElements > 24 || name.Any(char.IsControl))
             throw new ArgumentException("请输入 1 到 24 个字符的标签名称。");
         return name;

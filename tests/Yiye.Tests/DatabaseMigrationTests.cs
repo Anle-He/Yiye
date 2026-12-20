@@ -142,8 +142,10 @@ public sealed class DatabaseMigrationTests
         }
     }
 
-    [Fact]
-    public async Task CurrentMigration_ReplacesInvalidExistingRecoveryCopy()
+    [Theory]
+    [InlineData("")]
+    [InlineData("invalid backup")]
+    public async Task CurrentMigration_ReplacesInvalidExistingRecoveryCopy(string invalid)
     {
         var root = TempDatabase.CreateTestDirectory();
         var databasePath = Path.Combine(root, "records.db");
@@ -151,7 +153,7 @@ public sealed class DatabaseMigrationTests
         {
             await CreateVersionZeroDatabaseAsync(databasePath);
             var database = new Database(databasePath, pooling: false);
-            await File.WriteAllTextAsync(database.MigrationBackupPath, "invalid backup");
+            await File.WriteAllTextAsync(database.MigrationBackupPath, invalid);
 
             await database.InitializeAsync();
 
@@ -170,6 +172,38 @@ public sealed class DatabaseMigrationTests
         {
             await TempDatabase.DeleteDirectoryAsync(root);
         }
+    }
+
+    [Fact]
+    public async Task RetryingAfterAnIntermediateCommitPreservesTheOriginalRecoveryCopy()
+    {
+        var root = TempDatabase.CreateTestDirectory();
+        try
+        {
+            var db = new Database(Path.Combine(root, "records.db"), pooling: false);
+            await CreateVersionZeroDatabaseAsync(db.DatabasePath);
+            await using var connection = new SqliteConnection(db.ConnectionString);
+            await connection.OpenAsync();
+            await ScalarAsync(connection, "CREATE TABLE tags(id TEXT PRIMARY KEY);");
+            await Assert.ThrowsAsync<SqliteException>(() => db.InitializeAsync());
+            Assert.Equal(4, await ScalarInt64Async(connection, "PRAGMA user_version;"));
+            await ScalarAsync(connection, "DROP TABLE tags;");
+
+            await db.InitializeAsync();
+            Assert.Equal(5, await ScalarInt64Async(connection, "PRAGMA user_version;"));
+            Assert.Equal(3, await ScalarInt64Async(connection, "SELECT allure FROM experiences;"));
+            await using var original = new SqliteConnection(Database.OpenReadOnly(db.MigrationBackupPath).ConnectionString);
+            await original.OpenAsync();
+            Assert.Equal(0, await ScalarInt64Async(original, "PRAGMA user_version;"));
+            Assert.Equal(5, await ScalarInt64Async(original, "SELECT allure FROM experiences;"));
+            await AssertFixtureContentPreservedAsync(original);
+            var retryPath = Path.ChangeExtension(db.MigrationBackupPath, "from-v4.bak");
+            await using var retry = new SqliteConnection(Database.OpenReadOnly(retryPath).ConnectionString);
+            await retry.OpenAsync();
+            Assert.Equal(4, await ScalarInt64Async(retry, "PRAGMA user_version;"));
+            Assert.Equal(3, await ScalarInt64Async(retry, "SELECT allure FROM experiences;"));
+        }
+        finally { await TempDatabase.DeleteDirectoryAsync(root); }
     }
 
     private static async Task CreateVersionZeroDatabaseAsync(string path)

@@ -9,7 +9,12 @@ namespace Yiye;
 
 public partial class MainWindow
 {
-    public void ShowHome() => Navigate(LibraryPageKind.Home);
+    public async Task ShowHomeAsync()
+    {
+        Navigate(LibraryPageKind.Home);
+        if (_dashboardDirty) await RefreshDashboardAsync();
+    }
+
     public void ShowLibrary() => Navigate(LibraryPageKind.Library);
     public async Task ShowThoughtsAsync()
     {
@@ -20,8 +25,9 @@ public partial class MainWindow
     private async Task RefreshThoughtsAsync(bool restoreScroll = false)
     {
         var version = _navigation.Version;
-        var summaries = await _library.Thoughts.GetSummariesAsync(_catalog.Works);
-        if (version != _navigation.Version) return;
+        var query = ThoughtsPage.SearchText;
+        var summaries = await _library.Thoughts.GetSummariesAsync(_catalog.Works, query);
+        if (version != _navigation.Version || query != ThoughtsPage.SearchText) return;
         ThoughtsPage.Render(summaries);
         if (!restoreScroll) return;
         ThoughtsPage.UpdateLayout();
@@ -39,7 +45,15 @@ public partial class MainWindow
     public async Task OpenThoughtsAsync(string workId)
     {
         _coverMotion.Cancel();
+        var returning = CurrentPage == LibraryPageKind.Detail && WorkThoughtsPage.Work?.Id == workId;
         var visit = _navigation.Open(LibraryPageKind.WorkThoughts, workId, CurrentScrollOffset);
+        // Reuse the measured note rows. Rebuilding them loses the reading position in long threads.
+        if (returning && DetailPage.Work is { } work && work.Id == workId)
+        {
+            WorkThoughtsPage.SetWork(work);
+            SetPageVisibility(CurrentPage);
+            return;
+        }
         WorkThoughtsPage.Clear();
         SetPageVisibility(CurrentPage);
         var thoughts = await _library.Thoughts.GetWorkThoughtsAsync(workId);
@@ -115,7 +129,9 @@ public partial class MainWindow
         {
             var from = CoverMotion.Bounds(DetailPage.CoverAnchor, CoverTransitionLayer);
             var source = DetailPage.CoverImageSource;
-            Navigate(target);
+            if (target == LibraryPageKind.Home) await RunAsync(ShowHomeAsync, "无法刷新首页");
+            else ShowLibrary();
+            if (CurrentPage != target) return;
             FrameworkElement destination = target == LibraryPageKind.Library ? LibraryPage : DashboardPage;
             destination.UpdateLayout();
             if (target == LibraryPageKind.Library) LibraryPage.RestorePosition(workId);
@@ -135,6 +151,11 @@ public partial class MainWindow
     private async void Section_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: LibraryPageKind section }) return;
+        if (section == LibraryPageKind.Home)
+        {
+            await RunAsync(ShowHomeAsync, "无法刷新首页");
+            return;
+        }
         if (section == LibraryPageKind.Thoughts)
         {
             await RunAsync(ShowThoughtsAsync, "无法打开思绪");
@@ -187,7 +208,7 @@ public partial class MainWindow
         GlobalSearchBox.Text = author;
         Navigate(LibraryPageKind.Library);
         LibraryPage.Selection.ClearTags();
-        LibraryPage.SetFilter("book", author);
+        LibraryPage.SetFilter("book", author, exactAuthor: true);
     }
 
     private void ClearLibrarySearch()

@@ -17,7 +17,6 @@
             <StackPanel>
                 <TextBlock Text="日期" Style="{StaticResource FieldLabelStyle}" />
                 <DatePicker x:Name="LoggedOnPicker" SelectedDateFormat="Short" Height="42"
-                            DateValidationError="LoggedOnPicker_DateValidationError" SelectedDateChanged="LoggedOnPicker_SelectedDateChanged"
                             AutomationProperties.Name="随记日期" />
             </StackPanel>
             <StackPanel Grid.Column="2">

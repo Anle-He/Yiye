@@ -5,7 +5,6 @@ namespace Yiye.Data;
 internal sealed class DatabaseMigrator(Database database)
 {
     internal const int CurrentSchemaVersion = 5;
-    private string DatabasePath => database.DatabasePath;
     private string DataDirectory => database.DataDirectory;
     private string MigrationBackupPath => database.MigrationBackupPath;
     public async Task InitializeAsync()
@@ -20,12 +19,9 @@ internal sealed class DatabaseMigrator(Database database)
         {
             throw new InvalidOperationException($"Database schema version {schemaVersion} is newer than this application supports.");
         }
-        if (schemaVersion < CurrentSchemaVersion && File.Exists(DatabasePath) && await HasUserTablesAsync(connection))
-        {
-            DatabaseBackup.Create(connection, MigrationBackupPath);
-        }
         if (schemaVersion < CurrentSchemaVersion)
         {
+            DatabaseBackup.Create(connection, MigrationBackupPath, schemaVersion);
             var journal = connection.CreateCommand();
             journal.CommandText = "PRAGMA journal_mode = WAL;";
             await journal.ExecuteNonQueryAsync();
@@ -239,13 +235,6 @@ internal sealed class DatabaseMigrator(Database database)
         var command = connection.CreateCommand();
         command.CommandText = "PRAGMA user_version;";
         return Convert.ToInt32(await command.ExecuteScalarAsync());
-    }
-
-    private static async Task<bool> HasUserTablesAsync(SqliteConnection connection)
-    {
-        var command = connection.CreateCommand();
-        command.CommandText = "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%');";
-        return Convert.ToInt32(await command.ExecuteScalarAsync()) == 1;
     }
 
     private static async Task<bool> UsesLegacyAllureConstraintAsync(SqliteConnection connection, string tableName)

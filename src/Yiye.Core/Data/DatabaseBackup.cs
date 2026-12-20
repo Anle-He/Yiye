@@ -4,8 +4,14 @@ namespace Yiye.Data;
 
 internal static class DatabaseBackup
 {
-    public static void Create(SqliteConnection source, string backupPath)
+    public static void Create(SqliteConnection source, string backupPath, int sourceVersion)
     {
+        if (!HasUserTables(source)) return;
+
+        // A retry may start from an intermediate schema. Keep the first good snapshot intact.
+        if (File.Exists(backupPath) && IsUsable(backupPath))
+            backupPath = Path.ChangeExtension(backupPath, $"from-v{sourceVersion}.bak");
+
         var temporaryPath = backupPath + ".new";
         File.Delete(temporaryPath);
         var backupConnectionString = new SqliteConnectionStringBuilder
@@ -21,10 +27,7 @@ internal static class DatabaseBackup
                 destination.Open();
                 source.BackupDatabase(destination);
 
-                using var integrityCheck = destination.CreateCommand();
-                integrityCheck.CommandText = "PRAGMA integrity_check;";
-                var result = Convert.ToString(integrityCheck.ExecuteScalar());
-                if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+                if (!CheckIntegrity(destination))
                 {
                     throw new InvalidOperationException("The migration backup failed its integrity check.");
                 }
@@ -48,4 +51,31 @@ internal static class DatabaseBackup
         }
     }
 
+    private static bool IsUsable(string path)
+    {
+        try
+        {
+            using var copy = new SqliteConnection(Database.OpenReadOnly(path).ConnectionString);
+            copy.Open();
+            return HasUserTables(copy) && CheckIntegrity(copy);
+        }
+        catch (SqliteException error) when (error.SqliteErrorCode is 11 or 26) // corrupt or not a database
+        {
+            return false;
+        }
+    }
+
+    private static bool HasUserTables(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1;";
+        return command.ExecuteScalar() is not null;
+    }
+
+    private static bool CheckIntegrity(SqliteConnection copy)
+    {
+        using var check = copy.CreateCommand();
+        check.CommandText = "PRAGMA integrity_check;";
+        return string.Equals(Convert.ToString(check.ExecuteScalar()), "ok", StringComparison.OrdinalIgnoreCase);
+    }
 }
