@@ -67,11 +67,7 @@ public sealed class AuthorCard
         var maximum = selected.Max(author => author.Score);
         var range = maximum - minimum;
         var count = selected.Length;
-        var spineNames = selected.Select(author => ShortenSpineName(author.Author)).ToArray();
-        var repeatedNames = spineNames.GroupBy(name => name, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
-            .ToHashSet(StringComparer.Ordinal);
+        var spineNames = CompactNames(selected.Select(author => author.Author));
 
         return selected.Select((author, index) =>
         {
@@ -80,15 +76,26 @@ public sealed class AuthorCard
                 ? rankNorm
                 : 0.72 * ((author.Score - minimum) / range) + 0.28 * rankNorm;
             var height = Math.Round(84 + weight * 44, 1);
-            var spineName = spineNames[index];
             return new AuthorCard(author, height)
             {
-                SpineName = repeatedNames.Contains(spineName) ? author.Author : spineName
+                SpineName = spineNames[author.Author]
             };
         }).ToArray();
     }
 
-    private static string ShortenSpineName(string author)
+    // Multiple works by one author can share a short name. Different authors must stay distinguishable.
+    internal static Dictionary<string, string> CompactNames(IEnumerable<string> authors)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in authors.Distinct(StringComparer.Ordinal).GroupBy(ShortName, StringComparer.Ordinal))
+        {
+            var ambiguous = group.Count() > 1;
+            foreach (var author in group) names[author] = ambiguous ? author : group.Key;
+        }
+        return names;
+    }
+
+    private static string ShortName(string author)
     {
         var parts = author.Split('·', StringSplitOptions.TrimEntries);
         return parts.Length > 1 && parts.All(IsHanName) ? parts[^1] : author;

@@ -5,9 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Yiye.Behaviors;
-using Yiye.Controls;
 using Yiye.Models;
 using Yiye.Presentation;
 
@@ -24,7 +22,7 @@ public sealed partial class UiSmokeTests
             Kind = index <= 3 ? "book" : "screen",
             Author = "示例作者",
             PrimaryCoverPath = coverPath,
-            AggregateRank = 3.5,
+            AggregateRank = index is 1 or 4 ? 3.3 : 3.5,
             RatingCount = 2,
             CompletionCount = 2,
             FirstCompletedOn = new DateOnly(2026, 1, index),
@@ -51,6 +49,9 @@ public sealed partial class UiSmokeTests
             Assert.Equal("3", ((TextBlock)target.FindName("DashboardScreenCountText")).Text);
             var statistics = (FrameworkElement)target.FindName("DashboardCollectionHeader");
             Assert.Equal(Visibility.Visible, statistics.Visibility);
+            Assert.Equal(4, ((StackPanel)statistics).Children.OfType<TextBlock>().Count());
+            Assert.Null(target.FindName("DashboardBookRule"));
+            Assert.Null(target.FindName("DashboardScreenRule"));
             Assert.Equal($"书籍 {0.5:P0}  影视 {0.5:P0}", statistics.ToolTip);
         }
 
@@ -172,28 +173,33 @@ public sealed partial class UiSmokeTests
             SaveSnapshot(panel, $"dashboard-showcase-{width:0}.png");
         }
 
-        var bookRule = (Border)view.FindName("DashboardBookRule");
-        var screenRule = (System.Windows.Shapes.Line)view.FindName("DashboardScreenRule");
-        var bookFallback = bookRule.Background;
-        var screenFallback = screenRule.Stroke;
-        var recentCoversForAccent = Descendants((ItemsControl)view.FindName("RecentWorkPicker"))
-            .OfType<FoilCover>().Where(cover => cover.Name == "RecentCoverImage").ToArray();
-        var bookCover = recentCoversForAccent.First(cover => ((ShowcaseCard)cover.DataContext).Kind == "book");
-        var screenCover = recentCoversForAccent.First(cover => ((ShowcaseCard)cover.DataContext).Kind == "screen");
-        bookCover.Source = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr24, null,
-            new byte[] { 49, 68, 211, 49, 68, 211, 49, 68, 211, 49, 68, 211 }, 6);
-        screenCover.Source = BitmapSource.Create(2, 2, 96, 96, PixelFormats.Bgr24, null,
-            new byte[] { 58, 159, 32, 58, 159, 32, 58, 159, 32, 58, 159, 32 }, 6);
-        var bookAccent = Assert.IsType<SolidColorBrush>(bookRule.Background).Color;
-        var screenAccent = Assert.IsType<SolidColorBrush>(screenRule.Stroke).Color;
-        Assert.True(bookAccent.R > bookAccent.G);
-        Assert.True(screenAccent.G > screenAccent.R);
-        Assert.NotSame(bookFallback, bookRule.Background);
-        Assert.NotSame(screenFallback, screenRule.Stroke);
-        bookCover.Source = screenCover.Source = null;
-        Assert.Same(bookFallback, bookRule.Background);
-        Assert.Same(screenFallback, screenRule.Stroke);
+        // A tie at the cutoff must stay together, even when it pushes the list beyond three works.
+        var many = new[] { 3.5, 3.5, 3.3, 3.1, 3.1, 3.1, 3.1, 2.9 }.Select((score, i) =>
+            new DashboardShowcaseItem { WorkId = $"tie-{i}", Title = $"并列作品 {i}", CompletionCount = 1, AggregateRank = score }).ToArray();
+        view.Render(many.Select(item => new MediaWork { Id = item.WorkId, Title = item.Title, Kind = item.Kind }).ToArray(),
+            new DashboardShowcase { CompletedWorks = many });
+        panel.Measure(new Size(850, double.PositiveInfinity));
+        panel.Arrange(new Rect(0, 0, 850, panel.DesiredSize.Height));
+        panel.UpdateLayout();
+        var ranks = (ItemsControl)view.FindName("BookRanks");
+        var groupsWithTies = Descendants(ranks).OfType<Border>().Where(border => border.Name == "RankGroup").ToArray();
+        Assert.Equal([2, 1, 4], groupsWithTies.Select(group => Descendants(group).OfType<Button>().Count()));
+        Assert.Equal(["壹", "贰", "叁"], Descendants(ranks).OfType<TextBlock>().Where(text => text.Name == "RankPosition").Select(text => text.Text));
+        Assert.Null(ranks.Tag);
+        Assert.All(Descendants(ranks).OfType<Border>().Where(border => border.Name == "RankLeader"),
+            leader => Assert.Equal(Visibility.Collapsed, leader.Visibility));
+        AssertNoOverlap(groupsWithTies, ranks);
+        var tiedButtons = Descendants(ranks).OfType<Button>().ToArray();
+        AssertNoOverlap(tiedButtons, ranks);
+        requestedWorks.Clear();
+        foreach (var button in tiedButtons)
+        {
+            AssertWithin(button, ranks);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        Assert.Equal(many.Take(7).Select(item => item.WorkId), requestedWorks);
 
+        AssertDashboardIndex();
         AssertAuthorShelfLayouts(view, samples);
 
         var missingCover = new DashboardShowcaseItem
@@ -231,8 +237,7 @@ public sealed partial class UiSmokeTests
         Assert.All(track, segment => Assert.Equal(Visibility.Hidden, segment.Visibility));
         Assert.Equal(Visibility.Collapsed, ((FrameworkElement)view.FindName("DashboardScreenRanking")).Visibility);
         var bookRanks = (ItemsControl)view.FindName("BookRanks");
-        Assert.Null(Assert.Single(Descendants(bookRanks).OfType<Image>(), image => image.Name == "RankCoverImage").Source);
-        Assert.Equal(Visibility.Visible, Assert.Single(Descendants(bookRanks).OfType<Border>(), border => border.Name == "RankPlaceholder").Visibility);
+        Assert.Empty(Descendants(bookRanks).OfType<Image>());
         var missingCoverAction = Assert.Single(Descendants(bookRanks).OfType<Button>(), button => button.Name == "RankAction");
         requestedWorks.Clear();
         missingCoverAction.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -311,7 +316,7 @@ public sealed partial class UiSmokeTests
             compactHost.UpdateLayout();
             var covers = Descendants(window.HomeView).OfType<Image>()
                 .Where(image => image.Name is "RecentCoverImage" or "RankCoverImage").ToArray();
-            Assert.Equal(12, covers.Length);
+            Assert.Equal(9, covers.Length); // Six on the timeline, three posters in the film index.
             Assert.All(covers, image => Assert.Null(image.Source));
             var layout = Descendants(window.HomeView).OfType<FrameworkElement>()
                 .Where(element => element.Name is "RecentCoverSize" or "RecentTitle" or "RecentCompletionDate"
@@ -340,9 +345,93 @@ public sealed partial class UiSmokeTests
             Assert.Null(recentCover.Source);
             var missing = Assert.Single(Descendants(recentButton).OfType<Border>(), border => border.Name == "RecentPlaceholder");
             Assert.Equal(Visibility.Visible, missing.Visibility);
+            var poster = covers.First(image => image.Name == "RankCoverImage");
+            poster.SetCurrentValue(ShelfCoverLoading.PathProperty, coverPath + ".missing");
+            WaitForCoverRequests([poster]);
+            var posterSlot = Assert.IsType<Grid>(poster.Parent);
+            Assert.Null(poster.Source);
+            Assert.Equal(Visibility.Visible, Assert.Single(posterSlot.Children.OfType<Border>(), b => b.Name == "RankPlaceholder").Visibility);
             AssertAuthorShelfKeyboard(window.HomeView, compactHost, add);
         }
         finally { compactHost.Close(); }
+    }
+
+    private static void AssertDashboardIndex()
+    {
+        var view = new Yiye.Views.DashboardView { UseLayoutRounding = true };
+        // Two, four and one book share the first three scores. The facing page has only one film in second place.
+        var entries = new[] { 3.5, 3.5, 3.3, 3.3, 3.3, 3.3, 3.1, 3.5, 3.5, 3.3, 3.1 }.Select((score, i) =>
+            new DashboardShowcaseItem
+            {
+                WorkId = $"index-{i}", Kind = i < 7 ? "book" : "screen", Title = i switch
+                {
+                    2 => "旧码头、灯塔与夜航的人", 4 => "穿过山谷去海边的旅人", _ => $"作品 {i}"
+                },
+                Author = i == 4 ? "安东尼·罗德里格" : "示例作者",
+                CompletionCount = 1, LatestCompletedOn = new DateOnly(2026, 12, 19 - i), AggregateRank = score
+            }).ToArray();
+        view.Render(entries.Select(item => new MediaWork { Id = item.WorkId, Title = item.Title, Kind = item.Kind }).ToArray(),
+            new DashboardShowcase
+            {
+                CompletedWorks = entries,
+                TopAuthors = [new DashboardAuthorRank { Position = 1, Author = "示例作者", Score = 4.5, WorkCount = 2 }]
+            });
+        var scroll = (ScrollViewer)view.FindName("DashboardScroll");
+        var books = (ItemsControl)view.FindName("BookRanks");
+        var films = (ItemsControl)view.FindName("ScreenRanks");
+        var shelf = (ItemsControl)view.FindName("AuthorShelf");
+        void Layout(int width, int height)
+        {
+            view.Measure(new Size(width, height));
+            view.Arrange(new Rect(0, 0, width, height));
+            view.UpdateLayout();
+        }
+        // Actual page area below the frame and toolbar, including a resize back to the original window.
+        foreach (var (width, height) in new[] { (1267, 700), (967, 540), (1087, 620), (1267, 668), (1267, 700) })
+        {
+            Layout(width, height);
+            Assert.Equal(Visibility.Collapsed, scroll.ComputedVerticalScrollBarVisibility);
+            Assert.Equal(0, scroll.ScrollableHeight);
+            AssertWithin(books, scroll);
+            AssertWithin(films, scroll);
+            AssertWithin(shelf, scroll);
+            var spine = Assert.Single(AssertAuthorShelfVisuals(view));
+            var gap = spine.TranslatePoint(new Point(), shelf).Y;
+            Assert.InRange(gap, 12, 32);
+            Assert.InRange(shelf.ActualHeight - gap - spine.ActualHeight, -1, 1);
+            SaveSnapshot(view, $"dashboard-index-{width}-{height}.png");
+            var second = Descendants(books).OfType<Border>().Where(b => b.Name == "RankGroup").ElementAt(1);
+            var opposite = Descendants(films).OfType<Border>().Where(b => b.Name == "RankGroup").ElementAt(1);
+            Assert.True(second.ActualHeight > opposite.ActualHeight);
+            var score = Assert.Single(Descendants(second).OfType<TextBlock>(), t => t.Name == "RankScore");
+            Assert.Equal("3.3", score.Text);
+            Assert.Equal("贰", Assert.Single(Descendants(second).OfType<TextBlock>(), t => t.Name == "RankPosition").Text);
+            var buttons = Descendants(second).OfType<Button>().ToArray();
+            Assert.Equal(entries[2..6].Select(e => e.WorkId), buttons.Select(b => ((ShowcaseCard)b.Tag).WorkId));
+            AssertNoOverlap(buttons, second);
+            Assert.InRange(Math.Abs(score.TranslatePoint(new Point(0, score.ActualHeight / 2), second).Y - second.ActualHeight / 2), 0, 1);
+            foreach (var button in buttons)
+            {
+                AssertWithin(button, second);
+                Assert.Equal("并列第 2 名，3.3 分", AutomationProperties.GetHelpText(button));
+                var title = Assert.Single(Descendants(button).OfType<TextBlock>(), t => t.Name == "RankTitle");
+                Assert.Equal(TextWrapping.NoWrap, title.TextWrapping);
+                AssertWithin(Assert.Single(Descendants(button).OfType<Border>(), b => b.Name == "RankLeader"), button);
+            }
+        }
+        var longList = Enumerable.Range(1, 30).Select(i => new DashboardShowcaseItem
+        {
+            WorkId = $"long-{i}", Kind = "book", Title = $"作品 {i}", CompletionCount = 1, AggregateRank = 3.3
+        }).ToArray();
+        view.Render(longList.Select(item => new MediaWork { Id = item.WorkId, Title = item.Title, Kind = item.Kind }).ToArray(),
+            new DashboardShowcase { CompletedWorks = longList });
+        Layout(967, 540);
+        Assert.Equal(Visibility.Visible, scroll.ComputedVerticalScrollBarVisibility);
+        Assert.True(scroll.ScrollableHeight > 0);
+        AssertScrollAccess(scroll);
+        scroll.ScrollToBottom();
+        view.UpdateLayout();
+        AssertWithin(Descendants(books).OfType<Button>().Last(), scroll);
     }
 
     private static void AssertDashboardRankingVisuals(Yiye.Views.DashboardView view, bool checkTextBounds, bool coversLoaded = false)
@@ -362,13 +451,53 @@ public sealed partial class UiSmokeTests
             var ranking = (FrameworkElement)view.FindName(section);
             var buttons = Descendants(ranking).OfType<Button>().Where(button => button.Tag is ShowcaseCard).ToArray();
             Assert.Equal(expectedIds, buttons.Select(button => ((ShowcaseCard)button.Tag).WorkId));
-            var firstCover = Bounds(Named<Grid>(buttons[0], "RankThumbnail"), ranking);
-            var firstTitle = Bounds(Named<TextBlock>(buttons[0], "RankTitle"), ranking);
-            var firstScore = Bounds(Named<TextBlock>(buttons[0], "RankScore"), ranking);
-            for (var index = 0; index < buttons.Length; index++)
+            var rows = Descendants(ranking).OfType<Border>().Where(border => border.Name == "RankGroup").ToArray();
+            Assert.Equal(2, rows.Length);
+            AssertNoOverlap(rows, ranking);
+            var firstScore = Bounds(Named<TextBlock>(rows[0], "RankScore"), ranking);
+            for (var index = 0; index < rows.Length; index++)
             {
-                var button = buttons[index];
-                Assert.Equal((index + 1).ToString("00"), Named<TextBlock>(button, "RankPosition").Text);
+                var row = rows[index];
+                var position = Named<TextBlock>(row, "RankPosition");
+                var score = Named<TextBlock>(row, "RankScore");
+                var works = Named<ItemsControl>(row, "RankWorks");
+                Assert.Equal(index == 0 ? "壹" : "贰", position.Text);
+                Assert.Equal(index == 0 ? "3.5" : "3.3", score.Text);
+                Assert.DoesNotContain(Descendants(row).OfType<TextBlock>(), text => text.Text == "并列");
+                Assert.Equal(index == 0 ? 2 : 1, works.Items.Count);
+                AssertWithin(position, row);
+                AssertWithin(works, row);
+                AssertWithin(score, row);
+                AssertNoOverlap([position, works, score], row);
+                Assert.True(Bounds(score, row).Right < Bounds(works, row).Left);
+                Assert.InRange(Math.Abs(Bounds(score, ranking).Right - firstScore.Right), 0, 1);
+                Assert.All(Descendants(works).OfType<Button>(), button =>
+                    Assert.Equal(index == 0 ? "并列第 1 名，3.5 分" : "第 2 名，3.3 分", AutomationProperties.GetHelpText(button)));
+            }
+            var firstTitle = Bounds(Named<TextBlock>(buttons[0], "RankTitle"), ranking);
+            for (var i = 0; i < buttons.Length; i++)
+            {
+                var button = buttons[i];
+                var card = Assert.IsType<ShowcaseCard>(button.Tag);
+                var title = Named<TextBlock>(button, "RankTitle");
+                var credit = Named<TextBlock>(button, "RankCredit");
+                Assert.Equal(card.Title, title.Text);
+                Assert.Equal(card.RankToolTip, button.ToolTip);
+                Assert.Equal(card.Kind == "book" ? card.Author : card.CompletionDateLabel, credit.Text);
+                Assert.Equal(TextWrapping.NoWrap, title.TextWrapping);
+                if (i > 0) Assert.True(Bounds(button, ranking).Top >= Bounds(buttons[i - 1], ranking).Bottom);
+                if (checkTextBounds)
+                {
+                    AssertWithin(title, button);
+                    AssertWithin(credit, button);
+                    AssertNoOverlap([title, credit], button);
+                    Assert.InRange(Math.Abs(Bounds(title, ranking).Left - firstTitle.Left), 0, 1);
+                }
+                if (card.Kind == "book")
+                {
+                    Assert.Empty(Descendants(button).OfType<Image>());
+                    continue;
+                }
                 var image = Named<Image>(button, "RankCoverImage");
                 Assert.Equal(coversLoaded, image.Source is not null);
                 Assert.Equal(!coversLoaded, ShelfCoverLoading.GetIsPending(image));
@@ -376,20 +505,7 @@ public sealed partial class UiSmokeTests
                 if (coversLoaded) AssertWithin(image, button);
                 Assert.Equal(Visibility.Collapsed, Named<Border>(button, "RankPlaceholder").Visibility);
                 Assert.Equal(coversLoaded ? Visibility.Collapsed : Visibility.Visible, Named<Border>(button, "RankPendingCover").Visibility);
-                var score = Named<TextBlock>(button, "RankScore");
-                Assert.Equal("3.5", score.Text);
-                if (checkTextBounds)
-                {
-                    var title = Named<TextBlock>(button, "RankTitle");
-                    var cover = Bounds(Named<Grid>(button, "RankThumbnail"), ranking);
-                    Assert.Equal(firstCover.Size, cover.Size);
-                    Assert.InRange(Math.Abs(cover.Left - firstCover.Left), 0, 1);
-                    Assert.InRange(Math.Abs(Bounds(title, ranking).Left - firstTitle.Left), 0, 1);
-                    Assert.InRange(Math.Abs(Bounds(score, ranking).Right - firstScore.Right), 0, 1);
-                    AssertWithin(title, button);
-                    AssertWithin(score, button);
-                    AssertNoOverlap([title, score], button);
-                }
+                if (checkTextBounds) AssertNoOverlap([Named<Grid>(button, "RankThumbnail"), title, credit], button);
             }
         }
 
@@ -408,7 +524,8 @@ public sealed partial class UiSmokeTests
             if (sideBySide)
             {
                 Assert.InRange(Math.Abs(bounds[index].Top - bounds[0].Top), 0, 1);
-                Assert.InRange(bounds[index].Left - bounds[index - 1].Right, 0, 12);
+                var gap = bounds[index].Left - bounds[index - 1].Right;
+                Assert.InRange(Math.Abs(gap - (index == 1 ? 0 : 12)), 0, 0.5);
             }
             else
             {

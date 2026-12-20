@@ -12,13 +12,14 @@ namespace Yiye.Views;
 
 public partial class DashboardView : UserControl
 {
+    private const double MinLeadCoverHeight = 154;
+    private const double MaxLeadCoverHeight = 264;
     private double _returnOffset;
     private Button? _returnAction;
     private FrameworkElement? _hoveredAuthor;
     private FrameworkElement? _focusedAuthor;
     private FrameworkElement? _dismissedAuthor;
     private bool _preferKeyboardAuthor;
-    private readonly Dictionary<ShowcaseCard, Brush> _recentCoverAccents = [];
     private FrameworkElement? ActiveAuthor => _preferKeyboardAuthor
         ? _focusedAuthor ?? _hoveredAuthor
         : _hoveredAuthor ?? _focusedAuthor;
@@ -31,16 +32,15 @@ public partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
+        SetCoverHeight(MaxLeadCoverHeight);
         DataContext = Overview;
     }
 
     public void Render(IReadOnlyList<MediaWork> works, DashboardShowcase showcase)
     {
         _hoveredAuthor = _focusedAuthor = _dismissedAuthor = null;
-        _recentCoverAccents.Clear();
         Overview = DashboardOverview.FromCompletedWorks(showcase.CompletedWorks, showcase.TopAuthors);
         DataContext = Overview;
-        UpdateCountRules();
         UpdateAuthorScore();
 
         DashboardHero.Visibility = works.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -55,8 +55,8 @@ public partial class DashboardView : UserControl
         var hasRecentWorks = Overview.RecentWorks.Count > 0;
         RecentWorkPicker.Visibility = hasRecentWorks ? Visibility.Visible : Visibility.Collapsed;
         DashboardRecentEmptyState.Visibility = hasRecentWorks ? Visibility.Collapsed : Visibility.Visible;
-        DashboardBookRanking.Visibility = Overview.TopBooks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        DashboardScreenRanking.Visibility = Overview.TopScreens.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardBookRanking.Visibility = Overview.BookRanks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DashboardScreenRanking.Visibility = Overview.ScreenRanks.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         DashboardAuthorRanking.Visibility = Overview.TopAuthors.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         UpdateRankingColumns();
         DashboardShowcasePanel.Visibility = works.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -68,49 +68,31 @@ public partial class DashboardView : UserControl
             if (card.WorkId == work.Id) card.UpdateCover(work.PrimaryCoverPath);
     }
 
-    private void RecentCover_SourceChanged(object? sender, EventArgs e)
+    private void DashboardColumns_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (sender is not FoilCover { DataContext: ShowcaseCard card } cover ||
-            !Overview.RecentWorks.Contains(card)) return;
-
-        if (CoverAccent.FromImage(cover.Source) is { } accent)
-            _recentCoverAccents[card] = accent;
-        else
-            _recentCoverAccents.Remove(card);
-        UpdateCountRules();
+        if (e.WidthChanged) UpdateRankingColumns();
     }
-
-    private void UpdateCountRules()
-    {
-        DashboardBookRule.Background = FindAccent("book") ?? (Brush)FindResource("AccentStrongBrush");
-        DashboardScreenRule.Stroke = FindAccent("screen") ?? (Brush)FindResource("ScreenAccentBrush");
-    }
-
-    private Brush? FindAccent(string kind)
-    {
-        foreach (var work in Overview.RecentWorks)
-        {
-            if (work.Kind == kind && _recentCoverAccents.TryGetValue(work, out var accent))
-                return accent;
-        }
-        return null;
-    }
-
-    private void DashboardColumns_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRankingColumns();
 
     private void UpdateRankingColumns()
     {
         var panels = DashboardColumns.Children.OfType<Border>().Where(panel => panel.Visibility == Visibility.Visible).ToArray();
-        var sideBySide = panels.Length > 1 && DashboardColumns.ActualWidth >= panels.Length * 260;
         DashboardColumns.Visibility = panels.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        DashboardColumns.Columns = sideBySide ? panels.Length : 1;
+        var sideBySide = DashboardColumns.ActualWidth >= panels.Length * 260;
+        var spread = sideBySide && Overview.BookRanks.Count > 0 && Overview.ScreenRanks.Count > 0;
+        BookRanks.Tag = spread ? "Left" : null;
+        ScreenRanks.Tag = spread ? "Right" : null;
+        ScreenHeading.Margin = new Thickness(spread ? 8 : 0, 0, 0, BookHeading.Margin.Bottom);
+        for (var column = 0; column < DashboardColumns.ColumnDefinitions.Count; column++)
+            DashboardColumns.ColumnDefinitions[column].Width = column < (sideBySide ? panels.Length : 1)
+                ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         for (var index = 0; index < panels.Length; index++)
         {
             var panel = panels[index];
-            var followedByPanel = index < panels.Length - 1;
+            Grid.SetColumn(panel, sideBySide ? index : 0);
+            Grid.SetRow(panel, sideBySide ? 0 : index);
             panel.Margin = sideBySide
-                ? new Thickness(index == 0 ? 0 : 6, 0, followedByPanel ? 6 : 0, 0)
-                : new Thickness(0, 0, 0, followedByPanel ? 12 : 0);
+                ? new Thickness(index > 0 && panel == DashboardAuthorRanking ? 12 : 0, 0, 0, 0)
+                : new Thickness(0, index > 0 ? 12 : 0, 0, 0);
         }
     }
 
@@ -229,11 +211,37 @@ public partial class DashboardView : UserControl
         if (id is not null) WorkRequested?.Invoke(id);
     }
 
+    private void SetCoverHeight(double height)
+    {
+        var resources = RecentWorkPicker.Resources;
+        if (Equals(resources["LeadCoverHeight"], height)) return;
+        resources["LeadCoverHeight"] = height;
+        resources["RecentCoverHeight"] = Math.Round(height * 0.74);
+    }
+
+    private void DashboardShowcasePanel_SizeChanged(object sender, SizeChangedEventArgs e) => FitRecentCovers();
+
+    private void FitRecentCovers()
+    {
+        if (ActualHeight <= 0 || RecentWorkPicker.Visibility != Visibility.Visible) return;
+        var lead = VisualTreeSearch.Find<Viewbox>(RecentWorkPicker, box => box.DataContext is ShowcaseCard { IsLead: true });
+        if (lead is null) return;
+
+        // Exclude the cover itself so a size change cannot feed back into the next height calculation.
+        var margin = DashboardContent.Margin;
+        var otherContent = DashboardShowcasePanel.ActualHeight - lead.ActualHeight + margin.Top + margin.Bottom;
+        // Allow for pixel rounding at different scale factors. Longer lists still scroll at the minimum size.
+        var available = Math.Floor(ActualHeight - otherContent - 2);
+        SetCoverHeight(Math.Clamp(available, MinLeadCoverHeight, MaxLeadCoverHeight));
+    }
+
     private void Dashboard_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var compact = PageLayout.IsCompact(e.NewSize);
+        var compact = PageLayout.IsCompact(e.NewSize, minWidth: 1050, minHeight: 635);
         Tag = compact ? "Compact" : "Regular";
-        DashboardContent.Margin = compact ? new Thickness(28, 8, 28, 12) : new Thickness(28, 14, 28, 20);
-        BookHeading.Margin = ScreenHeading.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 9);
+        DashboardContent.Margin = compact ? new Thickness(28, 8, 28, 12) : new Thickness(28, 14, 28, 14);
+        BookHeading.Margin = AuthorHeadingPanel.Margin = new Thickness(0, 0, 0, compact ? 6 : 9);
+        ScreenHeading.Margin = new Thickness(ScreenHeading.Margin.Left, 0, 0, BookHeading.Margin.Bottom);
+        FitRecentCovers();
     }
 }

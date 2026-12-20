@@ -7,6 +7,7 @@ namespace Yiye.Controls;
 public sealed class AuthorShelfPanel : Panel
 {
     private const double Gap = 5;
+    private const double Headroom = 26;
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -23,6 +24,7 @@ public sealed class AuthorShelfPanel : Panel
     {
         var widths = new List<double>();
         var totalWidth = 0d;
+        var tallest = 0d;
         foreach (UIElement child in InternalChildren)
         {
             var w = Math.Min(child.DesiredSize.Width, finalSize.Width);
@@ -31,8 +33,11 @@ public sealed class AuthorShelfPanel : Panel
             if (w <= 0) break;
             widths.Add(w);
             totalWidth = next;
+            tallest = Math.Max(tallest, child.DesiredSize.Height);
         }
 
+        // The facing pages determine the shelf height. Keep the proportions and leave room for the hover lift.
+        var scale = tallest > 0 ? Math.Max(1, (finalSize.Height - Headroom) / tallest) : 1;
         var x = Math.Max(0, (finalSize.Width - totalWidth) / 2);
         for (var index = 0; index < InternalChildren.Count; index++)
         {
@@ -40,7 +45,7 @@ public sealed class AuthorShelfPanel : Panel
             if (index < widths.Count)
             {
                 var w = widths[index];
-                var h = Math.Min(child.DesiredSize.Height, finalSize.Height);
+                var h = Math.Min(child.DesiredSize.Height * scale, finalSize.Height);
                 child.Visibility = Visibility.Visible;
                 child.Arrange(new Rect(x, Math.Max(0, finalSize.Height - h), w, h));
                 x += w + Gap;

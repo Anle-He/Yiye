@@ -1,6 +1,5 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <SolidColorBrush x:Key="DashboardScreenScoreSurface" Color="#EBEBDD" />
     <SolidColorBrush x:Key="RecentTimelineLineBrush" Color="#BDA790" />
     <SolidColorBrush x:Key="RecentTimelineDotBrush" Color="#AC9178" />
     <LinearGradientBrush x:Key="DashboardShelfBrush" StartPoint="0,1" EndPoint="0.84,0">
@@ -74,6 +73,70 @@
         <Setter Property="Margin" Value="0,0,7,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
+    </Style>
+
+    <DrawingBrush x:Key="IndexLeaders" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,4,2"
+                  ViewboxUnits="Absolute" Viewbox="0,0,4,2">
+        <DrawingBrush.Drawing>
+            <GeometryDrawing Brush="{StaticResource AccentLineBrush}">
+                <GeometryDrawing.Geometry><EllipseGeometry Center="2,1" RadiusX="0.75" RadiusY="0.75" /></GeometryDrawing.Geometry>
+            </GeometryDrawing>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
+    <!-- Mirror only the paper on the facing page. The fold and cover never scale the text. -->
+    <DrawingBrush x:Key="IndexPaper" Stretch="Fill">
+        <DrawingBrush.Drawing>
+            <GeometryDrawing Geometry="M0,5 Q0,1 54,1 Q350,-2 400,7 V199 Q322,195 8,200 Q0,200 0,196 Z">
+                <GeometryDrawing.Brush>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#FFFDF8" Offset="0.84" />
+                        <GradientStop Color="#F6F1E8" Offset="0.96" />
+                        <GradientStop Color="#E9E1D4" Offset="0.995" />
+                        <GradientStop Color="#D8CAB9" Offset="1" />
+                    </LinearGradientBrush>
+                </GeometryDrawing.Brush>
+            </GeometryDrawing>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
+    <Style x:Key="IndexPage" TargetType="ItemsControl">
+        <Setter Property="Padding" Value="17,10,17,14" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ItemsControl">
+                    <Grid>
+                        <Grid x:Name="Binding" RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
+                            <Border x:Name="Cloth" Background="#90583E" CornerRadius="4,0,0,4" Margin="0,6,0,0" />
+                            <Border x:Name="Edges" Background="{StaticResource TagBorderBrush}" BorderThickness="0,0,0,1"
+                                    BorderBrush="{StaticResource SurfaceBrush}" CornerRadius="4,0,0,3" Margin="2,5,0,2" />
+                            <Border x:Name="Page" Background="{StaticResource IndexPaper}" Margin="2,0,0,4" />
+                        </Grid>
+                        <ItemsPresenter Margin="{TemplateBinding Padding}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="Right">
+                            <Setter TargetName="Binding" Property="RenderTransform">
+                                <Setter.Value><ScaleTransform ScaleX="-1" /></Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="{x:Null}">
+                            <Setter TargetName="Cloth" Property="CornerRadius" Value="4" />
+                            <Setter TargetName="Edges" Property="CornerRadius" Value="4" />
+                            <Setter TargetName="Edges" Property="Margin" Value="2,5,2,2" />
+                            <Setter TargetName="Page" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                            <Setter TargetName="Page" Property="CornerRadius" Value="6,6,4,4" />
+                            <Setter TargetName="Page" Property="Margin" Value="2,0,2,4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
+                <Setter Property="Padding" Value="10,7,10,11" />
+            </DataTrigger>
+        </Style.Triggers>
     </Style>
 
     <!-- The artwork sits in the space above the shorter covers and never participates in hit testing. -->

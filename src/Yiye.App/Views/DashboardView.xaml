@@ -19,7 +19,7 @@
                         Margin="6,0" Padding="1" VerticalAlignment="Bottom" ToolTip="{Binding Title}"
                         AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding CompletionDateDescription}">
                     <StackPanel>
-                        <Viewbox x:Name="RecentCoverSize" Stretch="Uniform" MaxHeight="195">
+                        <Viewbox x:Name="RecentCoverSize" Stretch="Uniform" MaxHeight="{DynamicResource RecentCoverHeight}">
                             <Grid Width="120" Height="174">
                                 <Border x:Name="RecentPendingCover" Background="{StaticResource SurfaceSecondaryBrush}" Visibility="Collapsed" />
                                 <Border x:Name="RecentPlaceholder" CornerRadius="3" Background="{StaticResource BookPlaceholderBrush}"
@@ -40,7 +40,7 @@
                                                 Background="{StaticResource MutedStrongBrush}" Opacity="0.6" />
                                     </Grid>
                                 </Border>
-                                <controls:FoilCover x:Name="RecentCoverImage" SourceChanged="RecentCover_SourceChanged"
+                                <controls:FoilCover x:Name="RecentCoverImage"
                                                     behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}" Stretch="Uniform"
                                                     HorizontalAlignment="Center" VerticalAlignment="Bottom"
                                                     RenderOptions.BitmapScalingMode="HighQuality" />
@@ -66,11 +66,8 @@
                     </StackPanel>
                 </Button>
                 <DataTemplate.Triggers>
-                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
-                        <Setter TargetName="RecentCoverSize" Property="MaxHeight" Value="132" />
-                    </DataTrigger>
                     <DataTrigger Binding="{Binding IsLead}" Value="True">
-                        <Setter TargetName="RecentCoverSize" Property="MaxHeight" Value="288" />
+                        <Setter TargetName="RecentCoverSize" Property="MaxHeight" Value="{DynamicResource LeadCoverHeight}" />
                         <Setter TargetName="RecentTitle" Property="FontFamily" Value="{StaticResource YiyeSerifFont}" />
                         <Setter TargetName="RecentTitle" Property="FontWeight" Value="Bold" />
                         <Setter TargetName="RecentTitle" Property="FontSize" Value="19" />
@@ -85,13 +82,6 @@
                     <DataTrigger Binding="{Binding IsLast}" Value="True">
                         <Setter TargetName="RecentTimelineAfter" Property="Visibility" Value="Hidden" />
                     </DataTrigger>
-                    <MultiDataTrigger>
-                        <MultiDataTrigger.Conditions>
-                            <Condition Binding="{Binding IsLead}" Value="True" />
-                            <Condition Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact" />
-                        </MultiDataTrigger.Conditions>
-                        <Setter TargetName="RecentCoverSize" Property="MaxHeight" Value="192" />
-                    </MultiDataTrigger>
                     <DataTrigger Binding="{Binding Path=(behaviors:ShelfCoverLoading.IsPending), ElementName=RecentCoverImage}" Value="True">
                         <Setter TargetName="RecentPendingCover" Property="Visibility" Value="Visible" />
                     </DataTrigger>
@@ -109,54 +99,21 @@
                 </DataTemplate.Triggers>
             </DataTemplate>
 
-            <DataTemplate x:Key="ShowcaseRankItemTemplate">
-                <Button x:Name="RankAction" Tag="{Binding}" Click="DashboardWork_Open" Style="{StaticResource DashboardRowButton}"
-                        ToolTip="{Binding Title}" AutomationProperties.Name="{Binding Title}" Padding="2,0" VerticalContentAlignment="Stretch">
-                    <Border BorderBrush="{StaticResource DividerBrush}" BorderThickness="0,0,0,1">
-                        <Border.Style>
-                            <Style TargetType="Border">
-                                <Setter Property="Padding" Value="0,3" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 Value="Regular"><Setter Property="Padding" Value="0,4" /></DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Border.Style>
-                        <Grid x:Name="RankItemLayout" VerticalAlignment="Center">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="20" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="RankPosition" Text="{Binding PositionLabel}" FontFamily="Georgia" FontSize="12"
-                                       Typography.NumeralStyle="Lining" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
-                            <Grid x:Name="RankThumbnail" Grid.Column="1" Width="25" Height="35">
-                                <Border x:Name="RankPendingCover" Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="2"
-                                        Visibility="Collapsed" />
-                                <Border x:Name="RankPlaceholder" Background="{StaticResource BookPlaceholderBrush}" CornerRadius="2"
-                                        Visibility="Collapsed">
-                                    <Control x:Name="RankKindIcon" Template="{StaticResource YiyeBookGlyph}"
-                                             Style="{StaticResource YiyeDecorativeGlyph}" Width="16" Height="16"
-                                             Foreground="{StaticResource AccentStrongBrush}" HorizontalAlignment="Center"
-                                             VerticalAlignment="Center" />
-                                </Border>
-                                <Image x:Name="RankCoverImage" behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}"
-                                       behaviors:ShelfCoverLoading.DecodePixelWidth="160" Stretch="Uniform"
-                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                            </Grid>
-                            <TextBlock x:Name="RankTitle" Grid.Column="2" Margin="8,0" VerticalAlignment="Center" Text="{Binding Title}"
-                                       TextTrimming="CharacterEllipsis" FontSize="15" LineHeight="20" LineStackingStrategy="BlockLineHeight" />
-                            <Border x:Name="RankScoreSurface" Grid.Column="3" VerticalAlignment="Center"
-                                    Background="{StaticResource AccentSoftBrush}" CornerRadius="4" Padding="6,2">
-                                <TextBlock x:Name="RankScore" Text="{Binding RankLabel}" FontFamily="Georgia" FontSize="15"
-                                           Typography.NumeralStyle="Lining" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center"
-                                           HorizontalAlignment="Right" Foreground="{StaticResource AccentBrush}" />
-                            </Border>
-                        </Grid>
+            <ControlTemplate x:Key="RankPosterTemplate" TargetType="Control">
+                <Grid x:Name="RankThumbnail" Width="24" Height="34" Margin="0,2,8,2">
+                    <Border x:Name="RankPendingCover" Background="{StaticResource SurfaceSecondaryBrush}" CornerRadius="2"
+                            Visibility="Collapsed" />
+                    <Border x:Name="RankPlaceholder" Background="{StaticResource ScreenPlaceholderBrush}" CornerRadius="2"
+                            Visibility="Collapsed">
+                        <Control Template="{StaticResource YiyeScreenGlyph}" Style="{StaticResource YiyeDecorativeGlyph}"
+                                 Width="16" Height="16" Foreground="{StaticResource ScreenAccentBrush}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                </Button>
-                <DataTemplate.Triggers>
+                    <Image x:Name="RankCoverImage" behaviors:ShelfCoverLoading.Path="{Binding PrimaryCoverPath}"
+                           behaviors:ShelfCoverLoading.DecodePixelWidth="160" Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
+                </Grid>
+                <ControlTemplate.Triggers>
                     <DataTrigger Binding="{Binding Path=(behaviors:ShelfCoverLoading.IsPending), ElementName=RankCoverImage}" Value="True">
                         <Setter TargetName="RankPendingCover" Property="Visibility" Value="Visible" />
                     </DataTrigger>
@@ -168,51 +125,103 @@
                         </MultiDataTrigger.Conditions>
                         <Setter TargetName="RankPlaceholder" Property="Visibility" Value="Visible" />
                     </MultiDataTrigger>
+                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
+                        <Setter TargetName="RankThumbnail" Property="Width" Value="21" />
+                        <Setter TargetName="RankThumbnail" Property="Height" Value="30" />
+                    </DataTrigger>
+                </ControlTemplate.Triggers>
+            </ControlTemplate>
+
+            <DataTemplate x:Key="RankWorkTemplate">
+                <Button x:Name="RankAction" Tag="{Binding}" Click="DashboardWork_Open" Style="{StaticResource DashboardRowButton}"
+                        ToolTip="{Binding RankToolTip}" AutomationProperties.Name="{Binding Title}" MinHeight="23"
+                        VerticalContentAlignment="Center"
+                        AutomationProperties.HelpText="{Binding DataContext.Description, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                    <DockPanel>
+                        <Control x:Name="RankPoster" Focusable="False" IsHitTestVisible="False" />
+                        <TextBlock x:Name="RankCredit" DockPanel.Dock="Right" Text="{Binding RankCredit}" VerticalAlignment="Center"
+                                   FontFamily="{StaticResource YiyeSerifFont}" FontSize="13" Foreground="{StaticResource MutedStrongBrush}"
+                                   MaxWidth="82" TextTrimming="CharacterEllipsis" Margin="5,0,0,0" />
+                        <TextBlock x:Name="RankTitle" VerticalAlignment="Center" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                   FontFamily="{StaticResource YiyeSerifFont}" FontSize="15" />
+                        <Border x:Name="RankLeader" Height="2" Background="{StaticResource IndexLeaders}" Opacity="0.65"
+                                VerticalAlignment="Center" Margin="6,5,0,0" />
+                    </DockPanel>
+                </Button>
+                <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding Kind}" Value="screen">
-                        <Setter TargetName="RankKindIcon" Property="Template" Value="{StaticResource YiyeScreenGlyph}" />
-                        <Setter TargetName="RankKindIcon" Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
-                        <Setter TargetName="RankScore" Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
-                        <Setter TargetName="RankScoreSurface" Property="Background" Value="{StaticResource DashboardScreenScoreSurface}" />
-                        <Setter TargetName="RankPlaceholder" Property="Background" Value="{StaticResource ScreenPlaceholderBrush}" />
+                        <Setter TargetName="RankPoster" Property="Template" Value="{StaticResource RankPosterTemplate}" />
+                        <Setter TargetName="RankCredit" Property="FontFamily" Value="Georgia, Source Han Serif SC, Noto Serif SC, SimSun" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding RankCredit}" Value="">
+                        <Setter TargetName="RankLeader" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="RankCredit" Property="Visibility" Value="Collapsed" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding IsLead}" Value="True">
-                        <Setter TargetName="RankTitle" Property="FontWeight" Value="SemiBold" />
+                        <Setter TargetName="RankTitle" Property="FontWeight" Value="Bold" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
-                        <Setter TargetName="RankThumbnail" Property="Width" Value="22" />
-                        <Setter TargetName="RankThumbnail" Property="Height" Value="31" />
+                        <Setter TargetName="RankAction" Property="MinHeight" Value="21" />
+                        <Setter TargetName="RankTitle" Property="FontSize" Value="14" />
+                        <Setter TargetName="RankCredit" Property="FontSize" Value="12" />
                     </DataTrigger>
                 </DataTemplate.Triggers>
             </DataTemplate>
 
-            <Style x:Key="DashboardRanks" TargetType="ItemsControl">
-                <Setter Property="ItemTemplate" Value="{StaticResource ShowcaseRankItemTemplate}" />
-                <Setter Property="ItemsPanel">
-                    <Setter.Value>
-                        <ItemsPanelTemplate>
-                            <UniformGrid Columns="1">
-                                <UniformGrid.Style>
-                                    <Style TargetType="UniformGrid">
-                                        <Setter Property="Rows" Value="3" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Columns, RelativeSource={RelativeSource AncestorType=UniformGrid}}"
-                                                         Value="1"><Setter Property="Rows" Value="0" /></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </UniformGrid.Style>
-                            </UniformGrid>
-                        </ItemsPanelTemplate>
-                    </Setter.Value>
-                </Setter>
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding Columns, RelativeSource={RelativeSource AncestorType=UniformGrid}}" Value="1">
-                        <Setter Property="VerticalAlignment" Value="Top" />
+            <DataTemplate x:Key="ShowcaseRankTemplate">
+                <Border x:Name="RankGroup" Margin="0,10,0,0" TextElement.Foreground="{StaticResource AccentBrush}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="RankSeal" CornerRadius="4,3,4,3" BorderThickness="1" Width="20" Height="21"
+                                    BorderBrush="{Binding Path=(TextElement.Foreground), ElementName=RankGroup}" VerticalAlignment="Center">
+                                <TextBlock x:Name="RankPosition" Text="{Binding PositionLabel}" FontFamily="{StaticResource YiyeSerifFont}"
+                                           FontSize="14" FontWeight="Bold" TextAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock x:Name="RankScore" Margin="6,0,0,0" Text="{Binding ScoreLabel}" FontFamily="Georgia"
+                                       FontSize="22" Typography.NumeralStyle="Lining" Typography.NumeralAlignment="Tabular"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Border x:Name="RankRule" Grid.Column="1" Background="{Binding BorderBrush, ElementName=RankSeal}"
+                                HorizontalAlignment="Left" Width="1" Opacity="0.32" Margin="9,0,0,0">
+                            <Border.OpacityMask>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="Transparent" Offset="0" />
+                                    <GradientStop Color="Black" Offset="0.22" />
+                                    <GradientStop Color="Black" Offset="0.78" />
+                                    <GradientStop Color="Transparent" Offset="1" />
+                                </LinearGradientBrush>
+                            </Border.OpacityMask>
+                        </Border>
+                        <ItemsControl x:Name="RankWorks" Grid.Column="1" Margin="19,0,0,0" ItemsSource="{Binding Works}"
+                                      VerticalAlignment="Center" ItemTemplate="{StaticResource RankWorkTemplate}"
+                                      AutomationProperties.Name="{Binding Description}" />
+                    </Grid>
+                </Border>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Kind}" Value="screen">
+                        <Setter TargetName="RankGroup" Property="TextElement.Foreground" Value="{StaticResource ScreenAccentBrush}" />
                     </DataTrigger>
-                </Style.Triggers>
-            </Style>
+                    <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
+                        <Setter TargetName="RankGroup" Property="Margin" Value="0,6,0,0" />
+                        <Setter TargetName="RankScore" Property="FontSize" Value="19" />
+                        <Setter TargetName="RankScore" Property="Margin" Value="4,0,0,0" />
+                        <Setter TargetName="RankRule" Property="Margin" Value="5,0,0,0" />
+                        <Setter TargetName="RankWorks" Property="Margin" Value="11,0,0,0" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Position}" Value="1">
+                        <Setter TargetName="RankGroup" Property="Margin" Value="0" />
+                        <Setter TargetName="RankSeal" Property="Background" Value="{Binding BorderBrush, RelativeSource={RelativeSource Self}}" />
+                        <Setter TargetName="RankPosition" Property="Foreground" Value="{StaticResource SurfaceBrush}" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
 
             <DataTemplate x:Key="AuthorSpineTemplate">
-                <Border x:Name="AuthorSpine" Width="{Binding SpineWidth}" Height="{Binding SpineHeight}" Background="Transparent"
+                <Border x:Name="AuthorSpine" Width="{Binding SpineWidth}" MinHeight="{Binding SpineHeight}" Background="Transparent"
                         Focusable="True" Cursor="Hand" KeyboardNavigation.TabIndex="{Binding Position}"
                         AutomationProperties.Name="{Binding Summary}" MouseEnter="AuthorSpine_StateChanged"
                         MouseLeave="AuthorSpine_StateChanged" MouseLeftButtonUp="AuthorSpine_Click" GotKeyboardFocus="AuthorSpine_StateChanged"
@@ -229,7 +238,7 @@
                             </Grid.RowDefinitions>
                             <StackPanel Margin="4,5,4,2">
                                 <Border Height="1" Background="{Binding SpineFoilBrush}" Opacity="0.65" />
-                                <TextBlock Text="{Binding ScoreLabel}" FontFamily="Georgia" FontSize="9.5"
+                                <TextBlock Text="{Binding ScoreLabel}" FontFamily="Georgia" FontSize="11"
                                            Foreground="{Binding SpineForeground}" Opacity="0.92" HorizontalAlignment="Center" Margin="0,3,0,0" />
                             </StackPanel>
                             <TextBlock x:Name="AuthorSpineLabel" Grid.Row="1" Text="{Binding SpineLabel}"
@@ -243,7 +252,7 @@
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="Compact">
                         <Setter TargetName="AuthorSpine" Property="Width" Value="{Binding CompactSpineWidth}" />
-                        <Setter TargetName="AuthorSpine" Property="Height" Value="{Binding CompactSpineHeight}" />
+                        <Setter TargetName="AuthorSpine" Property="MinHeight" Value="{Binding CompactSpineHeight}" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding Position}" Value="1">
                         <Setter TargetName="AuthorSpineLabel" Property="FontWeight" Value="Bold" />
@@ -293,12 +302,12 @@
                     </StackPanel>
                 </Grid>
             </Border>
-            <StackPanel x:Name="DashboardShowcasePanel">
+            <StackPanel x:Name="DashboardShowcasePanel" SizeChanged="DashboardShowcasePanel_SizeChanged">
                 <Grid x:Name="DashboardRecentSection">
                     <Border x:Name="DashboardShelf" Background="{StaticResource DashboardShelfBrush}" CornerRadius="14">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Padding" Value="16,18,16,18" />
+                                <Setter Property="Padding" Value="16,15,16,15" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                  Value="Compact"><Setter Property="Padding" Value="12,12,12,12" /></DataTrigger>
@@ -335,26 +344,11 @@
                                     </TextBlock>
                                     <StackPanel x:Name="DashboardCollectionHeader" Grid.Column="1" Orientation="Horizontal"
                                                 VerticalAlignment="Center" AutomationProperties.Name="书影统计">
-                                        <StackPanel Margin="0,0,21,0">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock x:Name="DashboardBookCountText" Text="0"
-                                                           Style="{StaticResource DashboardCountValue}" />
-                                                <TextBlock Text="本书" Style="{StaticResource DashboardCountUnit}" />
-                                            </StackPanel>
-                                            <Border x:Name="DashboardBookRule" Width="35" Height="2" Margin="0,3,0,0"
-                                                    HorizontalAlignment="Left" Background="{StaticResource AccentStrongBrush}"
-                                                    IsHitTestVisible="False" />
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock x:Name="DashboardScreenCountText" Text="0"
-                                                           Style="{StaticResource DashboardCountValue}" />
-                                                <TextBlock Text="部影视" Style="{StaticResource DashboardCountUnit}" />
-                                            </StackPanel>
-                                            <Line x:Name="DashboardScreenRule" X2="35" StrokeThickness="2" StrokeDashArray="2.5,1"
-                                                  Margin="0,3,0,0" HorizontalAlignment="Left" Stroke="{StaticResource ScreenAccentBrush}"
-                                                  IsHitTestVisible="False" />
-                                        </StackPanel>
+                                        <TextBlock x:Name="DashboardBookCountText" Text="0" Style="{StaticResource DashboardCountValue}" />
+                                        <TextBlock Text="本书" Style="{StaticResource DashboardCountUnit}" />
+                                        <TextBlock x:Name="DashboardScreenCountText" Text="0" Margin="21,0,0,0"
+                                                   Style="{StaticResource DashboardCountValue}" />
+                                        <TextBlock Text="部影视" Style="{StaticResource DashboardCountUnit}" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="DashboardRecentEmptyState" Text="还没有完成记录" Margin="8,12" FontSize="15"
@@ -393,7 +387,17 @@
                             </Style.Triggers>
                         </Style>
                     </Border.Style>
-                    <UniformGrid x:Name="DashboardColumns" Columns="3" SizeChanged="DashboardColumns_SizeChanged">
+                    <Grid x:Name="DashboardColumns" SizeChanged="DashboardColumns_SizeChanged">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Border x:Name="DashboardBookRanking">
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
@@ -402,8 +406,8 @@
                                              Foreground="{StaticResource AccentStrongBrush}" />
                                     <TextBlock Text="高分书籍" Style="{StaticResource DashboardSectionHeading}" />
                                 </StackPanel>
-                                <ItemsControl x:Name="BookRanks" Grid.Row="1" ItemsSource="{Binding TopBooks}"
-                                              Style="{StaticResource DashboardRanks}" />
+                                <ItemsControl x:Name="BookRanks" Grid.Row="1" ItemsSource="{Binding BookRanks}" Style="{StaticResource IndexPage}"
+                                              ItemTemplate="{StaticResource ShowcaseRankTemplate}" />
                             </Grid>
                         </Border>
                         <Border x:Name="DashboardScreenRanking">
@@ -414,13 +418,13 @@
                                              Foreground="{StaticResource ScreenAccentBrush}" />
                                     <TextBlock Text="高分影视" Style="{StaticResource DashboardSectionHeading}" />
                                 </StackPanel>
-                                <ItemsControl x:Name="ScreenRanks" Grid.Row="1" ItemsSource="{Binding TopScreens}"
-                                              Style="{StaticResource DashboardRanks}" />
+                                <ItemsControl x:Name="ScreenRanks" Grid.Row="1" ItemsSource="{Binding ScreenRanks}" Style="{StaticResource IndexPage}"
+                                              ItemTemplate="{StaticResource ShowcaseRankTemplate}" />
                             </Grid>
                         </Border>
                         <Border x:Name="DashboardAuthorRanking">
                             <Grid>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" MaxHeight="220" /></Grid.RowDefinitions>
                                 <Grid x:Name="AuthorHeadingPanel" Margin="0,0,0,9">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -461,7 +465,7 @@
                                 </Border>
                             </Grid>
                         </Border>
-                    </UniformGrid>
+                    </Grid>
                 </Border>
             </StackPanel>
         </StackPanel>
