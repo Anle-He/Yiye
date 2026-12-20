@@ -102,8 +102,16 @@ public partial class MainWindow
         }, "无法移除标签");
     }
 
-    private async void RenameWorkTag(WorkTag tag, string name) =>
-        await UpdateTagsAsync(() => _library.RenameTagAsync(tag.Id, name), "无法重命名标签");
+    private async void RenameWorkTag(WorkTag tag, string name, TagSeal seal) =>
+        await UpdateTagsAsync(() => name == tag.Name
+            ? _library.SetTagSealAsync(tag.Id, seal)
+            : _library.RenameTagAsync(tag.Id, name, seal), "无法修改标签");
+
+    private async void MoveWorkTag(WorkTag tag, int offset)
+    {
+        await UpdateTagsAsync(() => _library.MoveTagAsync(tag.Id, offset), "无法调整标签顺序", reloadWorks: false);
+        SettingsPage.FocusMovedTag(tag, offset);
+    }
 
     private async void MergeWorkTag(WorkTag source, WorkTag target) =>
         await UpdateTagsAsync(() => _library.MergeTagsAsync(source.Id, target.Id), "无法合并标签");

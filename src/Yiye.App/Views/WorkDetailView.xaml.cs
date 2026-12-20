@@ -26,7 +26,8 @@ public partial class WorkDetailView : UserControl
     private IReadOnlyList<TagSummary> _tagCatalog = [];
     private TagChoice[] _attached = [];
     private WorkTag? _sealTag;
-    private WorkTag? SealTarget => string.IsNullOrWhiteSpace(WorkTagInput.Text) ? _sealTag : null;
+    private WorkTag? SealTarget => WorkTagParent.SelectedParent is null && string.IsNullOrWhiteSpace(WorkTagInput.Text)
+        ? _sealTag : null;
     private TagSeal? _newSeal;
     private bool _showingSeal;
 
@@ -218,6 +219,8 @@ public partial class WorkDetailView : UserControl
             CloseTagEditor();
             return;
         }
+        if (Work is null) return;
+        WorkTagParent.SetChoices(_tagCatalog, Work.Kind);
         TagEditor.Visibility = Visibility.Visible;
         TagActionText.Text = "完成";
         AutomationProperties.SetName(AddTagButton, "完成标签整理");
@@ -227,13 +230,13 @@ public partial class WorkDetailView : UserControl
 
     private void TagEditor_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (TagEditor.Visibility != Visibility.Visible) return;
+        if (TagEditor.Visibility != Visibility.Visible || WorkTagParent.IsDropDownOpen) return;
         if (e.Key == Key.Escape)
         {
             CloseTagEditor();
             AddTagButton.Focus();
         }
-        else if (e.Key == Key.Enter && WorkTagInput.IsKeyboardFocusWithin) SubmitTag(WorkTagInput.Text);
+        else if (e.Key == Key.Enter && WorkTagInput.IsKeyboardFocusWithin) SubmitTag();
         else return;
         e.Handled = true;
     }
@@ -244,35 +247,40 @@ public partial class WorkDetailView : UserControl
         RefreshTagEditor();
     }
 
+    private void TagParent_Changed(object sender, SelectionChangedEventArgs e) => RefreshTagEditor();
+
     private void RefreshTagEditor()
     {
         if (Work is not { } work) return;
-        var query = WorkTag.NormalizeName(WorkTagInput.Text);
         var target = SealTarget;
         var editing = TagEditor.Visibility == Visibility.Visible;
         foreach (var choice in _attached)
             choice.SetSelected(!editing || choice.Tag.Id == target?.Id);
         if (!editing) return;
-        var tags = _tagCatalog.Select(item => item.Tag).Where(tag => tag.Kind == work.Kind);
+        var parent = WorkTagParent.SelectedParent;
+        var query = WorkTag.NormalizeName(WorkTagInput.Text);
+        var tags = _tagCatalog.Select(item => item.Tag)
+            .Where(tag => tag.Kind == work.Kind && (parent is null || tag.ParentId == parent.Id));
+        string MatchName(WorkTag tag) => parent is null ? tag.Name : tag.Label;
         TagSuggestions.ItemsSource = tags
             .Where(tag => !work.Tags.Any(existing => existing.Id == tag.Id) &&
-                tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                MatchName(tag).Contains(query, StringComparison.CurrentCultureIgnoreCase))
             .Take(8).ToArray();
 
-        if (query.Length > 0 && tags.Any(tag => string.Equals(tag.Name, query, StringComparison.OrdinalIgnoreCase)))
+        if (query.Length > 0 && tags.Any(tag => string.Equals(MatchName(tag), query, StringComparison.OrdinalIgnoreCase)))
         {
             SealPicker.Visibility = Visibility.Collapsed;
             return;
         }
         SealPicker.Visibility = Visibility.Visible;
-        SealTitle.Text = target is null ? "新标签印样" : $"「{target.Name}」印样";
-        SealTitle.ToolTip = target is null ? "为新标签选一枚印" : $"更换后，所有使用「{target.Name}」的同类作品会一起更新";
-        AutomationProperties.SetName(SealPicker, SealTitle.Text);
+        SealPicker.SealTitle.Text = target is null ? "新标签印样" : $"「{target.Name}」印样";
+        SealPicker.SealTitle.ToolTip = target is null ? "为新标签选一枚印" : $"更换后，所有使用「{target.Name}」的同类作品会一起更新";
+        AutomationProperties.SetName(SealPicker, SealPicker.SealTitle.Text);
         var selected = target?.Seal ?? _newSeal ?? WorkTag.InitialSeal(query, work.Kind);
         _showingSeal = true;
         try
         {
-            SealPicker.Children.OfType<RadioButton>().First(option => Equals(option.Tag, selected)).IsChecked = true;
+            SealPicker.SelectedSeal = selected;
         }
         finally { _showingSeal = false; }
     }
@@ -285,11 +293,12 @@ public partial class WorkDetailView : UserControl
     }
 
     private void SubmitTag_Click(object sender, RoutedEventArgs e) =>
-        SubmitTag(sender is Button { Tag: WorkTag tag } ? tag.Name : WorkTagInput.Text);
+        SubmitTag((sender as Button)?.Tag as WorkTag);
 
-    private void SubmitTag(string name)
+    private void SubmitTag(WorkTag? suggestion = null)
     {
-        if (!string.IsNullOrWhiteSpace(name)) TagAdditionRequested?.Invoke(name, _newSeal);
+        var name = suggestion?.Name ?? WorkTagParent.FullName(WorkTagInput.Text);
+        if (name.Length > 0) TagAdditionRequested?.Invoke(name, suggestion is null ? _newSeal : null);
     }
 
     private void OpenTag_Click(object sender, RoutedEventArgs e)
@@ -301,6 +310,7 @@ public partial class WorkDetailView : UserControl
             return;
         }
         _sealTag = tag;
+        WorkTagParent.SelectedIndex = 0;
         if (WorkTagInput.Text.Length > 0) WorkTagInput.Clear();
         else RefreshTagEditor();
         SealPicker.Children.OfType<RadioButton>().First(option => option.IsChecked == true).Focus();

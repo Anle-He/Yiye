@@ -27,6 +27,20 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         FROM summaries w
         """;
 
+    // The read-only server may start before the desktop upgrades a v5 or v6 library.
+    private static async Task<string> WithTagsAsync(SqliteConnection connection)
+    {
+        if (await DatabaseMigrator.GetSchemaVersionAsync(connection) >= 7) return "WITH ";
+        connection.CreateFunction<string, string>("tag_path", WorkTag.NormalizeName, isDeterministic: true);
+        return """
+            WITH tags AS (
+                SELECT id, kind, name, tag_path(normalized_name) AS normalized_name,
+                       NULL AS parent_id, normalized_name AS sort_order
+                FROM main.tags
+            ),
+            """;
+    }
+
     public async Task<McpLibraryOverview> GetOverviewAsync(int authorLimit = 8, int topWorksLimit = 5)
     {
         var clampedWorks = Math.Clamp(topWorksLimit, 1, 20);
@@ -36,7 +50,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
 
         var counts = await ReadCountsAsync(connection);
         var inProgress = await ReadWorkSummariesAsync(connection, $$"""
-            WITH summaries AS (
+            summaries AS (
                 {{SummaryProjection}}
                 GROUP BY w.id
             )
@@ -77,7 +91,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
 
         await using var connection = await OpenAsync();
         return await ReadWorkSummariesAsync(connection, $$"""
-            WITH summaries AS (
+            summaries AS (
                 {{SummaryProjection}}
                 WHERE ($kind IS NULL OR w.kind = $kind)
                   AND ($status IS NULL OR {{WorkStatusSql.ForWork("w.id")}} = $status)
@@ -85,7 +99,8 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                        OR EXISTS (
                            SELECT 1 FROM work_tags wt
                            JOIN tags t ON t.id = wt.tag_id
-                           WHERE wt.work_id = w.id AND t.normalized_name = $tag
+                           LEFT JOIN tags p ON p.id = t.parent_id
+                           WHERE wt.work_id = w.id AND (t.normalized_name = $tag OR p.normalized_name = $tag)
                        ))
                   AND ($completedFrom IS NULL AND $completedTo IS NULL
                        OR EXISTS (
@@ -122,8 +137,8 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     {
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = $$"""
-            WITH work_ranks AS (
+        command.CommandText = await WithTagsAsync(connection) + $$"""
+            work_ranks AS (
                 SELECT w.id AS work_id, {{WorkSummarySql.DisplayedTenths}} AS rank_tenths
                 FROM works w
                 LEFT JOIN experiences e ON e.work_id = w.id
@@ -133,11 +148,12 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
                    COUNT(wt.work_id) AS work_count,
                    {{WorkSummarySql.RoundedMean("wr.rank_tenths")}} / 10.0 AS avg_rank
             FROM tags t
-            LEFT JOIN work_tags wt ON wt.tag_id = t.id
+            LEFT JOIN tags p ON p.id = t.parent_id
+            LEFT JOIN ({{WorkSummarySql.TagMemberships}}) wt ON wt.tag_id = t.id
             LEFT JOIN work_ranks wr ON wr.work_id = wt.work_id
             WHERE ($kind IS NULL OR t.kind = $kind)
             GROUP BY t.id
-            ORDER BY work_count DESC, t.normalized_name ASC, t.id
+            ORDER BY {{WorkSummarySql.TagOrder}}
             LIMIT $limit OFFSET $offset;
             """;
         command.Parameters.AddWithValue("$kind", (object?)kind ?? DBNull.Value);
@@ -412,7 +428,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     private static Task<McpWorkSummary[]> ReadTopWorksAsync(SqliteConnection connection, string kind, int limit)
     {
         return ReadWorkSummariesAsync(connection, $$"""
-            WITH summaries AS (
+            summaries AS (
                 {{SummaryProjection}}
                 WHERE w.kind = $kind
                 GROUP BY w.id
@@ -431,8 +447,8 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
     private static async Task<McpWorkSummary?> ReadSingleWorkSummaryAsync(SqliteConnection connection, string workId)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = $$"""
-            WITH summaries AS (
+        command.CommandText = await WithTagsAsync(connection) + $$"""
+            summaries AS (
                 {{SummaryProjection}}
                 WHERE w.id = $id
                 GROUP BY w.id
@@ -450,7 +466,7 @@ public sealed class McpLibraryQueries(Database database) : SqliteStore(database)
         Action<SqliteCommand>? bind = null)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = sql;
+        command.CommandText = await WithTagsAsync(connection) + sql;
         bind?.Invoke(command);
         var results = new List<McpWorkSummary>();
         await using var reader = await command.ExecuteReaderAsync();

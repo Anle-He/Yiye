@@ -10,32 +10,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="SealOption" TargetType="RadioButton">
-            <Setter Property="Width" Value="38" />
-            <Setter Property="Height" Value="38" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
-            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
-            <Setter Property="FocusVisualStyle" Value="{StaticResource DetailActionFocus}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Paper" Background="Transparent" CornerRadius="5">
-                            <Control Style="{StaticResource TagSealIcon}" Tag="{TemplateBinding Tag}"
-                                     Selector.IsSelected="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Paper" Property="Background" Value="{StaticResource AccentSoftBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Paper" Property="Background" Value="{StaticResource SurfaceBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
         <SolidColorBrush x:Key="DetailOverviewBrush" Color="#F0ECE5" />
         <Style x:Key="RecordPreview" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
@@ -401,21 +375,15 @@
                                                 BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="8" Padding="10"
                                                 Margin="0,4,0,4" MaxWidth="480" HorizontalAlignment="Left">
                                             <StackPanel>
-                                                <WrapPanel x:Name="SealPicker" Visibility="Collapsed" Margin="0,0,0,8"
-                                                           RadioButton.Checked="SealOption_Checked">
-                                                    <TextBlock x:Name="SealTitle" Margin="2,0,10,0" MaxWidth="200" TextTrimming="CharacterEllipsis"
-                                                               Foreground="{StaticResource MutedStrongBrush}" FontSize="13" VerticalAlignment="Center" />
-                                                    <RadioButton Content="汉阙" Tag="{x:Static models:TagSeal.HanGate}" Style="{StaticResource SealOption}" />
-                                                    <RadioButton Content="飞檐" Tag="{x:Static models:TagSeal.Palace}" Style="{StaticResource SealOption}" />
-                                                    <RadioButton Content="众" Tag="{x:Static models:TagSeal.People}" Style="{StaticResource SealOption}" />
-                                                    <RadioButton Content="书页" Tag="{x:Static models:TagSeal.Book}" Style="{StaticResource SealOption}" />
-                                                    <RadioButton Content="山月" Tag="{x:Static models:TagSeal.Moon}" Style="{StaticResource SealOption}" />
-                                                    <RadioButton Content="竹枝" Tag="{x:Static models:TagSeal.Bamboo}" Style="{StaticResource SealOption}" />
-                                                </WrapPanel>
+                                                <shelf:TagSealPicker x:Name="SealPicker" Visibility="Collapsed" Margin="0,0,0,8"
+                                                                     RadioButton.Checked="SealOption_Checked" />
                                                 <DockPanel>
                                                     <Button DockPanel.Dock="Right" Content="添加" Click="SubmitTag_Click" Style="{StaticResource TextButton}" />
-                                                    <TextBox x:Name="WorkTagInput" MinWidth="180" MaxLength="128" TextChanged="TagInput_TextChanged"
-                                                             md:HintAssist.Hint="输入新标签或查找已有标签" AutomationProperties.Name="标签名称" />
+                                                    <shelf:TagParentPicker x:Name="WorkTagParent" Width="122" Margin="0,0,6,0"
+                                                                           Style="{StaticResource {x:Type ComboBox}}" SelectionChanged="TagParent_Changed"
+                                                                           AutomationProperties.Name="上级标签" ToolTip="选择上级标签，或直接输入「一级/二级」" />
+                                                    <TextBox x:Name="WorkTagInput" Width="188" MaxLength="128" md:TextFieldAssist.CharacterCounterVisibility="Collapsed" TextChanged="TagInput_TextChanged"
+                                                             md:HintAssist.Hint="标签名或「一级/二级」" AutomationProperties.Name="标签名称" />
                                                 </DockPanel>
                                                 <ItemsControl x:Name="TagSuggestions" Margin="0,5,0,0">
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

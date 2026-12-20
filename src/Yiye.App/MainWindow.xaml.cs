@@ -58,6 +58,7 @@ public partial class MainWindow : Window
         DetailPage.TagSealRequested += ChangeWorkTagSeal;
         DetailPage.TagRemovalRequested += RemoveWorkTag;
         SettingsPage.TagRenameRequested += RenameWorkTag;
+        SettingsPage.TagMoveRequested += MoveWorkTag;
         SettingsPage.TagMergeRequested += MergeWorkTag;
         SettingsPage.TagDeleteRequested += DeleteWorkTag;
         SettingsPage.UnusedTagsCleanupRequested += CleanUnusedWorkTags;

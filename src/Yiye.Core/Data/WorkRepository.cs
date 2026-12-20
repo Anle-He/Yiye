@@ -19,7 +19,7 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
                MAX(e.completed_on) AS latest_activity,
                {{WorkSummarySql.PrimaryCover}} AS primary_cover_file,
                w.author,
-               (SELECT json_group_array(json_object('Id', id, 'Name', name, 'Kind', kind, 'Seal', seal))
+               (SELECT json_group_array(json_object('Id', id, 'Name', name, 'Kind', kind, 'Seal', seal, 'ParentId', parent_id))
                 FROM ({{WorkSummarySql.OrderedTags}})) AS tags
         FROM works w
         LEFT JOIN experiences e ON e.work_id = w.id
@@ -85,10 +85,12 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
         await using (var tags = connection.CreateCommand())
         {
             tags.Transaction = transaction;
-            tags.CommandText = """
+            tags.CommandText = $$"""
                 SELECT t.name, t.normalized_name
                 FROM work_tags wt JOIN tags t ON t.id = wt.tag_id
-                WHERE wt.work_id = $id AND wt.kind <> $kind;
+                LEFT JOIN tags p ON p.id = t.parent_id
+                WHERE wt.work_id = $id AND wt.kind <> $kind
+                ORDER BY {{WorkSummarySql.TagOrder}};
                 """;
             tags.Parameters.AddWithValue("$id", work.Id);
             tags.Parameters.AddWithValue("$kind", work.Kind);

@@ -315,6 +315,8 @@ public sealed partial class UiSmokeTests
     {
         var view = new Yiye.Views.LibraryView();
         var tags = Enumerable.Range(1, 72).Select(index => new WorkTag($"tag{index}", $"主题 {index}", "book")).ToArray();
+        for (var index = 1; index <= 18; index++)
+            tags[index] = tags[index] with { Name = $"主题 1/分支 {index}", ParentId = tags[0].Id };
         var book = new MediaWork
         {
             Title = "长标签列表下的作品", Author = "示例作者", Kind = "book",
@@ -339,6 +341,10 @@ public sealed partial class UiSmokeTests
         AssertWithin(item, viewport);
         var tagScroll = Assert.Single(Descendants((FrameworkElement)view.FindName("TagFilterBar")).OfType<ScrollViewer>());
         Assert.True(tagScroll.ScrollableHeight > 0);
+        var choices = Descendants((FrameworkElement)view.FindName("BookTagChoices")).OfType<ToggleButton>().ToArray();
+        Assert.Equal(tags.Length, choices.Length);
+        AssertNoOverlap(choices, tagScroll);
+        foreach (var choice in choices) AssertWithin(choice, tagScroll, vertical: false);
         AssertScrollAccess(tagScroll);
         SaveSnapshot(view, "library-compact-many-tags.png");
     }

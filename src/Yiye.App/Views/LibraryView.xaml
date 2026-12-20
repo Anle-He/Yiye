@@ -10,10 +10,28 @@
                 <ResourceDictionary Source="../Themes/Shelf.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <DataTemplate x:Key="LibraryTag">
-                <ToggleButton Content="{Binding Tag.Name}" Tag="{Binding Tag}" Style="{StaticResource TagSealButton}"
+                <ToggleButton Content="{Binding Tag.Label}" Tag="{Binding Tag}" Style="{StaticResource TagSealButton}" Margin="2,1"
                               AutomationProperties.Name="{Binding Tag.Name}" ToolTip="{Binding Tag.Name}"
                               Click="ToggleTag_Click" IsChecked="{Binding IsSelected, Mode=OneWay}"
                               Selector.IsSelected="{Binding IsSelected, Mode=OneWay}" />
+            </DataTemplate>
+            <DataTemplate x:Key="LibraryTagGroup">
+                <Border x:Name="Paper" Margin="0,0,9,1" CornerRadius="6" Background="{StaticResource TagPaperBrush}">
+                    <DockPanel>
+                        <ContentPresenter Content="{Binding Root}" ContentTemplate="{StaticResource LibraryTag}" VerticalAlignment="Top" />
+                        <Border x:Name="Divider" Width="1" Margin="5,8" Background="{StaticResource AccentLineBrush}" />
+                        <ItemsControl x:Name="Children" ItemsSource="{Binding Children}" ItemTemplate="{StaticResource LibraryTag}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </DockPanel>
+                </Border>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Children.Length}" Value="0">
+                        <Setter TargetName="Paper" Property="Background" Value="Transparent" />
+                        <Setter TargetName="Divider" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="Children" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
             </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -99,13 +117,13 @@
                             <StackPanel>
                                 <DockPanel x:Name="BookTagGroup">
                                     <TextBlock DockPanel.Dock="Left" Text="书籍" Margin="0,7,14,5" FontSize="14" Foreground="{StaticResource MutedStrongBrush}" />
-                                    <ItemsControl x:Name="BookTagChoices" ItemTemplate="{StaticResource LibraryTag}">
+                                    <ItemsControl x:Name="BookTagChoices" ItemTemplate="{StaticResource LibraryTagGroup}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </DockPanel>
                                 <DockPanel x:Name="ScreenTagGroup">
                                     <TextBlock DockPanel.Dock="Left" Text="影视" Margin="0,7,14,5" FontSize="14" Foreground="{StaticResource MutedStrongBrush}" />
-                                    <ItemsControl x:Name="ScreenTagChoices" ItemTemplate="{StaticResource LibraryTag}">
+                                    <ItemsControl x:Name="ScreenTagChoices" ItemTemplate="{StaticResource LibraryTagGroup}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </DockPanel>

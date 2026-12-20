@@ -83,7 +83,8 @@ public sealed class LibraryApplication
     public Task<WorkChange> DetachTagAsync(string workId, string tagId) =>
         ChangeAsync(workId, WorkChangeKind.Tags, () => Tags.DetachAsync(workId, tagId));
 
-    public Task RenameTagAsync(string tagId, string name) => WriteAsync(() => Tags.RenameAsync(tagId, name));
+    public Task RenameTagAsync(string tagId, string name, TagSeal? seal = null) => WriteAsync(() => Tags.RenameAsync(tagId, name, seal));
+    public Task MoveTagAsync(string tagId, int offset) => WriteAsync(() => Tags.MoveAsync(tagId, offset));
     public Task MergeTagsAsync(string sourceId, string targetId) => WriteAsync(() => Tags.MergeAsync(sourceId, targetId));
     public Task DeleteTagAsync(string tagId) => WriteAsync(() => Tags.DeleteAsync(tagId));
     public Task DeleteUnusedTagsAsync() => WriteAsync(() => Tags.DeleteUnusedAsync());

@@ -4,8 +4,8 @@ namespace Yiye.Presentation;
 
 public sealed class LibrarySelection
 {
-    private readonly HashSet<string> _selectedTagIds = [];
-    public IReadOnlySet<string> SelectedTagIds => _selectedTagIds;
+    private readonly Dictionary<string, WorkTag> _selectedTags = [];
+    public IReadOnlyCollection<string> SelectedTagIds => _selectedTags.Keys;
     public string Kind { get; private set; } = "all";
     public string Query { get; private set; } = string.Empty;
     public bool ExactAuthor { get; private set; }
@@ -15,7 +15,7 @@ public sealed class LibrarySelection
     public void SetFilter(string kind, string query, bool exactAuthor = false)
     {
         query = query.Trim();
-        if (Kind != kind) _selectedTagIds.Clear();
+        if (Kind != kind) _selectedTags.Clear();
         if (Kind != kind || Query != query || ExactAuthor != exactAuthor) ExpandedMonthKey = null;
         Kind = kind;
         Query = query;
@@ -29,31 +29,46 @@ public sealed class LibrarySelection
     public void ToggleTag(WorkTag tag)
     {
         SetFilter(tag.Kind, Query, ExactAuthor);
-        if (!_selectedTagIds.Add(tag.Id)) _selectedTagIds.Remove(tag.Id);
+        if (!_selectedTags.Remove(tag.Id))
+        {
+            // Switching levels replaces the broader or narrower filter without losing unrelated tags.
+            if (tag.ParentId is { } parent) _selectedTags.Remove(parent);
+            else
+                foreach (var child in _selectedTags.Values.Where(item => item.ParentId == tag.Id).ToArray())
+                    _selectedTags.Remove(child.Id);
+            _selectedTags.Add(tag.Id, tag);
+        }
         ExpandedMonthKey = null;
     }
 
     public void ClearTags()
     {
-        _selectedTagIds.Clear();
+        _selectedTags.Clear();
         ExpandedMonthKey = null;
     }
 
-    public void RetainTags(IEnumerable<string> activeIds) => _selectedTagIds.IntersectWith(activeIds);
+    public void RetainTags(IEnumerable<WorkTag> activeTags)
+    {
+        if (_selectedTags.Count == 0) return;
+        var retained = activeTags.Where(tag => _selectedTags.ContainsKey(tag.Id)).ToArray();
+        _selectedTags.Clear();
+        foreach (var tag in retained) _selectedTags.Add(tag.Id, tag);
+        foreach (var tag in retained)
+            if (tag.ParentId is { } parent) _selectedTags.Remove(parent);
+    }
 
     public IReadOnlyList<WorkCard> Filter(IEnumerable<MediaWork> works, bool showTagStandings = true)
     {
         var scoped = Kind == "all" ? works : works.Where(work => work.Kind == Kind);
-        if (_selectedTagIds.Count > 0)
-            scoped = scoped.Where(work => _selectedTagIds.All(id => work.Tags.Any(tag => tag.Id == id)));
+        if (_selectedTags.Count > 0)
+            scoped = scoped.Where(work => _selectedTags.Values.All(tag => tag.Matches(work)));
 
         // Grade the whole tag cohort before narrowing search results or paginating.
         IReadOnlyDictionary<string, WorkTagStanding>? standings = null;
-        if (showTagStandings && _selectedTagIds.Count == 1)
+        if (showTagStandings && _selectedTags.Count == 1)
         {
             var cohort = scoped.ToArray();
-            var selected = cohort.FirstOrDefault()?.Tags.FirstOrDefault(tag => _selectedTagIds.Contains(tag.Id));
-            if (selected is not null) standings = WorkTagStanding.ForTag(selected, cohort);
+            standings = WorkTagStanding.ForTag(_selectedTags.Values.Single(), cohort);
             scoped = cohort;
         }
 
@@ -74,6 +89,6 @@ public sealed class LibrarySelection
 
         return works.Where(work =>
             (!tagsOnly && (Contains(work.Title) || Contains(work.Subtitle) || Contains(work.Author))) ||
-            work.Tags.Any(tag => Contains(tag.Name)));
+            work.Tags.Any(tag => Contains(tag.Name) || (tagsOnly && tag.ParentId is not null && Contains(WorkTag.NormalizeName(tag.Name)))));
     }
 }

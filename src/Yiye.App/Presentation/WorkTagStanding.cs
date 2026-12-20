@@ -8,8 +8,7 @@ public sealed record WorkTagStanding(WorkTag Tag, int Position, int RatedCount, 
 
     public static IReadOnlyDictionary<string, WorkTagStanding> ForTag(WorkTag tag, IEnumerable<MediaWork> library)
     {
-        var rated = library.Where(work => work.Kind == tag.Kind && work.AggregateRank.HasValue &&
-                work.Tags.Any(candidate => candidate.Id == tag.Id))
+        var rated = library.Where(work => work.AggregateRank.HasValue && tag.Matches(work))
             .OrderByDescending(work => work.AggregateRank).ToArray();
         var standings = new Dictionary<string, WorkTagStanding>(rated.Length);
         var position = 1;

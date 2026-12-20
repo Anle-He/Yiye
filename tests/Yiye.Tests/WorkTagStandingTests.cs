@@ -49,6 +49,43 @@ public sealed class WorkTagStandingTests
     }
 
     [Fact]
+    public void ParentRanksTheWholeGroupOnceAndSwitchingToAChildRecalculatesItsOwnStanding()
+    {
+        var parent = new WorkTag("history", "中国史", "book");
+        var qin = new WorkTag("qin", "中国史/秦汉", "book", ParentId: parent.Id);
+        var ming = new WorkTag("ming", "中国史/元明清", "book", ParentId: parent.Id);
+        var otherKind = new WorkTag("film", "中国史/秦汉", "screen", ParentId: "screen-history");
+        var library = new[]
+        {
+            Rated(3.5, qin), Rated(3.5, parent), Rated(2.6, ming), Rated(2.3, parent, qin, ming),
+            Rated(null, ming), Rated(4, otherKind)
+        };
+        var selection = new LibrarySelection();
+        selection.ToggleTag(parent);
+        var all = selection.Filter(library);
+        Assert.Equal(5, all.Count);
+        Assert.Equal(new WorkTagStanding(parent, 1, 4, "S"), all[0].TagStanding);
+        Assert.Equal(all[0].TagStanding, all[1].TagStanding);
+        Assert.Equal(new WorkTagStanding(parent, 3, 4, "C"), all[2].TagStanding);
+        Assert.Null(all[4].TagStanding);
+
+        selection.ToggleTag(ming);
+        Assert.Equal(ming.Id, Assert.Single(selection.SelectedTagIds));
+        var subset = selection.Filter(library);
+        Assert.Equal(3, subset.Count);
+        Assert.Equal(new WorkTagStanding(ming, 1, 2, "S"), subset[0].TagStanding);
+        selection.ToggleTag(qin);
+        var both = Assert.Single(selection.Filter(library));
+        Assert.Equal(library[3].Id, both.Id);
+        Assert.Null(both.TagStanding);
+        selection.ToggleTag(parent);
+        Assert.Equal(parent.Id, Assert.Single(selection.SelectedTagIds));
+        Assert.Equal(5, selection.Filter(library).Count);
+        selection.ToggleTag(otherKind);
+        Assert.Equal(new WorkTagStanding(otherKind, 1, 1, "S"), Assert.Single(selection.Filter(library)).TagStanding);
+    }
+
+    [Fact]
     public void SmallGroupsStillHaveGradesAndSameNamedTagsAreIndependent()
     {
         var secondTag = new WorkTag("another-book-tag", "会重读", "book");

@@ -32,7 +32,7 @@ internal sealed class LibraryTools(Database database, McpLifetime lifetime)
         [Description("Include works with a completion on or before this date (YYYY-MM-DD).")] string? completedTo = null,
         [Description("Minimum aggregate rank, from 0 to 3.9.")] double? minRank = null,
         [Description("Sort order: recent (default), rating, or title.")] string? sort = null,
-        [Description("Exact tag name filter (case-insensitive). Omit for all.")] string? tag = null,
+        [Description("Exact tag name (case-insensitive). A parent includes its children. Use parent/child for one branch.")] string? tag = null,
         [Description("Number of results, from 1 to 50.")] int limit = 10,
         [Description("Offset from nextOffset, or 0 to start.")] int offset = 0) =>
         ReadPageAsync(limit, offset, async () =>

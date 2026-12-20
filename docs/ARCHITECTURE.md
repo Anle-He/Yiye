@@ -48,18 +48,21 @@
 默认数据目录为 `%LOCALAPPDATA%\Yiye`，数据库为 `records.db`，封面位于 `covers/`。可用 `YIYE_DATA_DIR` 指定数据目录。旧安装仍可通过 `QUIETSHELF_DATA_DIR` 或旧默认资料库读取原数据。源码、发布目录与用户资料分开存放。
 
 - `WorkRepository` 负责作品元数据和摘要，`ExperienceRepository` 负责体验和历史进度。体验写入与状态刷新在同一事务，状态派生共用 `WorkStatusSql`。
-- `TagRepository` 管理标签与作品的关联。`tags` 在同一类别内按规范化名称去重，`work_tags` 用复合外键保证标签与作品类别一致。作品改类时，`WorkRepository` 在同一事务里解除原关联、更新类别并在新类别下复用或新建同名标签。
+- `TagRepository` 按类别和规范化全名去重。`parent_id` 指向同类一级标签，`sort_order` 决定同级顺序。`work_tags` 只保存直接关联，用复合外键保证类别一致。作品改类时，`WorkRepository` 在同一事务里解除原关联、更新类别并在新类别下复用或新建同名标签。
+- `WorkTag.Matches` 和 `WorkSummarySql.TagMemberships` 都将二级标签关联计入上级，每部作品在同一组只计一次。`WorkSummarySql.TagOrder` 统一详情、标签列表和 MCP 的顺序。
 - `ThoughtsRepository` 负责缘起与随记，随记及思绪更新时间在同一事务提交。桌面与 MCP 共用最近一则随记的选取规则，按记录日期、创建时间、ID 依次判定。桌面按时间正序读取全文，MCP 按时间倒序分页。
 - `DashboardQueries` 为首页和 MCP 提供同一份作者排行查询。`WorkSummarySql` 以十分之一分为整数单位汇总评分，作品展示均分和标签均分在整数域内取整。作者分使用各作品未取整的均分。[标签内分档规则](PRODUCT.md#阅读与观看)只应用于作品库单标签封面视图。
 - `CoverRepository` 负责导入、重排、文件暂存和失败恢复。删除作品与封面写入使用相同的目录锁。若删除中断后作品仍在、原目录缺失，启动时会还原唯一匹配的暂存目录，冲突时保留现场。封面处理规则见[封面导入说明](INTERACTION.md#封面)。
 
-`DatabaseMigrator` 按 `PRAGMA user_version` 执行迁移。`DatabaseBackup` 校验迁移前副本，重试时保留首份有效备份，另存本次起始版本的快照。第 5 版新增标签和作品关联表。第 6 版在 `tags.seal` 保存印样编号，升级时为已有标签分配初始印样。详情页和作品库共用 `YiyeIcons.xaml` 中的矢量印样。历史 `media_entries` 是支持旧资料库升级的输入。升级启用 WAL，同版本重新打开时保留现有 journal mode。
+`DatabaseMigrator` 按 `PRAGMA user_version` 执行迁移。`DatabaseBackup` 校验迁移前副本，重试时保留首份有效备份，另存本次起始版本的快照。历史 `media_entries` 是支持旧资料库升级的输入。升级启用 WAL，同版本重新打开时保留现有 journal mode。
+
+第 5 版新增标签和作品关联表，第 6 版在 `tags.seal` 保存印样编号。第 7 版识别形如 `一级/二级` 的旧名称，按类别补齐上级，保留原标签 ID、印样和作品关联。首次排序将有下属的分组放在前面，同级按中文名称初始化，此后沿用保存的顺序。
 
 ## MCP 启动
 
 安装目录中的 `mcp/launch-mcp.cmd` 根据 `mcp/current.txt` 启动对应版本。安装程序先放完整新版本再更新指向，运行中的查询会话保留原目录，后续安装可回收已闲置的旧版本。
 
-MCP 使用独立的只读数据库连接。概览、作品记录、历史进度和作品思绪的多条查询在同一读事务中完成，保证单次响应使用同一份快照。SQL 负责筛选和分页，查询会多取一条以判断是否还有下一页。`list_tags` 返回标签、关联作品数和已评分作品均分，`search_works` 的 `tag` 参数按规范化名称精确匹配。服务器的授权和运行时约束与桌面设置一致。 [配置与授权步骤](INTERACTION.md#在-codex-中查询)
+MCP 使用独立的只读数据库连接。概览、作品记录、历史进度和作品思绪的多条查询在同一读事务中完成，保证单次响应使用同一份快照。SQL 负责筛选和分页，查询会多取一条以判断是否还有下一页。`list_tags` 返回标签、关联作品数和已评分作品均分。`search_works` 的 `tag` 参数按规范化全名精确匹配，一级标签包含下属作品。服务器的授权和运行时约束与桌面设置一致。 [配置与授权步骤](INTERACTION.md#在-codex-中查询)
 
 ## 思绪导出
 

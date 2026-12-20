@@ -170,11 +170,14 @@ public partial class LibraryView : UserControl
     public void SetTagCatalog(IReadOnlyList<TagSummary> catalog)
     {
         var active = catalog.Where(item => item.WorkCount > 0).Select(item => item.Tag).ToArray();
-        Selection.RetainTags(active.Select(tag => tag.Id));
+        Selection.RetainTags(active);
         _bookTags = active.Where(tag => tag.Kind == "book").Select(tag => new TagChoice(tag)).ToArray();
         _screenTags = active.Where(tag => tag.Kind == "screen").Select(tag => new TagChoice(tag)).ToArray();
-        BookTagChoices.ItemsSource = _bookTags;
-        ScreenTagChoices.ItemsSource = _screenTags;
+        static IEnumerable<object> Groups(TagChoice[] choices) => choices
+            .GroupBy(choice => choice.Tag.ParentId ?? choice.Tag.Id)
+            .Select(group => new { Root = group.First(), Children = group.Skip(1).ToArray() });
+        BookTagChoices.ItemsSource = Groups(_bookTags);
+        ScreenTagChoices.ItemsSource = Groups(_screenTags);
         RefreshTagFilter();
     }
 

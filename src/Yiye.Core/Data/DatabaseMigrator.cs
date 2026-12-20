@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Microsoft.Data.Sqlite;
 using Yiye.Models;
@@ -5,7 +6,7 @@ namespace Yiye.Data;
 
 internal sealed class DatabaseMigrator(Database database)
 {
-    internal const int CurrentSchemaVersion = 6;
+    internal const int CurrentSchemaVersion = 7;
     private string DataDirectory => database.DataDirectory;
     private string MigrationBackupPath => database.MigrationBackupPath;
     public async Task InitializeAsync()
@@ -153,16 +154,60 @@ internal sealed class DatabaseMigrator(Database database)
         {
             await MigrateToVersion5Async(connection);
         }
-        if (schemaVersion < 6)
+        if (schemaVersion < 7)
         {
-            await MigrateToVersion6Async(connection);
+            connection.CreateFunction<string, string, int>("initial_tag_seal",
+                static (name, kind) => (int)WorkTag.InitialSeal(name, kind), isDeterministic: true);
+            if (schemaVersion < 6) await MigrateToVersion6Async(connection);
+            await MigrateToVersion7Async(connection);
         }
+    }
+
+    private static async Task MigrateToVersion7Async(SqliteConnection connection)
+    {
+        connection.CreateFunction<string, string?>("tag_parent", WorkTag.ParentName, isDeterministic: true);
+        connection.CreateFunction<string, string>("tag_path", WorkTag.NormalizeName, isDeterministic: true);
+        var comparer = StringComparer.Create(CultureInfo.GetCultureInfo("zh-CN"), ignoreCase: true);
+        connection.CreateCollation("tag_initial_order", comparer.Compare);
+        await using var transaction = connection.BeginTransaction();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            ALTER TABLE tags ADD COLUMN parent_id TEXT REFERENCES tags(id) CHECK (parent_id <> id);
+            ALTER TABLE tags ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0 CHECK (sort_order >= 0);
+            CREATE INDEX idx_tags_siblings ON tags(kind, parent_id, sort_order);
+
+            -- Keep original display names and both identities if two legacy spellings collide.
+            UPDATE OR IGNORE tags SET normalized_name = tag_path(normalized_name)
+            WHERE tag_parent(name) IS NOT NULL AND normalized_name <> tag_path(normalized_name);
+
+            INSERT INTO tags (id, kind, name, normalized_name, seal)
+            SELECT lower(hex(randomblob(16))), kind, parent, key, initial_tag_seal(parent, kind)
+            FROM (SELECT kind, MIN(tag_parent(name)) AS parent, tag_parent(normalized_name) AS key
+                  FROM tags WHERE tag_parent(name) IS NOT NULL GROUP BY kind, tag_parent(normalized_name))
+            WHERE true ON CONFLICT (kind, normalized_name) DO NOTHING;
+
+            UPDATE tags AS child SET parent_id = (
+                SELECT p.id FROM tags p
+                WHERE p.kind = child.kind AND p.normalized_name = tag_parent(child.normalized_name)
+            ) WHERE tag_parent(child.name) IS NOT NULL;
+
+            WITH positions AS (
+                SELECT t.id, ROW_NUMBER() OVER (
+                    PARTITION BY t.kind, t.parent_id
+                    ORDER BY EXISTS(SELECT 1 FROM tags c WHERE c.kind = t.kind AND c.parent_id = t.id) DESC,
+                             t.normalized_name COLLATE tag_initial_order, t.id
+                ) AS position FROM tags t
+            )
+            UPDATE tags SET sort_order = positions.position FROM positions WHERE tags.id = positions.id;
+            PRAGMA user_version = 7;
+            """;
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private static async Task MigrateToVersion6Async(SqliteConnection connection)
     {
-        connection.CreateFunction<string, string, int>("initial_tag_seal",
-            static (name, kind) => (int)WorkTag.InitialSeal(name, kind));
         await using var transaction = connection.BeginTransaction();
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -251,9 +296,9 @@ internal sealed class DatabaseMigrator(Database database)
         columns.Add(columnName);
     }
 
-    private static async Task<int> GetSchemaVersionAsync(SqliteConnection connection)
+    internal static async Task<int> GetSchemaVersionAsync(SqliteConnection connection)
     {
-        var command = connection.CreateCommand();
+        await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA user_version;";
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }

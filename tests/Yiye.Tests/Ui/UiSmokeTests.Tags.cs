@@ -46,9 +46,16 @@ public sealed partial class UiSmokeTests
         RadioButton Option(TagSeal seal) =>
             Assert.Single(picker.Children.OfType<RadioButton>(), button => Equals(button.Tag, seal));
         Control SealOf(ButtonBase button) => Assert.Single(Descendants(button).OfType<Control>(), c => c.Name == "Seal");
-        void AddTag(string name, bool fromSuggestion = false, TagSeal? seal = null)
+        void AddTag(string name, bool fromSuggestion = false, TagSeal? seal = null, string? parent = null)
         {
             ClickVisible(edit);
+            var parents = (ComboBox)Find(window, "WorkTagParent");
+            Assert.Equal(0, parents.SelectedIndex);
+            if (parent is not null)
+            {
+                parents.SelectedItem = parent;
+                Assert.True(parents.SelectedIndex > 0);
+            }
             var input = (TextBox)Find(window, "WorkTagInput");
             input.Text = name;
             window.UpdateLayout();
@@ -65,7 +72,8 @@ public sealed partial class UiSmokeTests
             ClickVisible(action);
             DrainDispatcher(window.Dispatcher);
             window.UpdateLayout();
-            Assert.Contains(window.DetailView.Work!.Tags, tag => tag.Name == name);
+            var fullName = parent is null ? name : $"{parent}/{name}";
+            Assert.Contains(window.DetailView.Work!.Tags, tag => tag.Name == fullName);
         }
 
         try
@@ -207,11 +215,11 @@ public sealed partial class UiSmokeTests
             Assert.True(mergeEditor.IsVisible);
             ClickVisible(Assert.Single(Descendants(mergeEditor).OfType<Button>(), item => Equals(item.Content, "取消")));
             Assert.False(mergeEditor.IsVisible);
-            ClickVisible(TagAction("重命名"));
+            ClickVisible(TagAction("编辑"));
             ((TextBox)settings.FindName("TagRenameInput")).Text = "空间美学";
             window.UpdateLayout();
             ClickVisible(Assert.Single(Descendants((FrameworkElement)settings.FindName("TagRenameEditor")).OfType<Button>(),
-                item => Equals(item.Content, "保存名称")));
+                item => Equals(item.Content, "保存修改")));
             DrainDispatcher(window.Dispatcher);
             Assert.False(((FrameworkElement)settings.FindName("TagRenameEditor")).IsVisible);
             Open(book);
@@ -226,7 +234,89 @@ public sealed partial class UiSmokeTests
             Open(film);
             Assert.Equal("建筑美学", Assert.Single(window.DetailView.Work!.Tags).Name);
             SaveSnapshot(window, "work-tags-detail.png");
+
+            Open(book);
+            AddTag("中国史/元明清");
+            Open(secondBook);
+            AddTag("秦汉", parent: "中国史");
+            Open(film);
+            AddTag("中国史/秦汉");
+            AssertTagHierarchy(window, settings, book, secondBook, film);
         }
         finally { window.Close(); }
+    }
+
+    private static void AssertTagHierarchy(MainWindow window, FrameworkElement settings, MediaWork book, MediaWork second, MediaWork film)
+    {
+        var rows = (FrameworkElement)settings.FindName("SettingsBookTags");
+        Button Action(string name, string action) => Assert.Single(Descendants(rows).OfType<Button>(),
+            button => button.Tag is WorkTag tag && tag.Name == name && (button.Name == action || Equals(button.Content, action)));
+        void Click(Button button)
+        {
+            ClickVisible(button);
+            DrainDispatcher(window.Dispatcher);
+            window.UpdateLayout();
+        }
+        Click((Button)window.FindName("SettingsButton"));
+        Assert.False(Action("中国史", "合并").IsEnabled);
+        Assert.False(Action("中国史", "删除").IsEnabled);
+        Assert.False(Action("中国史/元明清", "MoveTagUp").IsEnabled);
+        Click(Action("中国史/秦汉", "MoveTagUp"));
+        Assert.False(Action("中国史/秦汉", "MoveTagUp").IsEnabled);
+        Click(Action("中国史", "MoveTagUp"));
+        Click(Action("中国史", "MoveTagUp"));
+        Assert.False(Action("中国史", "MoveTagUp").IsEnabled);
+        Click(Action("中国史", "编辑"));
+        var parents = (ComboBox)settings.FindName("TagRenameParent");
+        Assert.False(parents.IsEnabled);
+        var seals = (WrapPanel)settings.FindName("TagRenameSeal");
+        seals.Children.OfType<RadioButton>().Single(b => Equals(b.Tag, TagSeal.Bamboo)).IsChecked = true;
+        Button Save() => Assert.Single(Descendants((FrameworkElement)settings.FindName("TagRenameEditor")).OfType<Button>(),
+            b => Equals(b.Content, "保存修改"));
+        Click(Save());
+        SaveSnapshot(window, "tag-levels-settings.png");
+        window.OpenWorkAsync(book.Id).GetAwaiter().GetResult();
+        window.UpdateLayout();
+        Assert.Equal(["中国史/元明清", "会重读"], window.DetailView.Work!.Tags.Select(tag => tag.Name));
+        Click(Assert.Single(Descendants((FrameworkElement)Find(window, "WorkTagList")).OfType<Button>(),
+            button => Equals(button.Content, "中国史/元明清")));
+        Assert.Equal("S", Assert.Single(window.LibraryView.VisibleWorks).TagStanding?.Grade);
+        var choices = (FrameworkElement)Find(window, "BookTagChoices");
+        ToggleButton Choice(string name) => Assert.Single(Descendants(choices).OfType<ToggleButton>(),
+            button => button.Tag is WorkTag tag && tag.Name == name);
+        void Filter(string name)
+        {
+            Choice(name).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            window.UpdateLayout();
+            Assert.True(Choice(name).IsChecked);
+            Assert.Single(window.LibraryView.Selection.SelectedTagIds);
+        }
+        Assert.Equal(["中国史", "秦汉", "元明清", "空间美学", "会重读"],
+            Descendants(choices).OfType<ToggleButton>().Select(button => (string)button.Content));
+        Filter("中国史");
+        Assert.Equal(TagSeal.Bamboo, ((WorkTag)Choice("中国史").Tag).Seal);
+        Assert.False(Choice("中国史/元明清").IsChecked);
+        Assert.Equal(2, window.LibraryView.VisibleWorks.Count);
+        Assert.Equal("C", window.LibraryView.VisibleWorks.Single(work => work.Id == book.Id).TagStanding?.Grade);
+        Assert.Equal("S", window.LibraryView.VisibleWorks.Single(work => work.Id == second.Id).TagStanding?.Grade);
+        SaveSnapshot(window, "tag-levels-library.png");
+        Filter("中国史/秦汉");
+        Assert.Equal(second.Id, Assert.Single(window.LibraryView.VisibleWorks).Id);
+        Click((Button)window.FindName("SettingsButton"));
+        Click(Action("中国史/秦汉", "编辑"));
+        Assert.Equal("中国史", parents.SelectedItem);
+        Assert.Equal("秦汉", ((TextBox)settings.FindName("TagRenameInput")).Text);
+        parents.SelectedItem = "空间美学";
+        Click(Save());
+        window.ShowLibrary();
+        window.UpdateLayout();
+        Assert.True(Choice("空间美学/秦汉").IsChecked);
+        Assert.Equal(second.Id, Assert.Single(window.LibraryView.VisibleWorks).Id);
+        Click((Button)Find(window, "ScreenFilterButton"));
+        var screen = (FrameworkElement)Find(window, "ScreenTagChoices");
+        var screenRoot = Assert.Single(Descendants(screen).OfType<ToggleButton>(), b => Equals(b.Content, "中国史"));
+        screenRoot.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.Equal(TagSeal.Moon, ((WorkTag)screenRoot.Tag).Seal);
+        Assert.Equal(film.Id, Assert.Single(window.LibraryView.VisibleWorks).Id);
     }
 }

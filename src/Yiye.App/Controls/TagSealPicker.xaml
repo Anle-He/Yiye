@@ -1,0 +1,41 @@
+<WrapPanel x:Class="Yiye.Controls.TagSealPicker"
+           xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+           xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+           xmlns:models="clr-namespace:Yiye.Models;assembly=Yiye.Core">
+    <WrapPanel.Resources>
+        <Style x:Key="SealOption" TargetType="RadioButton">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource DetailRowFocus}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Paper" Background="Transparent" CornerRadius="5">
+                            <Control Style="{StaticResource TagSealIcon}" Tag="{TemplateBinding Tag}"
+                                     Selector.IsSelected="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Paper" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Paper" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </WrapPanel.Resources>
+    <TextBlock x:Name="SealTitle" Text="印样" Margin="2,0,10,0" MaxWidth="200" TextTrimming="CharacterEllipsis"
+               Foreground="{StaticResource MutedStrongBrush}" FontSize="13" VerticalAlignment="Center" />
+    <RadioButton Content="汉阙" Tag="{x:Static models:TagSeal.HanGate}" Style="{StaticResource SealOption}" />
+    <RadioButton Content="飞檐" Tag="{x:Static models:TagSeal.Palace}" Style="{StaticResource SealOption}" />
+    <RadioButton Content="众" Tag="{x:Static models:TagSeal.People}" Style="{StaticResource SealOption}" />
+    <RadioButton Content="书页" Tag="{x:Static models:TagSeal.Book}" Style="{StaticResource SealOption}" />
+    <RadioButton Content="山月" Tag="{x:Static models:TagSeal.Moon}" Style="{StaticResource SealOption}" />
+    <RadioButton Content="竹枝" Tag="{x:Static models:TagSeal.Bamboo}" Style="{StaticResource SealOption}" />
+</WrapPanel>

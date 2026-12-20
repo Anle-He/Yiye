@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Yiye.Controls;
 using Yiye.Data;
 using Yiye.Models;
 
@@ -15,7 +16,8 @@ public partial class SettingsView : UserControl
     private IReadOnlyList<TagSummary> _tags = [];
     private WorkTag? _editingTag;
     private WorkTag? _mergingTag;
-    public event Action<WorkTag, string>? TagRenameRequested;
+    public event Action<WorkTag, string, TagSeal>? TagRenameRequested;
+    public event Action<WorkTag, int>? TagMoveRequested;
     public event Action<WorkTag, WorkTag>? TagMergeRequested;
     public event Action<WorkTag>? TagDeleteRequested;
     public event Action? UnusedTagsCleanupRequested;
@@ -26,16 +28,47 @@ public partial class SettingsView : UserControl
     {
         CloseTagEditor();
         _tags = tags;
-        var bookTags = tags.Where(item => item.Tag.Kind == "book").ToArray();
-        var screenTags = tags.Where(item => item.Tag.Kind == "screen").ToArray();
+        var siblings = tags.GroupBy(item => (item.Tag.Kind, item.Tag.ParentId))
+            .ToDictionary(group => group.Key, group => (First: group.First(), Last: group.Last()));
+        var rows = tags.Select(item =>
+        {
+            var bounds = siblings[(item.Tag.Kind, item.Tag.ParentId)];
+            return new
+            {
+                item.Tag, item.WorkCount,
+                CanMoveUp = bounds.First != item,
+                CanMoveDown = bounds.Last != item,
+                HasChildren = siblings.ContainsKey((item.Tag.Kind, item.Tag.Id))
+            };
+        }).ToArray();
+        var bookTags = rows.Where(item => item.Tag.Kind == "book").ToArray();
+        var screenTags = rows.Where(item => item.Tag.Kind == "screen").ToArray();
         var unusedCount = tags.Count(item => item.WorkCount == 0);
         SettingsBookTags.ItemsSource = bookTags;
         SettingsScreenTags.ItemsSource = screenTags;
         BookTagsPanel.Visibility = bookTags.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ScreenTagsPanel.Visibility = screenTags.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         NoTagsMessage.Visibility = tags.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TagHelp.Visibility = tags.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         CleanUnusedTagsButton.Content = $"清理空标签（{unusedCount}）";
         CleanUnusedTagsButton.Visibility = unusedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void MoveTag_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: WorkTag tag } button)
+            TagMoveRequested?.Invoke(tag, button.Name == "MoveTagUp" ? -1 : 1);
+    }
+
+    public void FocusMovedTag(WorkTag tag, int offset)
+    {
+        var list = tag.Kind == "book" ? SettingsBookTags : SettingsScreenTags;
+        list.UpdateLayout();
+        Button? Arrow(string name) => VisualTreeSearch.Find<Button>(list, button =>
+            button.Name == name && button.Tag is WorkTag current && current.Id == tag.Id && button.IsEnabled);
+        var target = Arrow(offset < 0 ? "MoveTagUp" : "MoveTagDown") ?? Arrow(offset < 0 ? "MoveTagDown" : "MoveTagUp");
+        target?.BringIntoView();
+        target?.Focus();
     }
 
     private void CloseTagEditor()
@@ -53,8 +86,10 @@ public partial class SettingsView : UserControl
         CloseTagEditor();
         _editingTag = tag;
         TagRenameEditor.Visibility = Visibility.Visible;
-        TagRenameLabel.Text = $"重命名{(tag.Kind == "book" ? "书籍" : "影视")}标签「{tag.Name}」";
-        TagRenameInput.Text = tag.Name;
+        TagRenameLabel.Text = $"编辑{(tag.Kind == "book" ? "书籍" : "影视")}标签「{tag.Name}」";
+        TagRenameParent.SetChoices(_tags, tag.Kind, tag);
+        TagRenameInput.Text = tag.Label;
+        TagRenameSeal.SelectedSeal = tag.Seal;
         TagRenameEditor.BringIntoView();
         TagRenameInput.Focus();
         TagRenameInput.SelectAll();
@@ -97,6 +132,7 @@ public partial class SettingsView : UserControl
 
     private void TagEditor_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (TagRenameParent.IsDropDownOpen || TagMergeTargetPicker.IsDropDownOpen) return;
         if (e.Key == Key.Escape) CloseTagEditor();
         else if (e.Key == Key.Enter && TagRenameInput.IsKeyboardFocusWithin) SaveTagName();
         else return;
@@ -108,7 +144,8 @@ public partial class SettingsView : UserControl
 
     private void SaveTagName()
     {
-        if (_editingTag is { } tag) TagRenameRequested?.Invoke(tag, TagRenameInput.Text);
+        if (_editingTag is { } tag)
+            TagRenameRequested?.Invoke(tag, TagRenameParent.FullName(TagRenameInput.Text), TagRenameSeal.SelectedSeal);
     }
 
     public void ShowLibrarySettings(string databasePath)
