@@ -31,6 +31,7 @@
 
     <SolidColorBrush x:Key="TagPaperBrush" Color="#F4EDE3" />
     <SolidColorBrush x:Key="TagBorderBrush" Color="#DDD0C0" />
+    <SolidColorBrush x:Key="SealInkBrush" Color="#936953" />
     <LinearGradientBrush x:Key="TagRibbonSBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#E6B74F" Offset="0" />
         <GradientStop Color="#C48C28" Offset="1" />

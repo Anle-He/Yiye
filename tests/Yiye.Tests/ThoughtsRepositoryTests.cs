@@ -283,11 +283,11 @@ public sealed class ThoughtsRepositoryTests
         await context.Database.InitializeAsync();
 
         Assert.True(File.Exists(context.Database.MigrationBackupPath));
-        Assert.EndsWith(".pre-v5.bak", context.Database.MigrationBackupPath);
+        Assert.EndsWith(".pre-v6.bak", context.Database.MigrationBackupPath);
         Assert.Equal(before, await SnapshotLegacyDataAsync(context.Database));
         await using (var current = await new SqliteConnectionFactory(context.Database).OpenAsync())
         {
-            Assert.Equal(5L, await ScalarAsync(current, "PRAGMA user_version;"));
+            Assert.Equal(6L, await ScalarAsync(current, "PRAGMA user_version;"));
             Assert.Equal(0L, await ScalarAsync(current, "SELECT COUNT(*) FROM thought_notes;"));
             Assert.Equal(0L, await ScalarAsync(current, "SELECT COUNT(*) FROM work_thoughts;"));
             Assert.Equal(0L, await ScalarAsync(current, "SELECT COUNT(*) FROM pragma_foreign_key_check;"));

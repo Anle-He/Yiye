@@ -1,10 +1,11 @@
 using System.IO;
 using Microsoft.Data.Sqlite;
+using Yiye.Models;
 namespace Yiye.Data;
 
 internal sealed class DatabaseMigrator(Database database)
 {
-    internal const int CurrentSchemaVersion = 5;
+    internal const int CurrentSchemaVersion = 6;
     private string DataDirectory => database.DataDirectory;
     private string MigrationBackupPath => database.MigrationBackupPath;
     public async Task InitializeAsync()
@@ -152,6 +153,26 @@ internal sealed class DatabaseMigrator(Database database)
         {
             await MigrateToVersion5Async(connection);
         }
+        if (schemaVersion < 6)
+        {
+            await MigrateToVersion6Async(connection);
+        }
+    }
+
+    private static async Task MigrateToVersion6Async(SqliteConnection connection)
+    {
+        connection.CreateFunction<string, string, int>("initial_tag_seal",
+            static (name, kind) => (int)WorkTag.InitialSeal(name, kind));
+        await using var transaction = connection.BeginTransaction();
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            ALTER TABLE tags ADD COLUMN seal INTEGER NOT NULL DEFAULT 0 CHECK (seal IN (0, 1, 2, 3, 4, 5));
+            UPDATE tags SET seal = initial_tag_seal(name, kind);
+            PRAGMA user_version = 6;
+            """;
+        await command.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
     }
 
     private static async Task MigrateToVersion5Async(SqliteConnection connection)

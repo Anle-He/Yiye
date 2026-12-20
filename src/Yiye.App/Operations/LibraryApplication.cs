@@ -76,9 +76,10 @@ public sealed class LibraryApplication
         WorkChangeKind.Thoughts, () => Thoughts.DeleteNoteAsync(note.Id, note.WorkId));
     public async Task<WorkChange> CoversChangedAsync(string workId) => new(workId, WorkChangeKind.Covers, await Works.GetWorkAsync(workId));
 
-    public Task<WorkChange> AttachTagAsync(string workId, string name) =>
-        ChangeAsync(workId, WorkChangeKind.Tags, () => Tags.AttachAsync(workId, name));
+    public Task<WorkChange> AttachTagAsync(string workId, string name, TagSeal? seal = null) =>
+        ChangeAsync(workId, WorkChangeKind.Tags, () => Tags.AttachAsync(workId, name, seal));
 
+    public Task SetTagSealAsync(string tagId, TagSeal seal) => WriteAsync(() => Tags.SetSealAsync(tagId, seal));
     public Task<WorkChange> DetachTagAsync(string workId, string tagId) =>
         ChangeAsync(workId, WorkChangeKind.Tags, () => Tags.DetachAsync(workId, tagId));
 

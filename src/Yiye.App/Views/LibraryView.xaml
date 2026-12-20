@@ -9,17 +9,11 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../Themes/Shelf.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <DataTemplate x:Key="LibraryTagChip">
-                <ToggleButton Content="{Binding Tag.Name}" ContentStringFormat="# {0}" Tag="{Binding Tag}" Margin="0,0,6,4"
-                              Click="ToggleTag_Click" IsChecked="{Binding IsSelected, Mode=OneWay}">
-                    <ToggleButton.Style>
-                        <Style TargetType="ToggleButton" BasedOn="{StaticResource TagPaperChip}">
-                            <Style.Triggers>
-                                <Trigger Property="IsChecked" Value="True"><Setter Property="Selector.IsSelected" Value="True" /></Trigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ToggleButton.Style>
-                </ToggleButton>
+            <DataTemplate x:Key="LibraryTag">
+                <ToggleButton Content="{Binding Tag.Name}" Tag="{Binding Tag}" Style="{StaticResource TagSealButton}"
+                              AutomationProperties.Name="{Binding Tag.Name}" ToolTip="{Binding Tag.Name}"
+                              Click="ToggleTag_Click" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                              Selector.IsSelected="{Binding IsSelected, Mode=OneWay}" />
             </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -40,10 +34,15 @@
                     </Border>
                     <ToggleButton x:Name="TagFilterToggle" Click="TagFilterToggle_Click"
                                   IsEnabled="False" ToolTipService.ShowOnDisabled="True"
-                                  Style="{StaticResource TagPaperChip}" Margin="12,0,0,0" Padding="11,5" VerticalAlignment="Center" FontSize="13">
+                                  Style="{StaticResource TagPaperChip}" Margin="12,0,0,0" Padding="9,5" VerticalAlignment="Center" FontSize="13">
                         <StackPanel Orientation="Horizontal">
-                            <md:PackIcon Kind="TagOutline" Width="15" Height="15" VerticalAlignment="Center" Margin="0,0,5,0" />
-                            <TextBlock x:Name="TagFilterLabel" Text="标签" Width="86" TextAlignment="Center"
+                            <Grid Width="19" Height="19" VerticalAlignment="Center" Margin="0,0,5,0">
+                                <md:PackIcon x:Name="TagFilterIcon" Kind="TagOutline" Width="15" Height="15"
+                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Control x:Name="TagFilterSeal" Style="{StaticResource TagSealIcon}" Width="19" Height="19"
+                                         Visibility="Collapsed" Selector.IsSelected="True" />
+                            </Grid>
+                            <TextBlock x:Name="TagFilterLabel" Text="标签" Width="86" TextAlignment="Center" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                             <md:PackIcon Width="16" Height="16" VerticalAlignment="Center" Margin="4,0,0,0">
                                 <md:PackIcon.Style>
@@ -95,18 +94,18 @@
                         BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="10" Padding="13,9,6,5" Margin="0,0,0,12">
                     <DockPanel>
                         <Button x:Name="ClearTagsButton" DockPanel.Dock="Right" Content="清空标签" Click="ClearTags_Click"
-                                Style="{StaticResource TextButton}" Height="28" Padding="10,2" VerticalAlignment="Top" />
-                        <ScrollViewer x:Name="TagFilterScroll" MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                Style="{StaticResource TextButton}" Height="35" Padding="10,2" FontSize="13" VerticalAlignment="Top" />
+                        <ScrollViewer x:Name="TagFilterScroll" MaxHeight="114" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel>
                                 <DockPanel x:Name="BookTagGroup">
-                                    <TextBlock DockPanel.Dock="Left" Text="书籍" Margin="0,2,14,5" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource MutedStrongBrush}" />
-                                    <ItemsControl x:Name="BookTagChoices" ItemTemplate="{StaticResource LibraryTagChip}">
+                                    <TextBlock DockPanel.Dock="Left" Text="书籍" Margin="0,7,14,5" FontSize="14" Foreground="{StaticResource MutedStrongBrush}" />
+                                    <ItemsControl x:Name="BookTagChoices" ItemTemplate="{StaticResource LibraryTag}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </DockPanel>
                                 <DockPanel x:Name="ScreenTagGroup">
-                                    <TextBlock DockPanel.Dock="Left" Text="影视" Margin="0,2,14,5" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource MutedStrongBrush}" />
-                                    <ItemsControl x:Name="ScreenTagChoices" ItemTemplate="{StaticResource LibraryTagChip}">
+                                    <TextBlock DockPanel.Dock="Left" Text="影视" Margin="0,7,14,5" FontSize="14" Foreground="{StaticResource MutedStrongBrush}" />
+                                    <ItemsControl x:Name="ScreenTagChoices" ItemTemplate="{StaticResource LibraryTag}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </DockPanel>

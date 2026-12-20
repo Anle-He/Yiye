@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -29,8 +28,8 @@ public partial class LibraryView : UserControl
     private List<BitmapSource> _filterCovers = [];
     private CancellationTokenSource? _startupCoverPreload;
     private bool _startupCoversConsumed;
-    private TagFilterChoice[] _bookTags = [];
-    private TagFilterChoice[] _screenTags = [];
+    private TagChoice[] _bookTags = [];
+    private TagChoice[] _screenTags = [];
 
     public bool IsMonthView { get; private set; }
     public int PageIndex { get; private set; }
@@ -78,7 +77,7 @@ public partial class LibraryView : UserControl
         {
             _coverMotion.Cancel();
             // Reserve a full row beneath the month header, even with many tags.
-            TagFilterScroll.MaxHeight = PageLayout.IsCompact(e.NewSize) ? 56 : 112;
+            TagFilterScroll.MaxHeight = PageLayout.IsCompact(e.NewSize) ? 76 : 114;
         };
     }
 
@@ -172,8 +171,8 @@ public partial class LibraryView : UserControl
     {
         var active = catalog.Where(item => item.WorkCount > 0).Select(item => item.Tag).ToArray();
         Selection.RetainTags(active.Select(tag => tag.Id));
-        _bookTags = active.Where(tag => tag.Kind == "book").Select(tag => new TagFilterChoice(tag)).ToArray();
-        _screenTags = active.Where(tag => tag.Kind == "screen").Select(tag => new TagFilterChoice(tag)).ToArray();
+        _bookTags = active.Where(tag => tag.Kind == "book").Select(tag => new TagChoice(tag)).ToArray();
+        _screenTags = active.Where(tag => tag.Kind == "screen").Select(tag => new TagChoice(tag)).ToArray();
         BookTagChoices.ItemsSource = _bookTags;
         ScreenTagChoices.ItemsSource = _screenTags;
         RefreshTagFilter();
@@ -226,39 +225,29 @@ public partial class LibraryView : UserControl
         TagFilterToggle.IsEnabled = available;
         if (!available) TagFilterToggle.IsChecked = false;
         TagFilterBar.Visibility = TagFilterToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        var selected = new List<string>();
+        var selected = new List<WorkTag>();
         foreach (var choice in _bookTags.Concat(_screenTags))
         {
             choice.SetSelected(Selection.SelectedTagIds.Contains(choice.Tag.Id));
-            if (choice.IsSelected) selected.Add(choice.Tag.Name);
+            if (choice.IsSelected) selected.Add(choice.Tag);
         }
         var count = selected.Count;
+        var single = count == 1 && TagFilterToggle.IsChecked != true;
+        TagFilterIcon.Visibility = single ? Visibility.Collapsed : Visibility.Visible;
+        TagFilterSeal.Visibility = single ? Visibility.Visible : Visibility.Collapsed;
+        TagFilterSeal.Tag = single ? selected[0].Seal : null;
         TagFilterLabel.Text = count switch
         {
             0 => "标签",
-            1 when TagFilterToggle.IsChecked != true => selected[0],
+            1 when single => selected[0].Name,
             _ => $"标签（{count}）"
         };
         var description = !available ? "暂无可筛选的标签，可在作品详情页添加"
-            : count == 0 ? "按标签筛选作品" : $"已选标签 {string.Join("、", selected)}";
+            : count == 0 ? "按标签筛选作品" : $"已选标签 {string.Join("、", selected.Select(tag => tag.Name))}";
         AutomationProperties.SetName(TagFilterToggle, description);
         Selector.SetIsSelected(TagFilterToggle, count > 0);
         TagFilterToggle.ToolTip = description;
         ClearTagsButton.IsEnabled = count > 0;
-    }
-
-    private sealed class TagFilterChoice(WorkTag tag) : INotifyPropertyChanged
-    {
-        public WorkTag Tag { get; } = tag;
-        public bool IsSelected { get; private set; }
-        public event PropertyChangedEventHandler? PropertyChanged;
-
-        public void SetSelected(bool selected)
-        {
-            if (IsSelected == selected) return;
-            IsSelected = selected;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsSelected)));
-        }
     }
 
     private void ApplyFilters()

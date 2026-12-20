@@ -55,6 +55,7 @@ public partial class MainWindow : Window
         DetailPage.BackRequested += GoBack;
         DetailPage.TagRequested += OpenTagInLibrary;
         DetailPage.TagAdditionRequested += AddWorkTag;
+        DetailPage.TagSealRequested += ChangeWorkTagSeal;
         DetailPage.TagRemovalRequested += RemoveWorkTag;
         SettingsPage.TagRenameRequested += RenameWorkTag;
         SettingsPage.TagMergeRequested += MergeWorkTag;

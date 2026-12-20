@@ -40,15 +40,27 @@ public sealed partial class UiSmokeTests
                 element => element.DataContext is WorkCard work && work.Id == workId);
             return Assert.Single(Descendants(item).OfType<Border>(), element => element.Name == "CoverTagGrade");
         }
-        void AddTag(string name, bool fromSuggestion = false)
+        var list = (FrameworkElement)Find(window, "WorkTagList");
+        var edit = (Button)Find(window, "AddTagButton");
+        var picker = (WrapPanel)Find(window, "SealPicker");
+        RadioButton Option(TagSeal seal) =>
+            Assert.Single(picker.Children.OfType<RadioButton>(), button => Equals(button.Tag, seal));
+        Control SealOf(ButtonBase button) => Assert.Single(Descendants(button).OfType<Control>(), c => c.Name == "Seal");
+        void AddTag(string name, bool fromSuggestion = false, TagSeal? seal = null)
         {
-            ClickVisible((Button)Find(window, "AddTagButton"));
+            ClickVisible(edit);
             var input = (TextBox)Find(window, "WorkTagInput");
             input.Text = name;
             window.UpdateLayout();
+            if (seal is { } choice)
+            {
+                Assert.True(picker.IsVisible);
+                Option(choice).IsChecked = true;
+            }
+            if (fromSuggestion) Assert.False(picker.IsVisible);
             var editor = (FrameworkElement)Find(window, "TagEditor");
             var action = fromSuggestion
-                ? Assert.Single(Descendants(editor).OfType<Button>(), button => Equals(button.Tag, name))
+                ? TagButton(editor, name)
                 : Assert.Single(Descendants(editor).OfType<Button>(), button => Equals(button.Content, "添加"));
             ClickVisible(action);
             DrainDispatcher(window.Dispatcher);
@@ -68,9 +80,40 @@ public sealed partial class UiSmokeTests
             Assert.False(tagToggle.IsEnabled);
             Open(book);
             AddTag("建筑美学", fromSuggestion: true);
-            AddTag("会重读");
+            AddTag("会重读", seal: TagSeal.Bamboo);
+            Assert.Equal(TagSeal.Bamboo, SealOf(TagButton(list, "会重读")).Tag);
+            Assert.DoesNotContain(Descendants(list).OfType<Button>(), b => Equals(b.Content, "×") && b.IsVisible);
+            ClickVisible(edit);
+            ClickVisible(TagButton(list, "建筑美学"));
+            Assert.True(picker.IsVisible);
+            Assert.True(Selector.GetIsSelected(SealOf(TagButton(list, "建筑美学"))));
+            Assert.False(Selector.GetIsSelected(SealOf(TagButton(list, "会重读"))));
+            Assert.True(Option(TagSeal.Book).IsChecked);
+            Assert.Equal(Enum.GetValues<TagSeal>().Length, picker.Children.OfType<RadioButton>().Count());
+            Option(TagSeal.HanGate).IsChecked = true;
+            DrainDispatcher(window.Dispatcher);
+            window.UpdateLayout();
+            Assert.True(Option(TagSeal.HanGate).IsChecked);
+            Assert.Equal(TagSeal.HanGate, SealOf(TagButton(list, "建筑美学")).Tag);
+            Assert.Equal(TagSeal.Bamboo, SealOf(TagButton(list, "会重读")).Tag);
+            AssertNoOverlap(picker.Children.OfType<FrameworkElement>(), picker);
+            SaveSnapshot(window, "work-seal-picker.png");
+            var input = (TextBox)Find(window, "WorkTagInput");
+            input.Text = "#";
+            Option(TagSeal.People).IsChecked = true;
+            input.Text = "尚未添加";
+            Option(TagSeal.Palace).IsChecked = true;
+            input.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(input),
+                Environment.TickCount, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            window.UpdateLayout();
+            Assert.False(picker.IsVisible);
+            Assert.True(Selector.GetIsSelected(SealOf(TagButton(list, "会重读"))));
+            Assert.Equal(2, window.DetailView.Work!.Tags.Count);
+            Open(secondBook);
+            Assert.Equal(TagSeal.HanGate, SealOf(TagButton(list, "建筑美学")).Tag);
             Open(film);
             AddTag("建筑美学");
+            Assert.Equal(TagSeal.Moon, SealOf(TagButton(list, "建筑美学")).Tag);
             Assert.True(tagToggle.IsEnabled);
             ClickVisible(TagButton((FrameworkElement)Find(window, "WorkTagList"), "建筑美学"));
             Assert.Equal("screen", window.LibraryView.Selection.Kind);
@@ -84,6 +127,13 @@ public sealed partial class UiSmokeTests
             Assert.Equal("book", window.LibraryView.Selection.Kind);
             Assert.Equal(2, window.LibraryView.VisibleWorks.Count);
             window.UpdateLayout();
+            var active = Assert.Single(Descendants((FrameworkElement)Find(window, "BookTagChoices")).OfType<ToggleButton>(),
+                item => item.IsChecked == true);
+            Assert.Equal(TagSeal.HanGate, SealOf(active).Tag);
+            Assert.True(Selector.GetIsSelected(SealOf(active)));
+            var nonActive = Assert.Single(Descendants((FrameworkElement)Find(window, "BookTagChoices")).OfType<ToggleButton>(),
+                item => item.IsChecked == false);
+            Assert.False(Selector.GetIsSelected(SealOf(nonActive)));
             var bookGrade = CoverGrade(book.Id);
             Assert.True(bookGrade.IsVisible);
             Assert.Equal("C", GradeText(bookGrade));
@@ -99,6 +149,9 @@ public sealed partial class UiSmokeTests
             tagToggle.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             window.UpdateLayout();
             Assert.Equal("建筑美学", ((TextBlock)Find(window, "TagFilterLabel")).Text);
+            var collapsedSeal = (Control)Find(window, "TagFilterSeal");
+            Assert.True(collapsedSeal.IsVisible);
+            Assert.Equal(TagSeal.HanGate, collapsedSeal.Tag);
             Assert.False(((Border)Find(window, "TagFilterBar")).IsVisible);
             Assert.Equal("S", GradeText(CoverGrade(secondBook.Id)));
             tagToggle.IsChecked = true;
@@ -162,6 +215,9 @@ public sealed partial class UiSmokeTests
             DrainDispatcher(window.Dispatcher);
             Assert.False(((FrameworkElement)settings.FindName("TagRenameEditor")).IsVisible);
             Open(book);
+            Assert.Equal(TagSeal.HanGate, SealOf(TagButton(list, "空间美学")).Tag);
+            ClickVisible(edit);
+            window.UpdateLayout();
             var remove = Assert.Single(Descendants((FrameworkElement)Find(window, "WorkTagList")).OfType<Button>(),
                 item => item.Tag is WorkTag tag && tag.Name == "空间美学" && Equals(item.Content, "×"));
             ClickVisible(remove);

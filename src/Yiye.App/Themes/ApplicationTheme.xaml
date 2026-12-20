@@ -11,6 +11,7 @@
     </ResourceDictionary.MergedDictionaries>
 
     <converters:CoverImageConverter x:Key="CoverImageConverter" />
+    <converters:TagNamePartConverter x:Key="TagNamePart" />
 
     <Style x:Key="DetailRowFocus" TargetType="Control">
         <Setter Property="Template">
@@ -238,6 +239,61 @@
                 <Setter Property="Foreground" Value="{StaticResource ScreenAccentBrush}" />
             </DataTrigger>
         </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TagSealIcon" TargetType="Control" BasedOn="{StaticResource YiyeDecorativeGlyph}">
+        <Setter Property="Template" Value="{StaticResource TagSealGlyph}" />
+        <Setter Property="Width" Value="27" />
+        <Setter Property="Height" Value="27" />
+        <Setter Property="BorderBrush" Value="{StaticResource SealInkBrush}" />
+        <Setter Property="Foreground" Value="{StaticResource SealInkBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Style.Triggers>
+            <Trigger Property="Selector.IsSelected" Value="True">
+                <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                <Setter Property="Foreground" Value="{StaticResource SurfaceBrush}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="TagSealButton" TargetType="ButtonBase">
+        <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource YiyeSerifFont}" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="35" />
+        <Setter Property="Margin" Value="0,0,9,3" />
+        <Setter Property="Padding" Value="3,2" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource DetailRowFocus}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ButtonBase">
+                    <Border x:Name="Surface" Background="Transparent" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                        <DockPanel VerticalAlignment="Center">
+                            <Control x:Name="Seal" Style="{StaticResource TagSealIcon}" Margin="0,0,7,0"
+                                     Tag="{Binding Tag.Seal, RelativeSource={RelativeSource TemplatedParent}}" />
+                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       DataContext="{TemplateBinding Content}">
+                                <Run Text="{Binding Converter={StaticResource TagNamePart}, ConverterParameter=Prefix, Mode=OneWay}"
+                                     FontSize="14" FontWeight="Normal" Foreground="{StaticResource MutedBrush}" /><Run
+                                     Text="{Binding Converter={StaticResource TagNamePart}, Mode=OneWay}" />
+                            </TextBlock>
+                        </DockPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Surface" Property="Background" Value="{StaticResource SurfaceHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="Selector.IsSelected" Value="True">
+                            <Setter TargetName="Seal" Property="Selector.IsSelected" Value="True" />
+                            <Setter Property="Foreground" Value="{StaticResource AccentStrongBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="TagPaperChip" TargetType="ButtonBase">

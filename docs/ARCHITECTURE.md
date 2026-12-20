@@ -53,7 +53,7 @@
 - `DashboardQueries` 为首页和 MCP 提供同一份作者排行查询。`WorkSummarySql` 以十分之一分为整数单位汇总评分，作品展示均分和标签均分在整数域内取整。作者分使用各作品未取整的均分。[标签内分档规则](PRODUCT.md#阅读与观看)只应用于作品库单标签封面视图。
 - `CoverRepository` 负责导入、重排、文件暂存和失败恢复。删除作品与封面写入使用相同的目录锁。若删除中断后作品仍在、原目录缺失，启动时会还原唯一匹配的暂存目录，冲突时保留现场。封面处理规则见[封面导入说明](INTERACTION.md#封面)。
 
-`DatabaseMigrator` 按 `PRAGMA user_version` 执行迁移。`DatabaseBackup` 校验迁移前副本，重试时保留首份有效备份，另存本次起始版本的快照。第 5 版新增标签和作品关联表。历史 `media_entries` 是支持旧资料库升级的输入。升级启用 WAL，同版本重新打开时保留现有 journal mode。
+`DatabaseMigrator` 按 `PRAGMA user_version` 执行迁移。`DatabaseBackup` 校验迁移前副本，重试时保留首份有效备份，另存本次起始版本的快照。第 5 版新增标签和作品关联表。第 6 版在 `tags.seal` 保存印样编号，升级时为已有标签分配初始印样。详情页和作品库共用 `YiyeIcons.xaml` 中的矢量印样。历史 `media_entries` 是支持旧资料库升级的输入。升级启用 WAL，同版本重新打开时保留现有 journal mode。
 
 ## MCP 启动
 

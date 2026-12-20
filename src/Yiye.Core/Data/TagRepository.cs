@@ -11,7 +11,7 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         await using var connection = await OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT t.id, t.name, t.kind, COUNT(wt.work_id)
+            SELECT t.id, t.name, t.kind, t.seal, COUNT(wt.work_id)
             FROM tags t LEFT JOIN work_tags wt ON wt.tag_id = t.id
             GROUP BY t.id
             ORDER BY COUNT(wt.work_id) DESC, t.normalized_name, t.id;
@@ -19,13 +19,15 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         await using var reader = await command.ExecuteReaderAsync();
         var tags = new List<TagSummary>();
         while (await reader.ReadAsync())
-            tags.Add(new(new WorkTag(reader.GetString(0), reader.GetString(1), reader.GetString(2)), reader.GetInt32(3)));
+            tags.Add(new(new WorkTag(reader.GetString(0), reader.GetString(1), reader.GetString(2),
+                (TagSeal)reader.GetInt32(3)), reader.GetInt32(4)));
         return tags;
     }
 
-    public async Task AttachAsync(string workId, string rawName)
+    public async Task AttachAsync(string workId, string rawName, TagSeal? seal = null)
     {
         var name = ReadName(rawName);
+        if (seal.HasValue && !Enum.IsDefined(seal.Value)) throw new ArgumentOutOfRangeException(nameof(seal));
         await using var connection = await OpenAsync();
         await using var transaction = connection.BeginTransaction();
         await using var command = connection.CreateCommand();
@@ -35,12 +37,12 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         if (await command.ExecuteScalarAsync() is not string kind)
             throw new InvalidOperationException("这部作品已不存在。");
 
-        await AttachInTransactionAsync(connection, transaction, workId, kind, name, name.ToLowerInvariant());
+        await AttachInTransactionAsync(connection, transaction, workId, kind, name, name.ToLowerInvariant(), seal);
         await transaction.CommitAsync();
     }
 
     internal static async Task AttachInTransactionAsync(SqliteConnection connection, SqliteTransaction transaction,
-        string workId, string kind, string name, string key)
+        string workId, string kind, string name, string key, TagSeal? seal = null)
     {
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -49,15 +51,28 @@ public sealed class TagRepository(Database database) : SqliteStore(database)
         command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("N"));
         command.Parameters.AddWithValue("$name", name);
         command.Parameters.AddWithValue("$key", key);
+        command.Parameters.AddWithValue("$seal", (int)(seal ?? WorkTag.InitialSeal(name, kind)));
         command.CommandText = """
-            INSERT INTO tags (id, kind, name, normalized_name)
-            VALUES ($id, $kind, $name, $key)
+            INSERT INTO tags (id, kind, name, normalized_name, seal)
+            VALUES ($id, $kind, $name, $key, $seal)
             ON CONFLICT (kind, normalized_name) DO NOTHING;
             INSERT INTO work_tags (work_id, tag_id, kind)
             SELECT $work, id, kind FROM tags WHERE kind = $kind AND normalized_name = $key
             ON CONFLICT (work_id, tag_id) DO NOTHING;
             """;
         await command.ExecuteNonQueryAsync();
+    }
+
+    public async Task SetSealAsync(string tagId, TagSeal seal)
+    {
+        if (!Enum.IsDefined(seal)) throw new ArgumentOutOfRangeException(nameof(seal));
+        await using var connection = await OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE tags SET seal = $seal WHERE id = $tag;";
+        command.Parameters.AddWithValue("$seal", (int)seal);
+        command.Parameters.AddWithValue("$tag", tagId);
+        if (await command.ExecuteNonQueryAsync() == 0)
+            throw new InvalidOperationException("这个标签已不存在。");
     }
 
     public async Task DetachAsync(string workId, string tagId)

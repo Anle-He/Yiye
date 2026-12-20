@@ -19,7 +19,7 @@ public sealed class WorkRepository(Database database) : SqliteStore(database)
                MAX(e.completed_on) AS latest_activity,
                {{WorkSummarySql.PrimaryCover}} AS primary_cover_file,
                w.author,
-               (SELECT json_group_array(json_object('Id', id, 'Name', name, 'Kind', kind))
+               (SELECT json_group_array(json_object('Id', id, 'Name', name, 'Kind', kind, 'Seal', seal))
                 FROM ({{WorkSummarySql.OrderedTags}})) AS tags
         FROM works w
         LEFT JOIN experiences e ON e.work_id = w.id

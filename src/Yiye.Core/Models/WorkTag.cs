@@ -1,7 +1,19 @@
 namespace Yiye.Models;
 
-public sealed record WorkTag(string Id, string Name, string Kind)
+// Values are stored in tags.seal.
+public enum TagSeal { Book = 0, HanGate = 1, Palace = 2, People = 3, Moon = 4, Bamboo = 5 }
+
+public sealed record WorkTag(string Id, string Name, string Kind, TagSeal Seal = TagSeal.Book)
 {
+    public static TagSeal InitialSeal(string name, string kind) => name[(name.LastIndexOf('/') + 1)..].Trim() switch
+    {
+        "秦汉" => TagSeal.HanGate,
+        "元明清" => TagSeal.Palace,
+        "社会学" => TagSeal.People,
+        "小说" => TagSeal.Book,
+        _ => kind == "screen" ? TagSeal.Moon : TagSeal.Book
+    };
+
     public static string NormalizeName(string rawName)
     {
         var first = 0;

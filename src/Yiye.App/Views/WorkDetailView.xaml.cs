@@ -24,6 +24,11 @@ public partial class WorkDetailView : UserControl
     private ExperienceArchiveCard? _expandedRecord;
     private CoverChoice[] _coverChoices = [];
     private IReadOnlyList<TagSummary> _tagCatalog = [];
+    private TagChoice[] _attached = [];
+    private WorkTag? _sealTag;
+    private WorkTag? SealTarget => string.IsNullOrWhiteSpace(WorkTagInput.Text) ? _sealTag : null;
+    private TagSeal? _newSeal;
+    private bool _showingSeal;
 
     public MediaWork? Work { get; private set; }
     public ObservableCollection<ExperienceArchiveCard> CompletedExperiences { get; } = [];
@@ -38,7 +43,8 @@ public partial class WorkDetailView : UserControl
     public event Action? ThoughtsRequested;
     public event Action<WorkTag>? TagRequested;
     public event Action<WorkTag>? TagRemovalRequested;
-    public event Action<string>? TagAdditionRequested;
+    public event Action<string, TagSeal?>? TagAdditionRequested;
+    public event Action<WorkTag, TagSeal>? TagSealRequested;
     public FrameworkElement? CoverAnchor => DetailCovers.PrimaryCover;
     public ImageSource? CoverImageSource => DetailCovers.PrimaryImageSource;
     public bool IsCompact { get; private set; }
@@ -85,6 +91,7 @@ public partial class WorkDetailView : UserControl
         ClearCompletionFeedback();
         _loadingTimer.Stop();
         Work = null;
+        _sealTag = null;
         CloseTagEditor();
         LatestCompletedRecord.Content = LatestPendingRecord.Content = null;
         _olderPendingRecords.Collection = _olderRecords.Collection = null;
@@ -187,14 +194,21 @@ public partial class WorkDetailView : UserControl
     {
         Work = work;
         _tagCatalog = catalog;
-        WorkTagList.ItemsSource = work.Tags;
-        RefreshTagSuggestions();
+        _attached = work.Tags.Select(tag => new TagChoice(tag)).ToArray();
+        AttachedTags.Collection = _attached;
+        TagDivider.Visibility = work.Tags.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _sealTag = work.Tags.FirstOrDefault(tag => tag.Id == _sealTag?.Id) ?? work.Tags.FirstOrDefault();
+        RefreshTagEditor();
     }
 
     internal void CloseTagEditor()
     {
         TagEditor.Visibility = Visibility.Collapsed;
+        TagActionText.Text = "＋ 标签";
+        AutomationProperties.SetName(AddTagButton, "添加或整理标签");
+        _newSeal = null;
         WorkTagInput.Clear();
+        foreach (var choice in _attached) choice.SetSelected(true);
     }
 
     private void AddTag_Click(object sender, RoutedEventArgs e)
@@ -205,12 +219,15 @@ public partial class WorkDetailView : UserControl
             return;
         }
         TagEditor.Visibility = Visibility.Visible;
-        RefreshTagSuggestions();
+        TagActionText.Text = "完成";
+        AutomationProperties.SetName(AddTagButton, "完成标签整理");
+        RefreshTagEditor();
         WorkTagInput.Focus();
     }
 
     private void TagEditor_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (TagEditor.Visibility != Visibility.Visible) return;
         if (e.Key == Key.Escape)
         {
             CloseTagEditor();
@@ -221,29 +238,72 @@ public partial class WorkDetailView : UserControl
         e.Handled = true;
     }
 
-    private void TagInput_TextChanged(object sender, TextChangedEventArgs e) => RefreshTagSuggestions();
-
-    private void RefreshTagSuggestions()
+    private void TagInput_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (Work is not { } work || TagEditor.Visibility != Visibility.Visible) return;
+        if (string.IsNullOrWhiteSpace(WorkTagInput.Text)) _newSeal = null;
+        RefreshTagEditor();
+    }
+
+    private void RefreshTagEditor()
+    {
+        if (Work is not { } work) return;
         var query = WorkTag.NormalizeName(WorkTagInput.Text);
-        TagSuggestions.ItemsSource = _tagCatalog.Select(item => item.Tag)
-            .Where(tag => tag.Kind == work.Kind && !work.Tags.Any(existing => existing.Id == tag.Id) &&
+        var target = SealTarget;
+        var editing = TagEditor.Visibility == Visibility.Visible;
+        foreach (var choice in _attached)
+            choice.SetSelected(!editing || choice.Tag.Id == target?.Id);
+        if (!editing) return;
+        var tags = _tagCatalog.Select(item => item.Tag).Where(tag => tag.Kind == work.Kind);
+        TagSuggestions.ItemsSource = tags
+            .Where(tag => !work.Tags.Any(existing => existing.Id == tag.Id) &&
                 tag.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))
             .Take(8).ToArray();
+
+        if (query.Length > 0 && tags.Any(tag => string.Equals(tag.Name, query, StringComparison.OrdinalIgnoreCase)))
+        {
+            SealPicker.Visibility = Visibility.Collapsed;
+            return;
+        }
+        SealPicker.Visibility = Visibility.Visible;
+        SealTitle.Text = target is null ? "新标签印样" : $"「{target.Name}」印样";
+        SealTitle.ToolTip = target is null ? "为新标签选一枚印" : $"更换后，所有使用「{target.Name}」的同类作品会一起更新";
+        AutomationProperties.SetName(SealPicker, SealTitle.Text);
+        var selected = target?.Seal ?? _newSeal ?? WorkTag.InitialSeal(query, work.Kind);
+        _showingSeal = true;
+        try
+        {
+            SealPicker.Children.OfType<RadioButton>().First(option => Equals(option.Tag, selected)).IsChecked = true;
+        }
+        finally { _showingSeal = false; }
+    }
+
+    private void SealOption_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_showingSeal || e.OriginalSource is not RadioButton { Tag: TagSeal seal }) return;
+        if (SealTarget is not { } target) _newSeal = seal;
+        else if (target.Seal != seal) TagSealRequested?.Invoke(target, seal);
     }
 
     private void SubmitTag_Click(object sender, RoutedEventArgs e) =>
-        SubmitTag((sender as Button)?.Tag as string ?? WorkTagInput.Text);
+        SubmitTag(sender is Button { Tag: WorkTag tag } ? tag.Name : WorkTagInput.Text);
 
     private void SubmitTag(string name)
     {
-        if (!string.IsNullOrWhiteSpace(name)) TagAdditionRequested?.Invoke(name);
+        if (!string.IsNullOrWhiteSpace(name)) TagAdditionRequested?.Invoke(name, _newSeal);
     }
 
     private void OpenTag_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: WorkTag tag }) TagRequested?.Invoke(tag);
+        if (sender is not Button { Tag: WorkTag tag }) return;
+        if (TagEditor.Visibility != Visibility.Visible)
+        {
+            TagRequested?.Invoke(tag);
+            return;
+        }
+        _sealTag = tag;
+        if (WorkTagInput.Text.Length > 0) WorkTagInput.Clear();
+        else RefreshTagEditor();
+        SealPicker.Children.OfType<RadioButton>().First(option => option.IsChecked == true).Focus();
     }
 
     private void RemoveTag_Click(object sender, RoutedEventArgs e)

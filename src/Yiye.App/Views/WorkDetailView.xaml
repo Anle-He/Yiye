@@ -10,6 +10,32 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="SealOption" TargetType="RadioButton">
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource DetailActionFocus}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Paper" Background="Transparent" CornerRadius="5">
+                            <Control Style="{StaticResource TagSealIcon}" Tag="{TemplateBinding Tag}"
+                                     Selector.IsSelected="{Binding IsChecked, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Paper" Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Paper" Property="Background" Value="{StaticResource SurfaceBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <SolidColorBrush x:Key="DetailOverviewBrush" Color="#F0ECE5" />
         <Style x:Key="RecordPreview" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource MutedStrongBrush}" />
@@ -332,33 +358,60 @@
                                     <TextBlock x:Name="DetailSubtitleText" Margin="0,6,0,0" FontSize="16" LineHeight="24" Foreground="{StaticResource MutedStrongBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                                     <TextBlock x:Name="DetailAuthorText" Margin="0,6,0,0" FontSize="15" FontStyle="Italic"
                                                Foreground="{StaticResource MutedStrongBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
-                                    <StackPanel Margin="0,8,0,0">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                            <Button x:Name="AddTagButton" Content="+ 标签" Click="AddTag_Click"
-                                                    Style="{StaticResource TagPaperChip}" Background="Transparent" Margin="0,0,6,4"
-                                                    VerticalAlignment="Top" AutomationProperties.Name="添加作品标签" />
-                                            <ItemsControl x:Name="WorkTagList" Grid.Column="1">
-                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Border Background="{StaticResource TagPaperBrush}" BorderBrush="{StaticResource TagBorderBrush}" BorderThickness="1" CornerRadius="5" Margin="0,0,6,4">
-                                                            <StackPanel Orientation="Horizontal">
-                                                                <Button Content="{Binding Name}" ContentStringFormat="# {0}" Tag="{Binding}" Click="OpenTag_Click"
-                                                                        Style="{StaticResource TagPaperChip}" Background="Transparent" BorderThickness="0" />
-                                                                <Button Content="×" Tag="{Binding}" Click="RemoveTag_Click" Style="{StaticResource TagPaperChip}"
-                                                                        Background="Transparent" BorderThickness="0" Padding="4,3,6,3"
-                                                                        AutomationProperties.Name="{Binding Name, StringFormat='移除标签 {0}'}" />
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </Grid>
+                                    <StackPanel Margin="0,6,0,0" PreviewKeyDown="TagEditor_PreviewKeyDown">
+                                        <ItemsControl x:Name="WorkTagList">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemsSource>
+                                                <CompositeCollection>
+                                                    <CollectionContainer x:Name="AttachedTags" />
+                                                    <Button x:Name="AddTagButton" Click="AddTag_Click" Style="{StaticResource TextButton}"
+                                                            FontSize="13" Height="35" Padding="4,0,6,0" Margin="0,0,0,3"
+                                                            AutomationProperties.Name="添加或整理标签" ToolTip="添加、换印或移除标签">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <Border x:Name="TagDivider" Width="1" Height="14" Margin="0,0,9,0"
+                                                                    Background="{StaticResource TagBorderBrush}" Visibility="Collapsed" />
+                                                            <TextBlock x:Name="TagActionText" Text="＋ 标签" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </CompositeCollection>
+                                            </ItemsControl.ItemsSource>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,0,8,3">
+                                                        <Button x:Name="RemoveTag" DockPanel.Dock="Right" Content="×" Tag="{Binding Tag}"
+                                                                Click="RemoveTag_Click" Style="{StaticResource QuietIconButton}" Width="28"
+                                                                Visibility="Collapsed" ToolTip="仅从这部作品移除"
+                                                                AutomationProperties.Name="{Binding Tag.Name, StringFormat='移除标签 {0}'}" />
+                                                        <Button x:Name="TagLink" Content="{Binding Tag.Name}" Tag="{Binding Tag}" Click="OpenTag_Click"
+                                                                Style="{StaticResource TagSealButton}" Margin="0" Selector.IsSelected="{Binding IsSelected, Mode=OneWay}"
+                                                                ToolTip="{Binding Tag.Name, StringFormat='在作品库查看「{0}」'}"
+                                                                AutomationProperties.Name="{Binding Tag.Name}" />
+                                                    </DockPanel>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Visibility, ElementName=TagEditor}" Value="Visible">
+                                                            <Setter TargetName="RemoveTag" Property="Visibility" Value="Visible" />
+                                                            <Setter TargetName="TagLink" Property="ToolTip" Value="{Binding Tag.Name, StringFormat='更换「{0}」的印样'}" />
+                                                            <Setter TargetName="TagLink" Property="AutomationProperties.Name" Value="{Binding Tag.Name, StringFormat='更换「{0}」的印样'}" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <Border x:Name="TagEditor" Visibility="Collapsed" Background="{StaticResource SurfaceSecondaryBrush}"
-                                                BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="6" Padding="8"
-                                                Margin="0,2,0,4" MaxWidth="480" HorizontalAlignment="Left" PreviewKeyDown="TagEditor_PreviewKeyDown">
+                                                BorderBrush="{StaticResource DividerBrush}" BorderThickness="1" CornerRadius="8" Padding="10"
+                                                Margin="0,4,0,4" MaxWidth="480" HorizontalAlignment="Left">
                                             <StackPanel>
+                                                <WrapPanel x:Name="SealPicker" Visibility="Collapsed" Margin="0,0,0,8"
+                                                           RadioButton.Checked="SealOption_Checked">
+                                                    <TextBlock x:Name="SealTitle" Margin="2,0,10,0" MaxWidth="200" TextTrimming="CharacterEllipsis"
+                                                               Foreground="{StaticResource MutedStrongBrush}" FontSize="13" VerticalAlignment="Center" />
+                                                    <RadioButton Content="汉阙" Tag="{x:Static models:TagSeal.HanGate}" Style="{StaticResource SealOption}" />
+                                                    <RadioButton Content="飞檐" Tag="{x:Static models:TagSeal.Palace}" Style="{StaticResource SealOption}" />
+                                                    <RadioButton Content="众" Tag="{x:Static models:TagSeal.People}" Style="{StaticResource SealOption}" />
+                                                    <RadioButton Content="书页" Tag="{x:Static models:TagSeal.Book}" Style="{StaticResource SealOption}" />
+                                                    <RadioButton Content="山月" Tag="{x:Static models:TagSeal.Moon}" Style="{StaticResource SealOption}" />
+                                                    <RadioButton Content="竹枝" Tag="{x:Static models:TagSeal.Bamboo}" Style="{StaticResource SealOption}" />
+                                                </WrapPanel>
                                                 <DockPanel>
                                                     <Button DockPanel.Dock="Right" Content="添加" Click="SubmitTag_Click" Style="{StaticResource TextButton}" />
                                                     <TextBox x:Name="WorkTagInput" MinWidth="180" MaxLength="128" TextChanged="TagInput_TextChanged"
@@ -368,8 +421,9 @@
                                                     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <Button Content="{Binding Name}" ContentStringFormat="# {0}" Tag="{Binding Name}" Click="SubmitTag_Click"
-                                                                    Style="{StaticResource TagPaperChip}" Margin="0,0,5,4" />
+                                                            <Button Content="{Binding Name}" Tag="{Binding}" Click="SubmitTag_Click"
+                                                                    Style="{StaticResource TagSealButton}" ToolTip="{Binding Name, StringFormat='添加「{0}」'}"
+                                                                    AutomationProperties.Name="{Binding Name, StringFormat='添加标签 {0}'}" />
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>

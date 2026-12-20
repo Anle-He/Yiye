@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:models="clr-namespace:Yiye.Models;assembly=Yiye.Core">
     <Style x:Key="YiyeDecorativeGlyph" TargetType="Control">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -22,6 +23,40 @@
     <SolidColorBrush x:Key="YiyeGlyphWashBrush" Color="#E2B8A3" Opacity="0.48" />
     <SolidColorBrush x:Key="YiyeScreenWashBrush" Color="#C8CDB0" Opacity="0.56" />
     <SolidColorBrush x:Key="YiyePaperWashBrush" Color="#EFE5D8" Opacity="0.82" />
+
+    <ControlTemplate x:Key="TagSealGlyph" TargetType="Control">
+        <Viewbox IsHitTestVisible="False">
+            <Canvas Width="32" Height="32">
+                <Path Stroke="{TemplateBinding BorderBrush}" StrokeThickness="1.45" StrokeLineJoin="Round"
+                      Fill="{TemplateBinding Background}"
+                      Data="M3.5 1.9 12 1.6 21.8 1.9 28 1.6Q30.3 1.7 30.1 4.5L30.3 15 30 23.7 30.2 28Q30.2 30.5 27.2 30L19.6 30.2 11.8 30 4.3 30.3Q1.5 30 1.9 27.4L1.6 19 2 11.5 1.7 4.2Q1.9 2.2 3.5 1.9Z" />
+                <Path x:Name="Lines" Style="{StaticResource YiyeGlyphStroke}" StrokeThickness="1.9" />
+                <Path x:Name="Ink" Fill="{TemplateBinding Foreground}" />
+            </Canvas>
+        </Viewbox>
+        <ControlTemplate.Triggers>
+            <Trigger Property="Tag" Value="{x:Static models:TagSeal.Book}">
+                <Setter TargetName="Lines" Property="Data" Value="M5.4 8.4Q11 7.8 15.8 11.2 21 7.9 26.6 8.4V22Q21.3 21.7 16 24.4 11.3 21.4 5.4 22Z M15.8 11.2 16 24 M8.3 12.5Q10.4 12.6 12.7 13.8M8.2 16.7Q10.6 16.7 12.5 17.9M19.1 13.7Q21.3 12.7 23.5 12.5M19.1 17.7Q21.3 16.6 23.6 16.7" />
+            </Trigger>
+            <Trigger Property="Tag" Value="{x:Static models:TagSeal.HanGate}">
+                <Setter TargetName="Ink" Property="Data" Value="M4 11Q8.3 11.3 9.9 6L10.6 6Q12 10.4 15.4 11L13.1 13H6ZM16.6 11Q20 10.4 21.5 6L22.1 6Q23.6 11.3 28 11L26 13H19Z M14.15 6.5A1.85 1.85 0 1 1 17.85 6.5A1.85 1.85 0 1 1 14.15 6.5Z" />
+                <Setter TargetName="Lines" Property="Data" Value="M7.2 14.8H13M6.2 17.7H14M8.9 18 7.4 25M11.1 18 12.6 25M19 14.8H24.8M18 17.7H25.8M20.9 18 19.4 25M23.2 18 24.7 25M5.3 25.3H26.7" />
+            </Trigger>
+            <Trigger Property="Tag" Value="{x:Static models:TagSeal.Palace}">
+                <Setter TargetName="Lines" Property="Data" Value="M10.6 6.7Q16.5 7.8 21.6 6.7M12.9 7.5Q9.8 13 5.1 12.1 9 15.4 16 14.6 23 15.2 26.9 11.9 21.2 13 19.2 7.6M8.3 17.3H23.7M9.8 17.9V24.3M22.1 17.9V24.3M6 25.1H26M13.7 24.3V22Q16 18.7 18.4 22V24.3M16 9.8V13" />
+            </Trigger>
+            <Trigger Property="Tag" Value="{x:Static models:TagSeal.People}">
+                <Setter TargetName="Ink" Property="Data" Value="M15 5.2 17.5 5.1Q17 10.4 24 13L22.3 15.1Q18.2 13.4 16.1 9.3 14 13.2 9.1 15.1L7.8 13.4Q14.4 10.3 15 5.2ZM9.3 15.3 11.9 15.1Q11.5 19.6 15.3 21.8L13.8 23.9Q11.3 22.4 10.5 20.1 9.5 23.2 5.9 25.9L4.6 24Q9.1 20.4 9.3 15.3ZM20 14.8 22.6 14.9Q22.2 20.7 27.6 23.8L26.1 26Q22.6 23.9 21.3 20.1 19.9 23.5 15.9 26.3L14.1 24.6Q19.5 21.3 20 14.8Z" />
+            </Trigger>
+            <Trigger Property="Tag" Value="{x:Static models:TagSeal.Moon}">
+                <Setter TargetName="Lines" Property="Data" Value="M7.3 9.4A2.7 2.7 0 1 1 12.7 9.4A2.7 2.7 0 1 1 7.3 9.4Z M5 23.7 10.9 16 14.2 19.3 20 10.2 27 23.8M5 24Q12.3 22.4 19.2 24 23.8 25 27 23.8M14.2 19.4 11.7 22.7M17.3 14.7 20 16.1 22.6 15.2" />
+            </Trigger>
+            <Trigger Property="Tag" Value="{x:Static models:TagSeal.Bamboo}">
+                <Setter TargetName="Lines" Property="Data" Value="M8 26Q10 14 17 5M10.7 17.1Q17 13 25.8 11.9M14.2 9.6 20.2 7.4" />
+                <Setter TargetName="Ink" Property="Data" Value="M12.3 14Q4.7 12 6.1 6.7 11.5 8.2 12.3 14ZM16 14Q21.5 15.1 21 24.8 16.5 21.4 16 14ZM19 13Q20.2 6.1 26.1 5.8 24.5 10 19 13ZM12 16Q15.1 16 15 23.4 11.3 21.2 12 16ZM20 13Q26 12.6 26.4 19.1 23.8 18.8 20 13Z" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
 
     <!-- Navigation & Module Glyphs (24x24, 1.65px rounded stroke + warm watercolor wash) -->
     <ControlTemplate x:Key="YiyeHomeGlyph" TargetType="Control">

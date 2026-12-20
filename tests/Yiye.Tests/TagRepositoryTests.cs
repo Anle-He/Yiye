@@ -8,6 +8,67 @@ namespace Yiye.Tests;
 public sealed class TagRepositoryTests
 {
     [Fact]
+    public async Task VersionFiveLibraryGetsSealsOnceAndKeepsItsOriginalTagLinks()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var work = new MediaWork { Title = "旧藏", Kind = "book" };
+        await context.Works.AddWorkAsync(work);
+        var tags = new TagRepository(context.Database);
+        await tags.AttachAsync(work.Id, "中国史/秦汉");
+        var original = Assert.Single(await tags.GetSummariesAsync()).Tag;
+        await using (var db = await new SqliteConnectionFactory(context.Database).OpenAsync())
+        {
+            await using var reset = db.CreateCommand();
+            reset.CommandText = "ALTER TABLE tags DROP COLUMN seal; PRAGMA user_version = 5;";
+            await reset.ExecuteNonQueryAsync();
+        }
+
+        await context.Database.InitializeAsync();
+        var migrated = Assert.Single((await context.Works.GetWorkAsync(work.Id))!.Tags);
+        Assert.Equal(original with { Seal = TagSeal.HanGate }, migrated);
+        await tags.SetSealAsync(migrated.Id, TagSeal.Bamboo);
+        await context.Database.InitializeAsync();
+        Assert.Equal(TagSeal.Bamboo, Assert.Single(await tags.GetSummariesAsync()).Tag.Seal);
+        await using var backup = new SqliteConnection(Database.OpenReadOnly(context.Database.MigrationBackupPath).ConnectionString);
+        await backup.OpenAsync();
+        await using var check = backup.CreateCommand();
+        check.CommandText = "PRAGMA user_version;";
+        Assert.Equal(5L, await check.ExecuteScalarAsync());
+        check.CommandText = "SELECT tag_id FROM work_tags;";
+        Assert.Equal(original.Id, await check.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task SealBelongsToOneTagAcrossWorksAndSurvivesRenameAndMerge()
+    {
+        await using var context = await TempDatabase.CreateAsync();
+        var tags = new TagRepository(context.Database);
+        var book = new MediaWork { Title = "一", Kind = "book" };
+        var second = new MediaWork { Title = "二", Kind = "book" };
+        var film = new MediaWork { Title = "三", Kind = "screen" };
+        foreach (var work in new[] { book, second, film }) await context.Works.AddWorkAsync(work);
+        await tags.AttachAsync(book.Id, "同名", TagSeal.Palace);
+        await tags.AttachAsync(second.Id, "#同名", TagSeal.Book);
+        await tags.AttachAsync(film.Id, "同名", TagSeal.Moon);
+        var target = Assert.Single(await tags.GetSummariesAsync(), item => item.Tag.Kind == "book");
+        Assert.Equal(TagSeal.Palace, target.Tag.Seal);
+        await tags.SetSealAsync(target.Tag.Id, TagSeal.People);
+        await tags.RenameAsync(target.Tag.Id, "同好");
+        await tags.AttachAsync(second.Id, "其他", TagSeal.Bamboo);
+        var other = Assert.Single(await tags.GetSummariesAsync(), item => item.Tag.Name == "其他");
+        await tags.MergeAsync(other.Tag.Id, target.Tag.Id);
+
+        var reopened = new Database(context.Database.DatabasePath, pooling: false);
+        var works = await new WorkRepository(reopened).GetWorksAsync();
+        Assert.All(works.Where(w => w.Kind == "book"), w =>
+            Assert.Equal(target.Tag with { Name = "同好", Seal = TagSeal.People }, Assert.Single(w.Tags)));
+        Assert.Equal(TagSeal.Moon, Assert.Single(works.Single(w => w.Id == film.Id).Tags).Seal);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => tags.SetSealAsync(other.Tag.Id, TagSeal.HanGate));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => tags.SetSealAsync(target.Tag.Id, (TagSeal)99));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => tags.AttachAsync(book.Id, "无效", (TagSeal)(-1)));
+    }
+
+    [Fact]
     public async Task MixedHashPrefixesNormalizeOnceAndCannotDisableAnExactTagFilter()
     {
         await using var context = await TempDatabase.CreateAsync();

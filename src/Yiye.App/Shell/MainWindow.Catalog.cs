@@ -76,14 +76,21 @@ public partial class MainWindow
         SettingsPage.RenderTags(_tags);
     }
 
-    private async void AddWorkTag(string name)
+    private async void AddWorkTag(string name, TagSeal? seal)
     {
         if (DetailPage.Work is not { } work) return;
         await MutateAsync(async () =>
         {
-            await ApplyChangeAsync(await _library.AttachTagAsync(work.Id, name));
+            await ApplyChangeAsync(await _library.AttachTagAsync(work.Id, name, seal));
             DetailPage.CloseTagEditor();
         }, "无法添加标签");
+    }
+
+    private async void ChangeWorkTagSeal(WorkTag tag, TagSeal seal)
+    {
+        await UpdateTagsAsync(() => _library.SetTagSealAsync(tag.Id, seal), "无法更换印样");
+        if (DetailPage.Work is { } work && _catalog.Works.FirstOrDefault(item => item.Id == work.Id) is { } current)
+            DetailPage.RenderTags(current, _tags);
     }
 
     private async void RemoveWorkTag(WorkTag tag)

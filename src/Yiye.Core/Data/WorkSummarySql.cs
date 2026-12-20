@@ -20,7 +20,7 @@ internal static class WorkSummarySql
 
     // Both projections build their own JSON shape over this ordered tag set.
     public const string OrderedTags = """
-        SELECT t.id, t.name, t.kind
+        SELECT t.*
         FROM work_tags wt JOIN tags t ON t.id = wt.tag_id
         WHERE wt.work_id = w.id
         ORDER BY t.normalized_name
